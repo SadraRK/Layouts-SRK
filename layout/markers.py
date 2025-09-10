@@ -12,7 +12,7 @@ from .base.layers import Layers
 
 def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers.globalmarker, label = None):
     """
-    Creates a cross marker pattern (Looks like "+")
+    Creates a cross marker pattern (Looks like "+"), with an optional label
 
     Parameters
     ----------
@@ -29,6 +29,8 @@ def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers
 
     Returns
     -------
+    Component
+        gds factory component
     """
     C = gf.Component()
     C << gf.components.shapes.cross(length=arm_length, width=arm_width, layer=layer)
@@ -56,6 +58,27 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
     return c
 
 def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
+    """
+    Creates lithography calipers
+
+    Parameters
+    ----------
+    center : (?,?)
+        The center position of the calipers
+    angle : ?
+        Degrees to rotate (in degrees, not radians)
+    num_notches : ?
+        How many rectangle pairs on each side of the middle pair are generated
+    layer1 : Layer
+        Layer for the inner notches
+    layer2 : Layer
+        Layer for the outer notches
+
+    Returns
+    -------
+    Component
+        gds factory component
+    """
     c = gf.Component()
     center = center
 
@@ -73,6 +96,30 @@ def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
     return c
 
 def calipermarker(center = (0,0),arm_length=100, arm_width=2, num_notches=15, layer1=1, layer2=2):
+    """
+    Creates a caliper marker
+    It has lithography calipers and a few other markers
+
+    Parameters
+    ----------
+    center : (?,?)
+        The center position of the marker
+    arm_length : ?
+        Length of cross arm
+    arm_width : ?
+        Length of cross width
+    num_notches : ?
+        How many rectangle pairs on each side of the middle pair are generated
+    layer1 : Layer
+        Layer for the inner notches
+    layer2 : Layer
+        Layer for the outer notches
+
+    Returns
+    -------
+    Component
+        gds factory component
+    """
     c = gf.Component()
     c.add_ref(caliperarm(center = (-arm_length,0),angle=-90, num_notches = num_notches, layer1= layer1, layer2=layer2))
     c.add_ref(caliperarm(center = (0,arm_length),angle=180, num_notches = num_notches, layer1= layer1, layer2=layer2))
@@ -131,8 +178,27 @@ def recframe(arm_width = 2,square_size=50, layer1= 2):
 
 def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
     """
-    I need to fix this function, I turned it into a mess
+    Creates a "DL" marker
+
+    TODO: I need to fix this function, I turned it into a mess (but it works fine)
+
+    Parameters
+    ----------
+    center : (?,?)
+        The center position of the marker
+    arm_length : ?
+        Length of cross arm
+    layer1 : Layer
+        Layer 1
+    layer2 : Layer
+        Layer 2
+
+    Returns
+    -------
+    Component
+        gds factory component
     """
+    # TODO: What is this ???
     center = center
     arm_length = arm_length
     arm_width = arm_length/30
@@ -225,13 +291,26 @@ def marker_square_array(marker_x, marker_y, size, layer):
 
     return c
 
-def marker_ebl():
+def marker_ebl(chip_sizex=40000, chip_sizey=8000, face_length1=1000):
     """
-    
+    Creates alignment markers
+
+    The default parameters are based of YFAv7_250413_AsymAMPMPMDC_WG30cm_v2
+
+    Parameters
+    ----------
+    chip_sizex : ?
+        x-length of the chip
+    chip_sizey : ?
+        y-length of the chip
+    face_length1 : ?
+        Length of the facet
+
+    Returns
+    -------
+    Component
+        gds factory component
     """
-    chip_sizex=40000
-    chip_sizey=8000
-    facet_length1 = 1000
     layer_PM = Layers.wg
 
     c = gf.Component()
