@@ -2,17 +2,15 @@
 Layer information
 """
 import gdsfactory as gf
-from gdsfactory.technology import (
-    LayerMap,
-)
+# from gdsfactory.technology import LayerMap
 from gdsfactory.typings import Layer
 from gdsfactory.technology.layer_views import LayerViews, LayerView
 from gdsfactory.config import CONF
 
-class Layers(LayerMap):
+class Layers(object): #(LayerMap):
     """
     Defines all the layers from our processes
-    
+
     Each layer is defined as (gdslayer, gdspurpose)
 
     TODO: For now the layer only has numbers, later I
@@ -45,7 +43,7 @@ class Layers(LayerMap):
 
 def generate_lyp():
     """
-    Initials 
+    Initials
     Generates a KLayout .lyp file with layer colors and names
 
     This file can be loaded in KLayout through File > Load Layer Properties
@@ -109,5 +107,5 @@ def generate_lyp():
     add_layer(layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode")
     add_layer(layer_views, "polewindow", Layers.polewindow, "Bisque", "Windows for Poling electrode")
     add_layer(layer_views, "poleetchwindow", Layers.poleetchwindow, "NavajoWhite", "Etching windows for Poling electrode")
-    
+
     layer_views.to_lyp("layer_properties.lyp")

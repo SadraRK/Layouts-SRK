@@ -8,9 +8,11 @@ import gdsfactory as gf
 from gdsfactory.typings import ComponentSpec
 from gdsfactory.cross_section import CrossSectionSpec #, ComponentAlongPath
 
+from layout.core.layers import Layers
+
 @gf.cell
 def coplanar_segmented_electrode(
-    rf_layer=(20, 0),
+    rf_layer=Layers.gold1,
     rf_width=50,
     rf_gap=17.7,
     rf_segment_pitch=50,
@@ -80,7 +82,7 @@ def coplanar_segmented_electrode(
 
 
 def get_rf_cross_section(
-    rf_layer=(20, 0),
+    rf_layer=Layers.gold1,
     rf_width=50,
     rf_gap=17.7,
     rf_ground=100,
@@ -142,7 +144,7 @@ def coplanar_waveguide(
                 center=(x*(length - inset*2)/2, y*offset),
                 width=2,
                 orientation=(1 - (x+1)//2)*180,
-                layer=1
+                layer=Layers.wg,
             )
 
     # for

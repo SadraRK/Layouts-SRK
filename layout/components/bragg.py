@@ -6,12 +6,13 @@ from functools import partial
 
 import gdsfactory as gf
 
-from .couplers import directional_coupler
-from .routing import bend_west, bend_east, bend_north, bend_south
+from layout.components.couplers import directional_coupler
+from layout.core.routing import bend_west, bend_east, bend_north, bend_south
+from layout.core.layers import Layers
 
 @gf.cell
 def ramped_chirped_bragg(
-    layer=(1, 0),
+    layer=Layers.wg,
     base_width=0.8,
     perturbation=0.15,
     length=1244,

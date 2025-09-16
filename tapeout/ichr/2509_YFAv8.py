@@ -1,13 +1,15 @@
 import numpy as np
 from functools import partial
 
-from layout.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.bragg import ramped_chirped_bragg, dispersive_element
-from layout.couplers import crossing, y_junction, directional_coupler, crossing_tapered
-from layout.routing import route, bend_west, bend_north, bend_south, bend_east, route0
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
+from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.couplers import crossing, y_junction, directional_coupler, crossing_tapered
+from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, route0
 # layout.rf import coplanar, coplanar_pads, coplanar_waveguide
-from layout.modulators import am_pm_pm
-from layout.base import get_cal
+from layout.components.modulators import am_pm_pm
+
+from layout.core.logos import get_cal
+from layout.core.layers import Layers
 
 import gdsfactory as gf
 
@@ -43,7 +45,7 @@ def YFAv8(version="recycling"):
 
     supercontinuum = c.add_ref(
         gf.components.spiral_racetrack(
-            cross_section=gf.cross_section.strip(width=1.6, layer=(1,0)),
+            cross_section=gf.cross_section.strip(width=1.6, layer=Layers.wg),
             spacings=tuple(20 * np.ones(5)),
             min_radius=200,
             straight_length=3e4-6500
@@ -57,15 +59,15 @@ def YFAv8(version="recycling"):
     # Edge couplers
     ec_width = 3
     ec_length = 1e3
-    ec_cs = gf.cross_section.strip(width=ec_width, layer=(1,0))
+    ec_cs = gf.cross_section.strip(width=ec_width, layer=Layers.wg)
 
     ec_bottom0 = gf.Port(
         name="bottom", center=(timelens.ports["o3"].center[0]-400, ec_length-chip_shape[1]/2),
-        orientation=-90, width=ec_width, layer=(1,0)
+        orientation=-90, width=ec_width, layer=Layers.wg
     )
     ec_top0 = gf.Port(
         name="top", center=(timelens.ports["o1"].center[0]+200, chip_shape[1]/2-ec_length),
-        orientation=90, width=ec_width, layer=(1,0)
+        orientation=90, width=ec_width, layer=Layers.wg
     )
 
     straight = partial(gf.components.straight, length=ec_length, cross_section=ec_cs)
@@ -84,7 +86,7 @@ def YFAv8(version="recycling"):
 
     # Logos
     for x in [-1, 0, 1]:
-        c.add_ref(get_cal(width=200, layer=(20,0))).move((x * 15e3, pad_pitch/2))
+        c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, pad_pitch/2))
 
     return c
 

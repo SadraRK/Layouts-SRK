@@ -7,12 +7,12 @@ from functools import partial
 import gdsfactory as gf
 from gdsfactory.cross_section import CrossSectionSpec
 
-from .routing import smoothing, bend_towards, bend_north, bend_south, bend_west, bend_east
-
+from layout.core.routing import smoothing, bend_towards, bend_north, bend_south, bend_west, bend_east
+from layout.core.layers import Layers
 
 @gf.cell
 def crossing(
-    layer=(1, 0),
+    layer=Layers.wg,
     width=2,
     base_width=.8,
     length=14,
@@ -88,7 +88,7 @@ def crossing_tapered(
     return c
 
 def y_junction(
-    layer=(1, 0),
+    layer=Layers.wg,
     width=2,
     base_width=2,
     taper_length=4,
@@ -104,7 +104,7 @@ def y_junction(
     return c
 
 def directional_coupler(
-    layer=(1,0),
+    layer=Layers.wg,
     width=.8,
     gap=1,
     length=58.5,

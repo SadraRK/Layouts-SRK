@@ -192,64 +192,47 @@ def route0(
 
         taper = gf.components.taper(
             length=taper_length,
-            width1=min(port1.width, port2.width),
-            width2=max(port1.width, port2.width),
+            width1=min(port1.width, port2.width),   # o1 is the small end
+            width2=max(port1.width, port2.width),   # o2 is the large end
             layer=port1.layer
         )
         t1 = component.add_ref(taper)
 
-        # if min(L1, L2) > taper_length + L_bend:
-        #     # If we have a choice, choose smaller side to taper
-        #     port = port1 if port1.width < port2.width else port2
-        #     new_width = max(port1.width, port2.width)
-        # else:
-        #     # Otherwise, we must taper the longer length.
-        #     port = port1 if L1 > L2 else port2
-        #     new_width = port1.width if L1 <= L2 else port2.width
-
         if min(L1, L2) > taper_length + L_bend:
-            # If we have a choice, choose thinner side to taper
+            # If we have a choice, taper the thinner side at the beginning.
             if port1.width < port2.width:
                 t1.connect("o1", port1)
-                port1 = t1.ports["o2"].copy()
-                port1_bend.width = port1.width
+                port1 = t1.ports["o2"].copy()   # The new beginning port is the end of the taper.
+                port1_bend0.width = port1_bend.width = port2_bend.width = port1.width
             else:
                 t1.connect("o1", port2)
-                port2 = t1.ports["o2"].copy()
-                port2_bend.width = port2.width
-
-            # new_width = max(port1.width, port2.width)
+                port2 = t1.ports["o2"].copy()   # The new beginning port is the end of the taper.
+                port1_bend0.width = port1_bend.width = port2_bend.width = port2.width
         else:
-            # Otherwise, we must taper the longer length.
-            # port = port1 if L1 > L2 else port2
-            # new_width = port1.width if L1 <= L2 else port2.width
-
+            # Otherwise, we must taper the longer length. We put the taper at the bend.
             if L1 > L2:
+                # Tapering L1
                 if port1.width > port2.width:
+                    # Connect the small end to the bend.
                     t1.connect("o1", port1_bend.rotate(180))
                     port1_bend = t1.ports["o2"].copy()
                     port1_bend0.width = port2.width
                 else:
-                    t1.connect("o1", port1)
-                    port1 = t1.ports["o2"].copy()
+                    # Connect the small end to the start.
+                    t1.connect("o2", port1)
+                    port1 = t1.ports["o1"].copy()
+                    port1_bend0.width = port1_bend.width = port2.width
             else:
                 if port2.width > port1.width:
+                    # Connect the large end to the start.
                     t1.connect("o1", port2)
                     port2 = t1.ports["o2"].copy()
                 else:
+                    # Connect the small end to the bend.
                     t1.connect("o2", port2_bend.rotate(180))
                     port2_bend = t1.ports["o1"].copy()
-                    port1_bend0.width = port2.width
+                    port1_bend0.width = port1_bend.width = port1.width
 
-    # port_bend_start = port1.copy()
-    # port_bend_start.center = port1.center + (L1 - L_bend) * get_vector(port1)
-
-    # port_bend_end = bend_towards(port_bend_start, orientation=180+port2.orientation, add_to_component=component, **kwargs)
-
-    # component.add_ref(gf.routing.route_quad(port1, port_bend_start, layer=port1.layer))
-    # component.add_ref(gf.routing.route_quad(port_bend_end, port2, layer=port2.layer))
-
-    # port_bend_end =
     bend_towards(port1_bend0, orientation=180+port2.orientation, add_to_component=component, **kwargs)
 
     component.add_ref(gf.routing.route_quad(port1, port1_bend, layer=port1.layer))

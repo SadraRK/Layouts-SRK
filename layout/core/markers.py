@@ -4,7 +4,7 @@ All kinds of device markers
 The array function can probably be generalized
 """
 import gdsfactory as gf
-from .base.layers import Layers
+from layout.core.layers import Layers
 
 # Potentially add this because there are so many default parameters
 # class MARKER_DEFAULTS():
@@ -34,9 +34,9 @@ def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers
     """
     C = gf.Component()
     C << gf.components.shapes.cross(length=arm_length, width=arm_width, layer=layer)
-    
+
     C.center = (center[0],center[1])
-        
+
     if (label != None):
         label = C.add_ref(gf.components.text(label, size=10, layer=layer))
         label.center = [center[0] + 20,center[1] -10]
@@ -49,12 +49,12 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
 
     # This center marker isn't really needed(?)
     # c.add_ref(marker_cross())
-    
+
     c.add_ref(marker_cross(center = (marker_x,marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
     c.add_ref(marker_cross(center = (-marker_x,marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
     c.add_ref(marker_cross(center = (-marker_x,-marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
     c.add_ref(marker_cross(center = (marker_x,-marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
-    
+
     return c
 
 def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
@@ -90,8 +90,8 @@ def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
         row_spacing = 0,
         layer1 = layer1,
         layer2 = layer2)
-    
-    c.rotate(angle) 
+
+    c.rotate(angle)
     c.center = (center[0],center[1])
     return c
 
@@ -151,16 +151,16 @@ def calipermarker(center = (0,0),arm_length=100, arm_width=2, num_notches=15, la
 
 def calipermarker_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_width=2, num_notches=15, layer1= 1, layer2=2):
     c = gf.Component()
-    
+
     c.add_ref(calipermarker(center = (marker_x,marker_y), arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
     c.add_ref(calipermarker(center = (marker_x,-marker_y), arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
     c.add_ref(calipermarker(center = (-marker_x,marker_y), arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
     c.add_ref(calipermarker(center = (-marker_x,-marker_y), arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
- 
+
     # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
- 
+
     return c
 
 def recframe(arm_width = 2,square_size=50, layer1= 2):
@@ -218,7 +218,7 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 align_x = 'center',
                 align_y = 'center')
     G.center = (0,0)
-    
+
     D << G
 
     D3 = gf.Component()
@@ -254,20 +254,20 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
 
 def DLalignmarker_array(marker_x = 4500, marker_y = 3300, arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
     D = gf.Component()
-    
+
     D.add_ref(DLalignmarker(center = (marker_x,marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
     D.add_ref(DLalignmarker(center = (marker_x,-marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
     D.add_ref(DLalignmarker(center = (-marker_x,marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
     D.add_ref(DLalignmarker(center = (-marker_x,-marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
-    
+
     D.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     D.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
-    
+
     return D
 
 def marker_square_array(marker_x, marker_y, size, layer):
     c = gf.Component()
-    
+
     r1 = gf.Component()
     r1 << gf.components.rectangle(size=(size, size), centered=True, layer=layer)
     r1.center=(marker_x, marker_y)

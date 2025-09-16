@@ -3,10 +3,11 @@ import numpy as np
 
 import gdsfactory as gf
 
-from .couplers import crossing, directional_coupler
-from .rf import coplanar, coplanar_pads, coplanar_waveguide
-from .routing import route, route0, bend_north, bend_south, bend_west, bend_east, bend_by, extend
+from layout.components.couplers import crossing, directional_coupler
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide
+from layout.core.routing import route, route0, bend_north, bend_south, bend_west, bend_east, bend_by, extend
 
+# from layout.core.layers import Layers
 
 @gf.cell
 def q_switch_bent(
