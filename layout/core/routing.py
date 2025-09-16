@@ -216,22 +216,23 @@ def route0(
                     # Connect the small end to the bend.
                     t1.connect("o1", port1_bend.rotate(180))
                     port1_bend = t1.ports["o2"].copy()
-                    port1_bend0.width = port2.width
+                    port1_bend0.width = port2.width # Bend is small
                 else:
                     # Connect the small end to the start.
-                    t1.connect("o2", port1)
-                    port1 = t1.ports["o1"].copy()
-                    port1_bend0.width = port1_bend.width = port2.width
+                    t1.connect("o1", port1)
+                    port1 = t1.ports["o2"].copy()
+                    port1_bend0.width = port1_bend.width = port2_bend.width = port2.width  # Bend is large
             else:
                 if port2.width > port1.width:
-                    # Connect the large end to the start.
+                    # Connect the small end to the bend.
+                    t1.connect("o1", port2_bend.rotate(180))
+                    port2_bend = t1.ports["o2"].copy()
+                    port1_bend0.width = port1_bend.width = port2_bend.width = port1.width  # Bend is small
+                else:
+                    # Connect the small end to the start.
                     t1.connect("o1", port2)
                     port2 = t1.ports["o2"].copy()
-                else:
-                    # Connect the small end to the bend.
-                    t1.connect("o2", port2_bend.rotate(180))
-                    port2_bend = t1.ports["o1"].copy()
-                    port1_bend0.width = port1_bend.width = port1.width
+                    port1_bend0.width = port1_bend.width = port2_bend.width = port2.width  # Bend is large
 
     bend_towards(port1_bend0, orientation=180+port2.orientation, add_to_component=component, **kwargs)
 
