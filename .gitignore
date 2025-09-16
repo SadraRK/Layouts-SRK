@@ -8,8 +8,10 @@
 *.pdf
 *.csv
 *.json
+*.gds
 *~
 results/
+!cal.gds
 
 # MacOS
 *.DS_Store
