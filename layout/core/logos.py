@@ -29,3 +29,15 @@ def get_cal(width=100, layer=(0,0)):
         c.add_polygon(scaled, layer=layer)
 
     return c
+
+@gf.cell
+def get_mj(layer=(0,0)):
+    c = gf.Component()
+
+    cal = gf.import_gds("mj.gds", alias="mj")
+    polygons = cal.get_polygons(0)
+
+    for polygon in polygons:
+        c.add_polygon(polygon, layer=layer)
+
+    return c

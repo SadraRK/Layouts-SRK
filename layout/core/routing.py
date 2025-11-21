@@ -10,14 +10,34 @@ from gdsfactory.typings import ComponentSpec, CrossSectionSpec
 def extend(
     port: Port,
     distance: float = 10,
-    add_to_component: "gf.Component | None" = None
+    new_width: float = None,
+    add_to_component: "gf.Component | None" = None,
+    cross_section: CrossSectionSpec = None,
+    pathlength_list: list = None,
 ) -> Port:
     dv = distance * np.array([np.cos(np.deg2rad(port.orientation)), np.sin(np.deg2rad(port.orientation))])
     new_port = port.copy()
     new_port.center = port.center + dv
+    if not new_width is None:
+        new_port.width = new_width
 
     if add_to_component is not None:
-        add_to_component.add_ref(gf.routing.route_quad(port, new_port, layer=new_port.layer))
+        # old_port_rotated = port.copy()
+        new_port_rotated = new_port.copy()
+        # new_port_rotated.rotate(180)
+        # old_port_rotated.rotate(180)
+        if cross_section is None:
+            add_to_component.add_ref(gf.routing.route_quad(port, new_port_rotated, layer=new_port.layer))
+        else:
+            # cross_section.
+            path = gf.path.Path([port.center, new_port.center])
+            extruded = gf.path.extrude(path, cross_section=cross_section)
+            r = add_to_component.add_ref(extruded)
+            r.connect("o1", port)
+            # add_to_component.add_ref(gf.routing.route_quad(port, new_port_rotated, cross_section=cross_section))
+
+    if pathlength_list is not None:
+        pathlength_list.append(distance)
 
     return new_port
 
@@ -27,6 +47,8 @@ def bend_towards(
     bend=partial(gf.components.bend_euler, radius=200),
     direction_override: int = 0,
     add_to_component: "gf.Component | None" = None,
+    cross_section: CrossSectionSpec = None,
+    pathlength_list: list = None,
 ) -> "Port | gf.Component":
     # print(port.name, port.orientation, "->", orientation)
     dv1_perp = np.array([np.sin(np.deg2rad(port.orientation)), np.cos(np.deg2rad(port.orientation))])
@@ -40,6 +62,7 @@ def bend_towards(
         return port
 
     if np.isscalar(bend):
+        raise ValueError("bend must be a component function")
         # Calculate the new position of the port after bending
         bend_center = port.center + direction * bend * dv1_perp
         new_position = bend_center + direction * bend * np.flip(dv2)
@@ -53,9 +76,12 @@ def bend_towards(
         # if direction != np.sign(angle):
         #     angle = -angle
 
-        extruded = gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
+        if cross_section is None:
+            extruded = gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
+        else:
+            extruded = gf.get_component(bend, angle=angle, cross_section=cross_section)
 
-        extruded.ports
+        distance = extruded.polygons[0].perimeter()/2 - port.width
 
         if add_to_component is None:
             add_to_component = gf.Component()
@@ -64,7 +90,8 @@ def bend_towards(
         if add_to_component is not None:
             # print(angle, bend, add_to_component)
             b = add_to_component.add_ref(
-                gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
+                extruded
+                # gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
             )
             b.connect("o2", port)
             new_port = b.ports["o1"].copy()
@@ -82,13 +109,16 @@ def bend_towards(
             #     layer=101
             # )).move(new_port.center)
 
-            intersection = get_intersection(port, new_port)
+            # intersection = get_intersection(port, new_port)
             # if intersection is not None:
             #     add_to_component.add_ref(gf.components.rectangle(
             #         size=(50,50),
             #         centered=True,
             #         layer=102
             #     )).move(intersection)
+
+        if pathlength_list is not None:
+            pathlength_list.append(distance)
 
     return new_port
 
@@ -149,10 +179,75 @@ def route0(
     port1 : Port,
     port2 : Port,
     taper_length : float = 100,
+    routing_width=None,   # Choose larger
+    pathlength_list: list = None,
     **kwargs,
 ):
+    distance = 0
+
+    # print("ROUTE0")
+    # print(port1)
+    # print(port2)
+    if np.isclose(np.mod(port1.orientation, 360), np.mod(180+port2.orientation, 360)):
+
+        distance = np.linalg.norm(np.array(port2.center) - np.array(port1.center))
+
+        if routing_width is not None:
+            if routing_width != port1.width:
+                port1 = extend(
+                    port1,
+                    distance=taper_length,
+                    new_width=routing_width,
+                    add_to_component=component
+                )
+            if routing_width != port2.width:
+                port2 = extend(
+                    port2,
+                    distance=taper_length,
+                    new_width=routing_width,
+                    add_to_component=component
+                )
+
+    # if port1.width == port2.width and routing_width is not None:
+    #     if L1 > 2*taper_length + L_bend:
+    #         port1 = extend(port1, distance=taper_length, new_width=routing_width, add_to_component=component)
+    #         port1_bend = extend(port1_bend, distance=-taper_length, new_width=routing_width, add_to_component=component)
+        component.add_ref(gf.routing.route_quad(port1, port2, layer=port1.layer))
+
+
+        if pathlength_list is not None:
+            pathlength_list.append(distance)
+
+        return
+    if np.isclose(port1.orientation, port2.orientation):
+        raise NotImplementedError("NotImplemented")
+
+    # if routing_width is not None:
+    #     if routing_width != port1.width:
+    #         port1 = extend(
+    #             port1,
+    #             distance=taper_length,
+    #             new_width=routing_width,
+    #             add_to_component=component
+    #         )
+    #     if routing_width != port2.width:
+    #         port2 = extend(
+    #             port1,
+    #             distance=taper_length,
+    #             new_width=routing_width,
+    #             add_to_component=component
+    #         )
+
+    kwargs.pop("add_to_component", None)
     port12 = bend_towards(port1, orientation=180+port2.orientation, **kwargs) # , add_to_component=component
+    # print(port1.orientation, 180+port2.orientation)
     bend_intersection = get_intersection(port1, port12)
+    # print(bend_intersection)
+
+    if bend_intersection is None:
+        return
+
+
     L_bend = np.sum(get_vector(port1) * (bend_intersection - port1.center))
 
     if L_bend < 0:
@@ -161,8 +256,7 @@ def route0(
     intersection = get_intersection(port1, port2)
 
     if intersection is None:
-        print("FAIL!")
-        return None
+        raise RuntimeError("TODO")
 
     L1 = np.sum(get_vector(port1) * (intersection - port1.center))
     L2 = np.sum(get_vector(port2) * (intersection - port2.center))
@@ -234,7 +328,32 @@ def route0(
                     port2 = t1.ports["o2"].copy()
                     port1_bend0.width = port1_bend.width = port2_bend.width = port2.width  # Bend is large
 
-    bend_towards(port1_bend0, orientation=180+port2.orientation, add_to_component=component, **kwargs)
+    bend_distance = []
+
+    bend_towards(
+        port1_bend0,
+        orientation=180+port2.orientation,
+        add_to_component=component,
+        pathlength_list=bend_distance,
+        **kwargs
+    )
+    distance += bend_distance[0]
+    distance += (L1 + L2 - 2*L_bend)
+
+    # print(distance, L1, L2)
+
+    # print("DISTANCE", distance)
+
+    if pathlength_list is not None:
+        pathlength_list.append(distance)
+
+    if port1.width == port2.width and routing_width is not None:
+        if L1 > 2*taper_length + L_bend:
+            port1 = extend(port1, distance=taper_length, new_width=routing_width, add_to_component=component)
+            port1_bend = extend(port1_bend, distance=-taper_length, new_width=routing_width, add_to_component=component)
+        if L2 > 2*taper_length + L_bend:
+            port2 = extend(port2, distance=taper_length, new_width=routing_width, add_to_component=component)
+            port2_bend = extend(port2_bend, distance=-taper_length, new_width=routing_width, add_to_component=component)
 
     component.add_ref(gf.routing.route_quad(port1, port1_bend, layer=port1.layer))
     component.add_ref(gf.routing.route_quad(port2_bend, port2, layer=port2.layer))

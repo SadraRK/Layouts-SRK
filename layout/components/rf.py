@@ -111,6 +111,7 @@ def coplanar_waveguide(
     length,
     coplanar_spec : CrossSectionSpec = rf_default,
     inset=20,
+    waveguide_width=2,
 ):
     c = gf.Component()
     p = gf.path.straight(length=length)
@@ -130,8 +131,8 @@ def coplanar_waveguide(
     for x in [0, 1]:
         c.add_port(
             name=f"rf{x+1}",
-            center=(x*length, 0),
-            cross_section=coplanar_spec,
+            center=(-(2*x-1)*length/2, 0),
+            cross_section=get_rf_cross_section(rf_gap=14),
             width=coplanar_spec.sections[0].width,
             orientation=x*180,
             port_type="electrical",
@@ -142,10 +143,24 @@ def coplanar_waveguide(
             c.add_port(
                 name=f"wg{(x+1)//2*2 + (y+1)//2 +1}",
                 center=(x*(length - inset*2)/2, y*offset),
-                width=2,
+                width=waveguide_width,
                 orientation=(1 - (x+1)//2)*180,
                 layer=Layers.wg,
             )
+
+    for x, y, label in [
+        (-1, -1, "ll"),
+        (-1,  1, "ul"),
+        ( 1, -1, "lr"),
+        ( 1,  1, "ur"),
+    ]:
+        c.add_port(
+            name=label,
+            center=(x*(length - inset*2)/2, y*offset),
+            width=waveguide_width,
+            orientation=(1 - (x+1)//2)*180,
+            layer=Layers.wg,
+        )
 
     # for
     # for y in [-1, 1]:
@@ -157,7 +172,7 @@ def coplanar_waveguide(
 def coplanar_pads(
     gap=20,
     width=150,
-    length=300,
+    length=280,
     rf_amp=(2.946e3, 2.769e3), # QPA2211T 2.946 x 2.769 x 0.254
     coplanar_spec: CrossSectionSpec = rf_default,
 ):
@@ -165,20 +180,62 @@ def coplanar_pads(
 
     c = gf.Component()
 
-    # Pads
-    signal = gf.components.rectangle(size=(length, width), centered=True, layer=coplanar_spec.sections[0].layer)
-    ground = gf.components.rectangle(size=(length + 6*gap, width), centered=True, layer=coplanar_spec.sections[0].layer)
-    c.add_ref(signal).move((back, 0))
-    c.add_ref(ground).move((back, width + gap))
-    c.add_ref(ground).move((back, -width - gap))
+    layer = coplanar_spec.sections[0].layer
 
-    # Connections
-    ground_connect = gf.components.rectangle(size=(2*gap, width + 4*gap), centered=True, layer=coplanar_spec.sections[0].layer)
-    c.add_ref(ground_connect).move((back - length/2 - 2*gap, 0))
+    if False:
+        # Pads
+        signal = gf.components.rectangle(size=(length, width), centered=True, layer=layer)
+        ground = gf.components.rectangle(size=(length + 6*gap, width), centered=True, layer=layer)
+        c.add_ref(signal).move((back, 0))
+        c.add_ref(ground).move((back, width + gap))
+        c.add_ref(ground).move((back, -width - gap))
 
-    signal_width = coplanar_spec.sections[0].width
-    signal_connect = gf.components.rectangle(size=(gap, signal_width), centered=True, layer=coplanar_spec.sections[0].layer)
-    c.add_ref(signal_connect).move((back + (length + gap)/2, 0))
+        # Connections
+        ground_connect = gf.components.rectangle(size=(2*gap, width + 4*gap), centered=True, layer=layer)
+        c.add_ref(ground_connect).move((back - length/2 - 2*gap, 0))
+
+        signal_width = coplanar_spec.sections[0].width
+        signal_connect = gf.components.rectangle(size=(gap, signal_width), centered=True, layer=layer)
+        c.add_ref(signal_connect).move((back + (length + gap)/2, 0))
+    else:
+        back -= 60
+        radius = width/2
+        g_rad_off = 10
+
+        # Pads
+        signal = gf.components.rectangle(size=(150, 100), centered=True, layer=layer)
+        ground = gf.components.rectangle(size=(length - 2*radius + 6*gap, width), centered=True, layer=layer)
+        s_round = gf.components.circle(radius=150/2., angle_resolution=10, layer=layer)
+        g_round = gf.components.circle(radius=g_rad_off+250/2., angle_resolution=10, layer=layer)
+        c.add_ref(signal).move((back, 0))
+        c.add_ref(s_round).move((back, 50))
+        c.add_ref(s_round).move((back, -50))
+        c.add_ref(g_round).move((0, width + gap - 2.3 + g_rad_off))
+        c.add_ref(g_round).move((0, -width - gap + 2.3 - g_rad_off))
+        # for i in [-1, 0, 1]:
+        #     for j in [-1, 1]:
+        #         c.add_ref(round).move((back + j*(length/2 - radius), i * (width + gap)))
+
+        # Connections
+        # ground_connect = gf.components.rectangle(size=(2*gap, width + 4*gap), centered=True, layer=layer)
+        # c.add_ref(ground_connect).move((back - length/2 - 2*gap, 0))
+
+        signal_width = coplanar_spec.sections[0].width
+        signal_connect = gf.components.rectangle(size=(-back, signal_width), centered=True, layer=layer)
+        c.add_ref(signal_connect).move((back/2, 0))
+
+        signal_connect2 = gf.components.rectangle(size=(100, 100), centered=True, layer=layer)
+        c.add_ref(signal_connect2).rotate(45).move((back*.75+15, 0))
+
+
+    c.add_port(
+        name="rf1",
+        center=(0, 0),
+        width=signal_width,
+        orientation=0,
+        port_type="electrical",
+        layer=layer
+    )
 
     # RF amp chip
     if rf_amp is not None:
@@ -213,8 +270,9 @@ def coplanar(
     coplanar_spec=rf_default,
     pad_spec=coplanar_pads,
     sides=[-1, 1],
+    waveguide_width=2,
 ):
-    waveguide = coplanar_waveguide(length=length, coplanar_spec=coplanar_spec)
+    waveguide = coplanar_waveguide(length=length, coplanar_spec=coplanar_spec, waveguide_width=waveguide_width)
     pads = gf.get_component(partial(pad_spec, coplanar_spec=coplanar_spec))
     pads_noamp = gf.get_component(partial(pad_spec, coplanar_spec=coplanar_spec, rf_amp=None))
 

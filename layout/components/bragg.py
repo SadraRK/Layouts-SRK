@@ -15,13 +15,25 @@ def ramped_chirped_bragg(
     layer=Layers.wg,
     base_width=0.8,
     perturbation=0.15,
-    length=1244,
+    # length=1244,
+    length=1600,
+    length_padding=1,
     ramp_length=50,
-    period_start=.394,
-    period_end=.410,
+    # period_center=.402,
+    period_center=.407,
+    # period_span=.016,
+    period_span=.02,
     duty_cycle=0.25,
+    # period_start=.394,
+    # period_end=.410,
+    # 0.397 0.417   1231.766
+    # 0.394 0.41    1341
 ):
     c = gf.Component()
+
+    period_start = period_center - length_padding*period_span/2
+    period_end = period_center + length_padding*period_span/2
+    length = length_padding * length
 
     # Initial calculations
     period_avg = (period_start + period_end)/2
@@ -80,6 +92,19 @@ def ramped_chirped_bragg(
     c.add_port("o1", (np.min(x), 0), orientation=180, layer=layer, width=base_width)
     c.add_port("o2", (np.max(x), 0), orientation=0, layer=layer, width=base_width)
 
+    marker = gf.c.rectangle(size=(1, 5), centered=True, layer=Layers.wg)
+
+    rampx = -np.min(x)
+
+    span = np.max(x) - 2*rampx
+    mean = (np.max(x) + np.min(x)) / 2
+
+    base_span = 0 # span / length_padding
+
+    for xpos in [0, mean - .5*base_span, mean + .5*base_span, np.max(x) - rampx]:
+        for ypos in [-30, 30]:
+            c.add_ref(marker).move((xpos, ypos))
+
     return c
 
 @gf.cell
@@ -90,7 +115,7 @@ def dispersive_element(
 ):
     c = gf.Component()
 
-    coup = c.add_ref(coupler())
+    coup = c.add_ref(coupler(bend_angle=5))
 
     p1 = coup.ports["o1"]
     p2 = coup.ports["o2"]
