@@ -59,7 +59,7 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
 
     return c
 
-def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
+def caliperarm(center = (0,0),angle=0, num_notches = 10, notch_width=1, layer1= 1, layer2=2):
     """
     Creates lithography calipers
 
@@ -85,7 +85,7 @@ def caliperarm(center = (0,0),angle=0, num_notches = 10, layer1= 1, layer2=2):
     center = center
 
     calipers = c << gf.components.litho_calipers(
-        notch_size = [1,5],
+        notch_size = [notch_width,5],
         notch_spacing = 5,
         num_notches =  num_notches,
         offset_per_notch = 0.1,
@@ -126,7 +126,7 @@ def calipermarker(center = (0,0),arm_length=100, arm_width=2, num_notches=15, la
     for i in range(4):
         # ang = 90 * i
         ang = 90*i
-        arm = c.add_ref(caliperarm(num_notches=num_notches, layer1=layer1, layer2=layer2))
+        arm = c.add_ref(caliperarm(num_notches=num_notches, notch_width=arm_width, layer1=layer1, layer2=layer2))
         arm.move((-arm.center[0], 0))
         arm.rotate(ang)
         arm.move((-arm_length*np.sin(i*np.pi/2), -arm_length*np.cos(i*np.pi/2)))
