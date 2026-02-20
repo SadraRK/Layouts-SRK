@@ -41,6 +41,8 @@ class Layers(object): #(LayerMap):
     polewindow:     Layer = (33, 0)
     poleetchwindow: Layer = (34, 0)
 
+    poleelectrodetop:  Layer = (42, 0)
+
 def generate_lyp():
     """
     Initials

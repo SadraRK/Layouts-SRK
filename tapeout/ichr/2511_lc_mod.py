@@ -36,6 +36,8 @@ def lc_electrodes(
     resistive : bool = True,
     output_left : bool = True,
     wire_shift : float = 0,
+    wire_end_off : float = 0,
+    electrode_output_centered : int = 0,
 ):
     c = gf.Component()
 
@@ -78,28 +80,54 @@ def lc_electrodes(
         x_dist = x_fin - length/2
         if not resistive: x_dist += segment_pitch/2
         if y == 1:
-            for i, x in enumerate(wire_centers):
-                dx = x_fin - x
-                path = []
-                path.append((x, ycen))
-                path.append((x, ycen + wire_shift + 30))
-                yfin = wire_shift + 38 + (x_dist/1e3)*bus_pitch + i * bus_pitch
-                path.append((-x_fin, yfin))
-                fin = (-x_fin-bus_width, yfin)
-                path.append(fin)
+            if electrode_output_centered:
+                N = len(wire_centers)
+                for i, x in enumerate(wire_centers):
+                    ii = i - (N - 1) / 2.
+                    dx = x_fin - x
+                    path = []
+                    path.append((x, ycen))
+                    path.append((x, ycen + wire_shift + 30 + 10*np.abs(ii)))
+                    yfin = wire_shift + 38 + (x_dist/1e3)*bus_pitch + i * bus_pitch + wire_end_off
+                    path.append((ii*bus_pitch, ycen + 100 + bus_pitch*np.abs(ii)))
+                    fin = (ii*bus_pitch, ycen + electrode_output_centered)
+                    path.append(fin)
 
-                path = gf.path.Path(path)
+                    path = gf.path.Path(path)
 
-                # Thicken wire and add
-                cross_section = gf.cross_section.strip(
-                    width=bus_width,
-                    layer=Layers.gold1,
-                )
-                wire = gf.path.extrude(path, cross_section)
+                    # Thicken wire and add
+                    cross_section = gf.cross_section.strip(
+                        width=bus_width,
+                        layer=Layers.gold1,
+                    )
+                    wire = gf.path.extrude(path, cross_section)
 
-                c.add_ref(wire)
+                    c.add_ref(wire)
 
-                c.add_port(gf.Port("e" + str(i), orientation=0, center=fin, width=bus_width, layer=Layers.gold1))
+                    c.add_port(gf.Port("e" + str(i), orientation=90, center=fin, width=bus_width, layer=Layers.gold1))
+            else:
+                for i, x in enumerate(wire_centers):
+                    dx = x_fin - x
+                    path = []
+                    path.append((x, ycen))
+                    path.append((x, ycen + wire_shift + 30))
+                    yfin = wire_shift + 38 + (x_dist/1e3)*bus_pitch + i * bus_pitch + wire_end_off
+                    path.append((-x_fin + i*wire_end_off, yfin))
+                    fin = (-x_fin-bus_width, yfin)
+                    path.append(fin)
+
+                    path = gf.path.Path(path)
+
+                    # Thicken wire and add
+                    cross_section = gf.cross_section.strip(
+                        width=bus_width,
+                        layer=Layers.gold1,
+                    )
+                    wire = gf.path.extrude(path, cross_section)
+
+                    c.add_ref(wire)
+
+                    c.add_port(gf.Port("e" + str(i), orientation=0, center=fin, width=bus_width, layer=Layers.gold1))
 
 
         # Make bent tapers out at ends.
@@ -131,18 +159,19 @@ def lc_electrodes(
         )
         for s in [-1, 1]:
             via = gf.components.rectangle(
-                size=(40, 55),
+                size=(40, 55-20),
                 layer=Layers.via,
                 centered=True,
             )
             v = c.add_ref(via)
-            v.move((s*(length/2 + 40), -10))
+            v.move((s*(length/2 + 40), -10+10))
 
     return c
 
 fnames = [
-    "250623_inpv4_die4",
-    "DCBragg_v3"
+    # "250623_inpv4_die4",
+    # "DCBragg_v3",
+    "YFAv4_240923_AsymAMPMPMDC_WG27cm_v1",
 ]
 # types =
 
@@ -158,7 +187,7 @@ for fname in fnames:
 
     for i, poly in enumerate(dat.get_polygons(by_spec=(33, 0))):
         x = np.mean(poly[:, 0])
-        if fname == "DCBragg_v3":   y = poly[:, 1].min()
+        if fname == "DCBragg_v3" or fname == "YFAv4_240923_AsymAMPMPMDC_WG27cm_v1":   y = poly[:, 1].min()
         else:                       y = np.mean(poly[:, 1])
         l = poly[:, 0].max() - poly[:, 0].min()
 
@@ -238,6 +267,92 @@ for fname in fnames:
                     layer=Layers.gold1,
                 )
                 c.add_ref(gf.path.extrude(path, cross_section))
+
+    elif fname == "YFAv4_240923_AsymAMPMPMDC_WG27cm_v1":
+
+        right_elec_shift = -20 * 8.5
+
+
+        for i, d in enumerate(waveguides):
+            (x, y, l) = d
+
+            elec = c.add_ref(
+                lc_electrodes(
+                    length=l,
+                    segments=8,
+                    # gap=6,
+                    resistive=1,
+                    wire_base_length=1.5e3,
+                    wire_shift=-5,
+                    wire_end_off=20,
+                    electrode_output_centered=190
+                    # output_left=rotated,
+                ),
+            )
+            if i == 0:
+                # elec.rotate(180)
+                elec.mirror_y(y0=0)
+            elec.move((x, y))
+
+            s = 1
+
+            if i == 0:
+                s = -1
+                portlist = reversed(elec.ports.values())
+            else:
+                portlist = elec.ports.values()
+
+            for port in portlist:
+                pad_pitch = 200
+                pad_x = -17e3 + 10 * right_elec_shift
+                pad_y = 1.7e3
+                pad = (pad_x, pad_y)
+                route_y = 1.5e3-50
+                route_x = -17e3
+                path = []
+                path.append(port.center)
+                path.append((port.center[0], port.center[1] + right_elec_shift))
+                path.append((route_x + right_elec_shift, port.center[1] + right_elec_shift))
+                # chamfer = 1e3 - .75 * right_elec_shift / np.sqrt(2)
+                path.append((route_x + right_elec_shift, route_y - np.abs(right_elec_shift)))
+                path.append((pad_x, route_y - np.abs(right_elec_shift)))
+                path.append(pad)
+
+                path = gf.path.Path(path)
+
+                cross_section = gf.cross_section.strip(
+                    width=12,
+                    layer=Layers.gold1,
+                )
+                wire = gf.path.extrude(path, cross_section)
+                c.add_ref(wire)
+
+                marker = gf.components.rectangle(
+                    size=(pad_pitch-40, 2*pad_pitch),
+                    layer=Layers.gold1,
+                    centered=True,
+                )
+                c.add_ref(marker).move(pad)
+
+
+                right_elec_shift += 20
+
+            # Ground
+            if i == 0:
+                for xx in (x + 100 + np.arange(0, 200, 20)):
+                    path = []
+                    ys = -50+25
+                    path.append((xx - 100 + l/2, y+25))
+                    # path.append((x + l/2, ys +y+50))
+                    path.append((xx + l/2 + 100, ys +y+50))
+                    path.append((xx + l/2 + 200, ys +y+150))
+                    path.append((xx + l/2 + 200, ys +y+800))
+                    path = gf.path.Path(path)
+                    cross_section = gf.cross_section.strip(
+                        width=25,
+                        layer=Layers.gold1,
+                    )
+                    c.add_ref(gf.path.extrude(path, cross_section))
 
 
     else:
@@ -384,7 +499,18 @@ for fname in fnames:
             layer=Layers.gold1,
             scale=10,
         )
+    elif fname == "YFAv4_240923_AsymAMPMPMDC_WG27cm_v1":
+        c.add_ref(
+            get_cal(width=500, layer=Layers.gold1)
+        ).move((-12.5e3, 700))
 
+        add_coordinate_qrcode(
+            c,
+            (-13.5e3, 700),
+            pattern_name=fname + "_lc",
+            layer=Layers.gold1,
+            scale=10,
+        )
     else:
         path = []
         chamfer = 500
@@ -451,3 +577,126 @@ for fname in fnames:
 
     c.write_gds(fname_out, tolerance=1e-10)
 
+
+
+
+c = gf.Component("FIN")
+fname_out = "ichr_nonlinear_lc.gds"
+
+
+elec = c.add_ref(
+    lc_electrodes(
+        length=7e3-500,
+        segments=8,
+        # gap=6,
+        resistive=1,
+        # output_left=rotated,
+        electrode_output_centered=300
+    ),
+)
+
+left_elec_shift = 0
+
+for port in elec.ports.values():
+    route_x = -8.25e3
+    route_y = 2e3 - 560
+    pad_pitch = 200
+    pad_y = 3e3 + 10 * left_elec_shift - 200
+    pad_x = -2.5e3
+    pad = (pad_x, pad_y)
+    path = []
+    path.append(port.center)
+    path.append((port.center[0], pad_y))
+    path.append(pad)
+
+    path = gf.path.Path(path)
+
+    cross_section = gf.cross_section.strip(
+        width=12,
+        layer=Layers.gold1,
+    )
+    wire = gf.path.extrude(path, cross_section)
+    c.add_ref(wire)
+
+    marker = gf.components.rectangle(
+        size=(2*pad_pitch, pad_pitch-40),
+        layer=Layers.gold1,
+        centered=True,
+    )
+    c.add_ref(marker).move(pad)
+
+
+    left_elec_shift += 20
+
+c.add_ref(
+    gf.components.rectangle(
+        size=(400, 3.75e3/2),
+        layer=Layers.gold1,
+        centered=True,
+    )
+).move((-2.5e3, -3.75e3/4-10))
+
+c.write_gds(fname_out, tolerance=1e-10)
+
+
+if False:
+
+    def touch_test(s=50, label=""):
+        label += f"_s={s}"
+        c = gf.Component(label)
+
+        r1 = gf.components.rectangle(
+            size=(s, s),
+            layer=Layers.gold1,
+            centered=True,
+        )
+
+        c1 = gf.components.rectangle(
+            size=(10, 150),
+            layer=Layers.gold1,
+            centered=True,
+        )
+
+        rect1 = c.add_ref(r1).move((0, -60))
+        rect2 = c.add_ref(r1).move((0, 60))
+        connect = c.add_ref(c1)
+
+        c.add_label(text=label, position=(0,0), layer=(Layers.gold1[0], 2))
+
+        return c
+
+    c = gf.Component("FIN")
+    fname = "qr_test_wafer_v1"
+    fname_out = "ichr_" + fname + ".gds"
+
+    c.add_ref(gf.components.circle(radius=100/2*1e3, layer=(0,0)))
+
+    i = 0
+
+    for x in np.arange(-80, 80, 10):
+        for y in np.arange(-80, 80, 10):
+            r = np.sqrt(x**2 + y**2)
+            if r < 90/2:
+                add_coordinate_qrcode(
+                    c,
+                    (x*1e3, y*1e3),
+                    pattern_name=fname,
+                    layer=Layers.gold1,
+                    scale=5,
+                )
+
+                for yy in np.arange(-4.5, 5, .5):
+                    xx = np.random.uniform(-.05, .05)
+                    rr = np.sqrt((x+xx)**2 + (y+yy)**2)
+                    if np.abs(yy) >= .5 and rr < 90/2:
+                        i += 1
+
+                        test = c.add_ref(
+                            touch_test(
+                                s=50 if np.random.uniform() < 0.5 else 100,
+                                label="pads_" + str(i),
+                            )
+                        ).move((x*1e3 + xx*1e3, y*1e3 + yy*1e3))
+
+
+    c.write_gds(fname_out, tolerance=1e-10)

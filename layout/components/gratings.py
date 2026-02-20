@@ -91,7 +91,7 @@ def test_grating(
 
     c.add_label(
         label,
-        g1.origin,
+        g2.origin,
         layer=(Layers.wg[0], 1),
     )
 
