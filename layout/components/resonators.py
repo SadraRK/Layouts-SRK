@@ -331,10 +331,9 @@ def ring_point(
     gap : float = 0.7,
     radius : float = 150,
     metal : float = -3.7,
+    bus_length : float = 150,
 ):
     c = gf.Component(f"ring_point_gap={gap}_radius={radius}_metal={metal}_width_bus={width_bus}_width_ring={width_ring}")
-
-    bus_length = radius
 
     # ring = c.add_ref(gf.components.ring_single(
     #     radius=radius,
