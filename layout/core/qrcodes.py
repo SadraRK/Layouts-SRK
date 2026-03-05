@@ -12,7 +12,7 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
         a = size/2
         c.add_polygon([(a, a), (a, -a), (-a, -a), (-a, a)], layer)
     elif pixel_type == "lines":
-        line_width = 5./6.
+        line_width = size/6.
         spacing = line_width
         num_lines = int(size / (line_width + spacing))
         for i in range(num_lines):
