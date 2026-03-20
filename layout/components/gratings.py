@@ -14,25 +14,38 @@ def grating(period=.8, bias_period=0, bias_gap=0, layer=Layers.wg):
         gf.components.grating_coupler_elliptical_uniform(
             period=period+bias_period,
             n_periods=12,
-            width=.8,
+            # width=.8,
             taper_length=20,
             taper_angle=20,
             wavelength=1.55,
             bias_gap=bias_gap,
+            cross_section=gf.cross_section.strip(width=0.8, layer=layer),
             # neff=2.3,
             # nclad=(1.44+2.3)/2,
             # width=100,
             # height=100,
-            layer=Layers.wg,
-            layer_slab=(0,0),
+            # layer=layer,
+            # layer_slab=(0,0),
         )
     ).move((-24, 0))
+
+    print(grating.ports)
+
+    # raise NotImplementedError("Grating parameters need to be updated for new PDK")
 
     # c.add_label(
     #     "test",
     # )
 
-    c.add_ports(grating.ports)
+    # c.add_ports(grating.ports)
+    c.add_port(
+        name="o1",
+        port=grating["o1"],
+        center=grating.ports["o1"].center,
+        width=grating.ports["o1"].width,
+        orientation=grating.ports["o1"].orientation,
+        layer=layer,
+    )
 
     return c
 

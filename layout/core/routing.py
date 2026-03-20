@@ -27,7 +27,7 @@ def extend(
         # new_port_rotated.rotate(180)
         # old_port_rotated.rotate(180)
         if cross_section is None:
-            add_to_component.add_ref(gf.routing.route_quad(port, new_port_rotated, layer=new_port.layer))
+            gf.routing.route_quad(add_to_component, port, new_port_rotated, layer=new_port.layer)
         else:
             # cross_section.
             path = gf.path.Path([port.center, new_port.center])
@@ -44,7 +44,7 @@ def extend(
 def bend_towards(
     port: Port,
     orientation: float = 0,
-    bend=partial(gf.components.bend_euler, radius=200),
+    bend=partial(gf.components.bend_euler_all_angle, radius=200),
     direction_override: int = 0,
     add_to_component: "gf.Component | None" = None,
     cross_section: CrossSectionSpec = None,
@@ -81,15 +81,21 @@ def bend_towards(
         else:
             extruded = gf.get_component(bend, angle=angle, cross_section=cross_section)
 
-        distance = extruded.polygons[0].perimeter()/2 - port.width
+        # extruded.get_polygons()
+        # print(extruded.get_polygons().keys())
+
+        # distance = extruded.get_polygons()[1]/2 - port.width
+        distance = 0
 
         if add_to_component is None:
             add_to_component = gf.Component()
-            add_to_component.add_port(port)
+            # add_to_component.add_port(
+            #     port.
+            # )
 
         if add_to_component is not None:
             # print(angle, bend, add_to_component)
-            b = add_to_component.add_ref(
+            b = add_to_component.add_ref_off_grid(
                 extruded
                 # gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
             )
@@ -185,10 +191,22 @@ def route0(
 ):
     distance = 0
 
+    # dport = get_vector(port2) - get_vector(port1)
+    dport = np.array(port2.center) - np.array(port1.center)
+    dport /= np.linalg.norm(dport)
+
+    colinear = (
+        np.abs(dport.dot(get_vector(port1))) > 0.99 and
+        np.abs(dport.dot(get_vector(port2))) > 0.99
+    )
+
     # print("ROUTE0")
     # print(port1)
     # print(port2)
-    if np.isclose(np.mod(port1.orientation, 360), np.mod(180+port2.orientation, 360)):
+    if (
+        np.isclose(np.mod(port1.orientation, 360), np.mod(180+port2.orientation, 360))
+        and colinear
+    ):
 
         distance = np.linalg.norm(np.array(port2.center) - np.array(port1.center))
 
@@ -212,7 +230,8 @@ def route0(
     #     if L1 > 2*taper_length + L_bend:
     #         port1 = extend(port1, distance=taper_length, new_width=routing_width, add_to_component=component)
     #         port1_bend = extend(port1_bend, distance=-taper_length, new_width=routing_width, add_to_component=component)
-        component.add_ref(gf.routing.route_quad(port1, port2, layer=port1.layer))
+        # component.add_ref(gf.routing.route_quad(port1, port2, layer=port1.layer))
+        gf.routing.route_quad(component, port1, port2, layer=port1.layer)
 
 
         if pathlength_list is not None:
@@ -355,8 +374,10 @@ def route0(
             port2 = extend(port2, distance=taper_length, new_width=routing_width, add_to_component=component)
             port2_bend = extend(port2_bend, distance=-taper_length, new_width=routing_width, add_to_component=component)
 
-    component.add_ref(gf.routing.route_quad(port1, port1_bend, layer=port1.layer))
-    component.add_ref(gf.routing.route_quad(port2_bend, port2, layer=port2.layer))
+    # component.add_ref(gf.routing.route_quad(port1, port1_bend, layer=port1.layer))
+    # component.add_ref(gf.routing.route_quad(port2_bend, port2, layer=port2.layer))
+    gf.routing.route_quad(component, port1, port1_bend, layer=port1.layer)
+    gf.routing.route_quad(component, port2_bend, port2, layer=port2.layer)
 
 
 
@@ -376,12 +397,12 @@ def route(
     dv1 = (R*1.5) * np.array([np.cos(np.deg2rad(port1.orientation)), np.sin(np.deg2rad(port1.orientation))])
     dv2 = (R*1.5) * np.array([np.cos(np.deg2rad(port2.orientation)), np.sin(np.deg2rad(port2.orientation))])
 
-    points=[
-        port1.center,
-        port1.center + dv1,
-        port2.center + dv2,
-        port2.center,
-    ],
+    # points=[
+    #     port1.center,
+    #     port1.center + dv1,
+    #     port2.center + dv2,
+    #     port2.center,
+    # ],
     # path = gf.Path(points)
     path = smoothing(
         points=[

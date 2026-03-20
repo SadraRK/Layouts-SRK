@@ -98,7 +98,7 @@ def get_rf_cross_section(
     # segments = coplanar_segmented_electrode()
 
     return gf.CrossSection(
-        width=rf_width,
+        # width=rf_width,
         sections=(s0, s1, s2),
         # components_along_path
     )
