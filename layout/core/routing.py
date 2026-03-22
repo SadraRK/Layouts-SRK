@@ -15,11 +15,25 @@ def extend(
     cross_section: CrossSectionSpec = None,
     pathlength_list: list = None,
 ) -> Port:
+    """
+    Extends a port in the direction of its orientation by a specified distance, optionally changing its width.
+    """
     dv = distance * np.array([np.cos(np.deg2rad(port.orientation)), np.sin(np.deg2rad(port.orientation))])
-    new_port = port.copy()
-    new_port.center = port.center + dv
-    if not new_width is None:
-        new_port.width = new_width
+    # new_port = port.copy()
+    # new_port.center = port.center + dv
+    if new_width is None:
+        new_width = port.width
+    #     # new_port.width = new_width
+    #     new_port.set_width(new_width)
+    #     new_port.
+
+    new_port = Port(
+        name=port.name,
+        center=port.center + dv,
+        width=new_width,
+        orientation=port.orientation,
+        layer=port.layer,
+    )
 
     if add_to_component is not None:
         # old_port_rotated = port.copy()

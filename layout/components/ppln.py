@@ -26,6 +26,7 @@ def ppln_electrode_2layer(
     kwargs.update({
         "pad_offset_x": pad_offset_x,
         "layer": Layers.poleelectrode,
+        "shift_label": False,
     })
     c.add_ref(ppln_electrode(**kwargs))
 
@@ -33,7 +34,7 @@ def ppln_electrode_2layer(
         "pad_offset_x": -pad_offset_x,
         "layer": Layers.poleelectrodetop,
         "electrode_phase": np.pi,
-        "ppln_name": None
+        "name": None
     })
     c.add_ref(ppln_electrode(**kwargs))
 
@@ -49,13 +50,14 @@ def ppln_electrode(
     pad_size=(100, 100),
     pad_offset=20,
     pad_offset_x=0,
+    shift_label=True,
     electrode_gap=12.5,
     electrode_tip_aspect=1,
     electrode_phase=0,
     outer_gap=64,
     layer=Layers.poleelectrode,
     window_layer=Layers.polewindow,
-    ppln_name=""
+    name=""
 ) -> gf.Component:
     """
     Generates poling electrodes with the given parameters.
@@ -85,8 +87,8 @@ def ppln_electrode(
     """
     cc = gf.Component()
 
-    if ppln_name == "":
-        ppln_name = cc.name
+    if name == "":
+        name = cc.name
 
     # Parse some parameters.
     total_length = np.abs(range_x[1] - range_x[0])
@@ -101,7 +103,10 @@ def ppln_electrode(
     if np.isscalar(period):
         data_period = period
     else:
-        data_period = np.interp(range_x[0], period[0], period[1])
+        if np.isscalar(period[0]):
+            data_period = period[0]
+        else:
+            data_period = np.interp(range_x[0], period[0], period[1])
 
     # Then use this to calculate an x_shift if our PPLN electrodes are phase-shifted
     # (used for 2layer PPLN).
@@ -111,7 +116,7 @@ def ppln_electrode(
     # Initialize variables.
     x = range_x[0]
     segment_start = None
-    c = gf.Component()
+    c = gf.Component(name + "_segment0")
     i = 0
     pin_dictionary = {}
 
@@ -120,7 +125,10 @@ def ppln_electrode(
         if np.isscalar(period):
             data_period = period
         else:
-            data_period = np.interp(x, period[0], period[1])
+            if np.isscalar(period[0]):
+                data_period = period[0] + (period[1] - period[0]) * (x - range_x[0]) / (range_x[1] - range_x[0])
+            else:
+                data_period = np.interp(x, period[0], period[1])
         pin_width = np.round(duty_cycle * data_period, 2)    # Round to the nearest .01 um = 10 nm
 
         # Create the geometry if it doesn't exist already.
@@ -128,9 +136,12 @@ def ppln_electrode(
             pin_dictionary[pin_width] = ppln_pins(pin_width, electrode_gap, outer_gap, electrode_tip_aspect, layer)
 
         # Add the pin geometry at the correct location.
-        d = c << pin_dictionary[pin_width]
-        d.center = (x, 0)
+        # d = c << pin_dictionary[pin_width]
+        # d.center = (np.round(x, 3), 0)  # Round position to nearest nm
+        c.add_ref(pin_dictionary[pin_width]).move((np.round(x, 3), 0))
         x += data_period
+
+        # print(f"x={x}          ", end="\r")
 
         # initialize segment_start
         if segment_start is None:
@@ -138,12 +149,12 @@ def ppln_electrode(
 
         # End conditions for the current segment
         if x - segment_start - pin_width > segment_length or x >= range_x[1]:
-            # Collate variables for the current segment
+            # Collate variables for the current segment (final position, segment center, etc).
             segment_end = x - data_period + pin_width/2
             segment_x = (segment_start + segment_end) / 2
 
             # Flatten the pins that have already been added.
-            c.flatten()
+            # c.flatten()
 
             # Handle global electrode geometry that applies to the whole segment.
             for y in [-1, 1]:
@@ -166,23 +177,17 @@ def ppln_electrode(
                 ).move(pad_position)
 
             # Label the current segment
-            if num_segments == 1:
-                current_name = cc.name
-            else:
-                current_name = f"{cc.name}_{i}"
-            c.name = current_name
-            if ppln_name is not None:
+            if name is not None:
                 c.add_label(
-                    ppln_name,
-                    position=(segment_x, 0),
+                    name,
+                    position=(segment_x + pad_offset_x * shift_label, 0),
                     layer=(layer[0], 1)
                 )
                 c.add_ref(
                     gf.components.text(
-                        ppln_name,
+                        name,
                         size=20,
                         layer=(layer[0], 0),
-
                     )
                 ).move((segment_x + 60 + pad_offset_x, -80))
 
@@ -190,11 +195,9 @@ def ppln_electrode(
             cc.add_ref(c)
 
             # Make a new component for the next segment.
-            c = gf.Component()
-
-            # Reset segment_start for the next segment
-            segment_start = x - pin_width/2
             i += 1
+            c = gf.Component(name + f"_segment{i}")
+            segment_start = x - pin_width/2
 
     return cc
 
@@ -211,7 +214,9 @@ def ppln_pins(
     Generate the geometry for a single pair of PPLN electrode pins with the given
     parameters. This is used as a building block in ppln_electrode.
     """
-    c = gf.Component()
+    c = gf.Component(
+        name=f"pins_{pin_width:.2f}_{electrode_gap:.2f}_{outer_gap:.2f}_{electrode_tip_aspect:.2f}"
+    )
 
     # Calculate some values.
     pin_taper = electrode_tip_aspect * pin_width
@@ -222,17 +227,20 @@ def ppln_pins(
         size=(pin_width, pin_length),
         centered=True,
         layer=layer
-    ).get_polygons()[0]
+    )
     arm_tip = gf.components.ellipse(
         radii=(pin_width/2, pin_taper/2),
         angle_resolution=5/electrode_tip_aspect,
         layer=layer
-    ).get_polygons()[0]
+    )
 
     # Add above and below the waveguide.
+    # for y in [-1, 1]:
+    #     c.add_polygon(arm + (0, y * (outer_gap - pin_length) / 2), layer=layer)
+    #     c.add_polygon(arm_tip + (0, y * (electrode_gap + pin_taper) / 2), layer=layer)
     for y in [-1, 1]:
-        c.add_polygon(arm + (0, y * (outer_gap - pin_length) / 2), layer=layer)
-        c.add_polygon(arm_tip + (0, y * (electrode_gap + pin_taper) / 2), layer=layer)
+        c.add_ref(arm).move((0, y * (outer_gap - pin_length) / 2))
+        c.add_ref(arm_tip).move((0, y * (electrode_gap + pin_taper) / 2))
 
     # Flatten to merge the arm and arm tip into a single polygon.
     c.flatten()

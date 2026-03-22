@@ -237,10 +237,10 @@ def ppln_electrode(
     outer_gap=64,
     layer=(42, 0),
     window_layer=(43, 0),
-    ppln_name="unnamed_ppln"
+    name="unnamed_ppln"
 ) -> gf.Component:
-    print(ppln_name)
-    cc = gf.Component(ppln_name)
+    print(name)
+    cc = gf.Component(name)
 
     if period is None:
         period = 4
@@ -256,7 +256,7 @@ def ppln_electrode(
 
     x = range_x[0]
     segment_start = None
-    c = gf.Component(ppln_name)
+    c = gf.Component(name)
     i = 0
 
     while x < range_x[1]:
@@ -307,9 +307,9 @@ def ppln_electrode(
 
             # Label the current segment
             if num_segments == 1:
-                current_name = ppln_name
+                current_name = name
             else:
-                current_name = f"{ppln_name}_{i}"
+                current_name = f"{name}_{i}"
             c.name = current_name
             c.add_label(
                 current_name,
@@ -479,7 +479,7 @@ def full_adaptive_poling_pipeline(
                 period=(pos_um, adaptive_profile_um),
                 range_x=(pos_um.min(), pos_um.max()),
                 max_length=20e3,
-                ppln_name=name
+                name=name
             )
             c.add_ref(electrode_cell).move((xs_mm.min() * 1e3, np.mean(ys_mm) * 1e3))
 
@@ -487,8 +487,8 @@ def full_adaptive_poling_pipeline(
             #     period=(pos_um, adaptive_profile_um),
             #     range_x=(pos_um.min(), pos_um.max()),
             #     max_length=20e3,
-            #     # ppln_name=name + "_test"
-            #     ppln_name="test_" + name
+            #     # name=name + "_test"
+            #     name="test_" + name
             # )
             # c.add_ref(electrode_cell).move((xs_mm.min() * 1e3 + 150, np.mean(ys_mm) * 1e3 - 250))
         i += 1

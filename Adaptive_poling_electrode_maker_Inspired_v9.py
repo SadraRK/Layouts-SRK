@@ -246,9 +246,9 @@ def ppln_electrode(
     outer_gap=64,
     layer=(32, 0),
     window_layer=(33, 0),
-    ppln_name="unnamed_ppln"
+    name="unnamed_ppln"
 ) -> gf.Component:
-    cc = gf.Component(ppln_name)
+    cc = gf.Component(name)
 
     if period is None:
         period = 4
@@ -264,7 +264,7 @@ def ppln_electrode(
 
     x = range_x[0]
     segment_start = None
-    c = gf.Component(ppln_name+str(0))
+    c = gf.Component(name+str(0))
     i = 0
 
     while x < range_x[1]:
@@ -312,9 +312,9 @@ def ppln_electrode(
 
             # Label the current segment
             if num_segments == 1:
-                current_name = ppln_name
+                current_name = name
             else:
-                current_name = f"{ppln_name}_{i}"
+                current_name = f"{name}_{i}"
 
             c.name = current_name
             c.add_label(
@@ -332,7 +332,7 @@ def ppln_electrode(
             segment_start = x - pin_width/2
             i += 1
 
-            c = gf.Component(ppln_name+str(i))
+            c = gf.Component(name+str(i))
 
     return cc
 
@@ -489,7 +489,7 @@ def full_adaptive_poling_pipeline(
                 period=(pos_um, adaptive_profile_um),
                 range_x=(pos_um.min(), pos_um.max()),
                 max_length=20e3,
-                ppln_name=name
+                name=name
             )
             # c.add_ref(electrode_cell).move((xs_mm.min() * 1e3, np.mean(ys_mm) * 1e3))
             c.add_ref(electrode_cell).move((elec["center"][0] - total_length_um/2, elec["center"][1]))
@@ -500,8 +500,8 @@ def full_adaptive_poling_pipeline(
             #     period=(pos_um, adaptive_profile_um),
             #     range_x=(pos_um.min(), pos_um.max()),
             #     max_length=20e3,
-            #     # ppln_name=name + "_test"
-            #     ppln_name="test_" + name
+            #     # name=name + "_test"
+            #     name="test_" + name
             # )
             # c.add_ref(electrode_cell).move((xs_mm.min() * 1e3 + 150, np.mean(ys_mm) * 1e3 - 250))
         # i += 1

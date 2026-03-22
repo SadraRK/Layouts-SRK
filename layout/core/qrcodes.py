@@ -148,7 +148,7 @@ def qrcode_array(
     pattern_name: str = "unnamed_pattern",
     layer=Layers.label,
 ):
-    c = gf.Component(name="qr_" + pattern_name)
+    c = gf.Component()
 
     # for x in np.arange(-2.5, 3, 2):
     #     for y in np.arange(-1, 2, 2):

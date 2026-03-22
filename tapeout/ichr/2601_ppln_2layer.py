@@ -84,7 +84,7 @@ for i, x in enumerate(X):
                 electrode_gap=electrode_gap,
                 duty_cycle=duty,
                 range_x=(0, 1e3),
-                ppln_name=f"Dev {i}, {j}\nperiod={period}\nduty={duty}\ngap={electrode_gap}"
+                name=f"Dev {i}, {j}\nperiod={period}\nduty={duty}\ngap={electrode_gap}"
             )
         ).move((x, y))
 # c.add_ref(

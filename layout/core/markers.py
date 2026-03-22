@@ -59,14 +59,12 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
 
     return c
 
-def caliperarm(center = (0,0),angle=0, num_notches = 10, notch_width=1, layer1= 1, layer2=2):
+def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1= 1, layer2=2):
     """
     Creates lithography calipers
 
     Parameters
     ----------
-    center : (?,?)
-        The center position of the calipers
     angle : ?
         Degrees to rotate (in degrees, not radians)
     num_notches : ?
@@ -82,7 +80,6 @@ def caliperarm(center = (0,0),angle=0, num_notches = 10, notch_width=1, layer1= 
         gds factory component
     """
     c = gf.Component()
-    center = center
 
     calipers = c << gf.components.litho_calipers(
         notch_size = [notch_width,5],
@@ -91,13 +88,13 @@ def caliperarm(center = (0,0),angle=0, num_notches = 10, notch_width=1, layer1= 
         offset_per_notch = 0.1,
         row_spacing = 0,
         layer1 = layer1,
-        layer2 = layer2)
+        layer2 = layer2
+    )
 
     c.rotate(angle)
-    # c.center = (center[0],center[1])
     return c
 
-def calipermarker(center = (0,0),arm_length=100, arm_width=2, num_notches=15, layer1=1, layer2=2):
+def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=1, layer2=2):
     """
     Creates a caliper marker
     It has lithography calipers and a few other markers
@@ -158,13 +155,13 @@ def calipermarker(center = (0,0),arm_length=100, arm_width=2, num_notches=15, la
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
     return c
 
-def calipermarker_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_width=2, num_notches=15, layer1= 1, layer2=2):
+def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1= 1, layer2=2):
     c = gf.Component()
 
     for x in [-1, 1]:
         for y in [-1, 1]:
             mark = c.add_ref(calipermarker(arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
-            mark.move((marker_x*x, marker_y*y))
+            mark.move((chip_shape[0]/2*x, chip_shape[1]/2*y))
 
     # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
@@ -286,7 +283,7 @@ def marker_square_array(marker_x, marker_y, size, layer):
     return c
 
 @gf.cell
-def marker_ebl(chip_sizex=40000, chip_sizey=8000, facet_length1=1000):
+def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
     """
     Creates alignment markers
 
@@ -294,11 +291,9 @@ def marker_ebl(chip_sizex=40000, chip_sizey=8000, facet_length1=1000):
 
     Parameters
     ----------
-    chip_sizex : ?
-        x-length of the chip
-    chip_sizey : ?
-        y-length of the chip
-    face_length1 : ?
+    chip_shape : (float, float)
+        The shape of the chip (x-length, y-length)
+    facet_length1 : ?
         Length of the facet
 
     Returns
@@ -310,8 +305,8 @@ def marker_ebl(chip_sizex=40000, chip_sizey=8000, facet_length1=1000):
 
     c = gf.Component()
 
-    marker_outline_x = chip_sizex/2+500
-    marker_outline_y = chip_sizey/2+facet_length1/2
+    marker_outline_x = chip_shape[0]/2+500
+    marker_outline_y = chip_shape[1]/2+facet_length1/2
 
     marker1_x = 17100
     marker1_y = 1800
@@ -327,7 +322,7 @@ def marker_ebl(chip_sizex=40000, chip_sizey=8000, facet_length1=1000):
     marker3_x = marker2_x - 200
     marker4_x = marker3_x - 150
 
-    c.add_ref(marker_cross_array(marker_x = chip_sizex/2 + 25, marker_y = chip_sizey/2, layer = Layers.wg, label="dice"))
+    c.add_ref(marker_cross_array(marker_x = chip_shape[0]/2 + 25, marker_y = chip_shape[1]/2, layer = Layers.wg, label="dice"))
     c.add_ref(marker_cross_array(marker_x = marker_outline_x, marker_y = marker_outline_y, layer = Layers.wg, label="out"))
 
     # c.add_ref(marker_square_array(marker_x=marker1_x, marker_y=marker1_y, size=20, layer=layer_PM))
