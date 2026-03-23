@@ -206,9 +206,9 @@ for x in [-10500, -3300, 3300, 10500]:
 DY = 500
 base_period = 4.368020
 width_sweep = [1.2, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0]
-period_perturb = [.98, 1, 1.02]
+period_perturb = [.995, 1, 1.005]
 # period_perturb = [.5, 1, 1.5]
-chirp_sweep = [0, .01, .02]
+chirp_sweep = [0, .002, .004]
 # chirp_sweep = [0, .2, .4]
 if True:
 
@@ -227,7 +227,7 @@ if True:
         period = p.flatten()[j]
         chirp = c.flatten()[j]
 
-        name = f"w{width:.1f}_p{int(period*100)}%_c{int(chirp*100)}%"
+        name = f"w{width:.1f}_p{period*100:.1f}%_c{chirp*100:.1f}%"
 
         example = selfref_set(
             width=width,
@@ -249,7 +249,7 @@ Y -= np.mean(Y)
 Y += DY
 
 base_period = 4.235562
-period_perturb = [1, 1.02, .98]
+period_perturb = [1, 1.005, .995]
 coupler_perturb = [100, 50]
 point_coupler_perturb = .6 + np.arange(7) * .1
 
@@ -268,7 +268,7 @@ for j, y in tqdm.tqdm(enumerate(Y), total=len(Y), desc="Drawing Resonators"):
         period = period_perturb[i % len(period_perturb)]
         coupler_length = coupler_perturb[(i // len(period_perturb)) % len(coupler_perturb)]
         point_coupler_gap = point_coupler_perturb[i % len(point_coupler_perturb)]
-        name = f"w{width:.1f}_p{int(period*100)}%_c{coupler_length}"
+        name = f"w{width:.1f}_p{period*100:.1f}%_c{coupler_length}"
 
         yy = y + i * 2*dy + 140
         # fin.add_ref(ec_test(shift=x, device=partial(racetrack, width_arm=width, coupler_length=100))).move((0, yy))
