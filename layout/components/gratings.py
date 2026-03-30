@@ -7,7 +7,7 @@ from layout.components.couplers import directional_coupler_straight, directional
 from layout.core.layers import Layers
 
 @gf.cell
-def grating(period=.8, bias_period=0, bias_gap=0, layer=Layers.wg):
+def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
     c = gf.Component(f"grating_bias_period={bias_period}_bias_gap={bias_gap}")
 
     grating = c.add_ref(
@@ -19,7 +19,7 @@ def grating(period=.8, bias_period=0, bias_gap=0, layer=Layers.wg):
             taper_angle=20,
             wavelength=1.55,
             bias_gap=bias_gap,
-            cross_section=gf.cross_section.strip(width=0.8, layer=layer),
+            cross_section=gf.cross_section.strip(width=width, layer=layer),
             # neff=2.3,
             # nclad=(1.44+2.3)/2,
             # width=100,
