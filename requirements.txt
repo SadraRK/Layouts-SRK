@@ -1,4 +1,4 @@
-python=3.9
+python=3.13.7
+gdsfactory=9.39.2
 numpy
 phidl
-Gdsfactory
