@@ -296,7 +296,7 @@ def route0(
 
 
     if min(L1, L2) < L_bend:
-        print(port1.name, port2.name, L1, L2, L_bend)
+        # print(port1.name, port2.name, L1, L2, L_bend)
         component.add_ref(gf.components.rectangle(
             size=(50,50),
             centered=True,

@@ -29,7 +29,7 @@ def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
         )
     ).move((-24, 0))
 
-    print(grating.ports)
+    # print(grating.ports)
 
     # raise NotImplementedError("Grating parameters need to be updated for new PDK")
 
@@ -59,25 +59,38 @@ def test_grating(
 ):
     c = gf.Component()
 
-    g1 = c.add_ref(grating()).rotate(-90)
-    g2 = c.add_ref(grating()).rotate(180)
+    gra = grating()
 
-    print(g1.ports)
+    g1 = c.add_ref(gra).rotate(-90)
+    g2 = c.add_ref(gra).rotate(180)
+
+    g2_old = g2.center
 
     d = None
 
     bend = partial(gf.components.bend_euler, radius=100)
 
+    separation = np.array(separation, dtype=float)
+
     if device is None:
-        g2.move(-separation)
+        length = 160 if reduce_etaloning else 30
+        old = g1.center
+        g1.move(g1.ports["o1"].center, (0, -length/2))
+        new = g1.center
+        delta = np.array(new) - np.array(old)
+        g2.move(delta-separation)
         p = g1.ports["o1"]
-        p = extend(p, distance=30, add_to_component=c)
+        p = extend(p, distance=length, add_to_component=c)
         # route0(c, g1.ports["o1"], g2.ports["o1"])
     else:
         d = c.add_ref(device())
-        g1.connect("o1", d.ports["o1"])
-        g2.move(np.array(g1.origin) - separation)
-        p = d.ports["o2"]
+        old = g1.center
+        g1.connect("o1", d.ports["o2"])
+        new = g1.center
+
+        delta = np.array(new) - np.array(old)
+        g2.move(delta - separation)
+        p = d.ports["o1"]
     p = bend_by(p, angle=-90, bend=bend, add_to_component=c)
     p = bend_by(p, angle=-90, bend=bend, add_to_component=c)
 
@@ -104,7 +117,7 @@ def test_grating(
 
     c.add_label(
         label,
-        g2.origin,
+        np.array(g2.center) - np.array(g2_old),
         layer=(Layers.wg[0], 1),
     )
 
