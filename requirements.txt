@@ -1,5 +1,5 @@
-python=3.13.7
-gdsfactory=9.39.2
+gdsfactory==9.39.2
 numpy
 phidl
 tqdm
+matplotlib

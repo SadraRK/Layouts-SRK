@@ -41,15 +41,15 @@ def ppln_electrode_2layer(
     return c
 
 
-@gf.cell
+# @gf.cell
 def ppln_electrode(
     period=None,
     range_x=(0, 1e3),
     max_length=1e4,
     duty_cycle=0.3,
     pad_size=(100, 100),
-    pad_offset=20,
-    pad_offset_x=0,
+    electrode_support_y=20,
+    pad_offset=(0, 0),
     shift_label=True,
     electrode_gap=12.5,
     electrode_tip_aspect=1,
@@ -57,7 +57,8 @@ def ppln_electrode(
     outer_gap=64,
     layer=Layers.poleelectrode,
     window_layer=Layers.polewindow,
-    name=""
+    name="",
+    label_text=None,
 ) -> gf.Component:
     """
     Generates poling electrodes with the given parameters.
@@ -80,21 +81,19 @@ def ppln_electrode(
         The duty cycle of the electrodes.
     pad_size: (float, float)
         The size of the pads.
-    pad_offset: float
+    electrode_support_y: float
         The offset between the electrode and the pad.
-    pad_offset_x: float
-        Additional offset in x direction for the pad position.
+    pad_offset: (float, float)
+        Additional offset in x and y direction for the pad position.
     """
-    cc = gf.Component()
-
-    if name == "":
-        name = cc.name
+    cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
+    cc = gf.Component(name=cell_name)
 
     # Parse some parameters.
     total_length = np.abs(range_x[1] - range_x[0])
     num_segments = int(np.ceil(total_length / max_length))
     segment_length = total_length / num_segments
-    pad_pad = 5
+    pad_pad = 2
     pad_size_window = (pad_size[0] - 2*pad_pad, pad_size[1] - 2*pad_pad)
 
     # To initialize, we need to know the first pin width.
@@ -116,7 +115,7 @@ def ppln_electrode(
     # Initialize variables.
     x = range_x[0]
     segment_start = None
-    c = gf.Component(name + "_segment0")
+    c = gf.Component(cell_name + "_segment0")
     i = 0
     pin_dictionary = {}
 
@@ -141,8 +140,6 @@ def ppln_electrode(
         c.add_ref(pin_dictionary[pin_width]).move((np.round(x, 3), 0))
         x += data_period
 
-        # print(f"x={x}          ", end="\r")
-
         # initialize segment_start
         if segment_start is None:
             segment_start = range_x[0]-pin_width/2
@@ -152,6 +149,7 @@ def ppln_electrode(
             # Collate variables for the current segment (final position, segment center, etc).
             segment_end = x - data_period + pin_width/2
             segment_x = (segment_start + segment_end) / 2
+            segment_width = segment_end - segment_start
 
             # Flatten the pins that have already been added.
             # c.flatten()
@@ -161,14 +159,14 @@ def ppln_electrode(
                 # Add connecting electrode that runs from the start pin to the end pin.
                 c.add_ref(
                     gf.components.rectangle(
-                        size=(segment_end - segment_start, pad_offset),
+                        size=(segment_end - segment_start, electrode_support_y),
                         centered=True,
                         layer=layer
                     )
-                ).move((segment_x, y * (pad_offset + outer_gap) / 2))
+                ).move((segment_x, y * (electrode_support_y + outer_gap) / 2))
 
                 # Add pads and window
-                pad_position = (segment_x + pad_offset_x, y * (pad_size[1] + 2*pad_offset + outer_gap) / 2)
+                pad_position = (segment_x + pad_offset[0], y * (pad_size[1] + 2*electrode_support_y + outer_gap + 2*pad_offset[1]) / 2)
                 c.add_ref(
                     gf.components.rectangle(size=pad_size, centered=True, layer=layer)
                 ).move(pad_position)
@@ -178,18 +176,21 @@ def ppln_electrode(
 
             # Label the current segment
             if name is not None:
+                if label_text is None:
+                    label_text = name
+                segment_text = (f"segment={i}" if num_segments > 1 else "")
                 c.add_label(
-                    name,
-                    position=(segment_x + pad_offset_x * shift_label, 0),
+                    (label_text + "\n" + segment_text).strip(),
+                    position=(segment_x + pad_offset[0] * shift_label, 0),
                     layer=(layer[0], 1)
                 )
                 c.add_ref(
                     gf.components.text(
-                        name,
+                        (name + "    " + segment_text).strip(),
                         size=20,
                         layer=(layer[0], 0),
                     )
-                ).move((segment_x + 60 + pad_offset_x, -80))
+                ).move((segment_x + 10 + pad_offset[0] + pad_size[0]/2, -80))
 
             # Add the current segment to the main component.
             cc.add_ref(c)
