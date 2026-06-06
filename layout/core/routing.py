@@ -849,48 +849,43 @@ def _solve_ata(
 
 # --- gdsfactory drawing helpers ---------------------------------------------
 
-def _place_bend(
-    component: gf.Component,
-    current_port: Port,
-    arc: _Arc,
-    bend,
-    cross_section: CrossSectionSpec = None,
-) -> Port:
-    """Add a bend component for *arc* and return the exit port."""
-    if cross_section is not None:
-        b_comp = gf.get_component(bend, angle=arc.angle_deg, cross_section=cross_section)
-    else:
-        b_comp = gf.get_component(
-            bend, angle=arc.angle_deg, radius=arc.radius,
-            width=current_port.width, layer=current_port.layer,
-        )
-    ref = component.add_ref(b_comp)
-    ref.connect("o2", current_port)
-    port = ref.ports["o1"].copy()
-    port.name = current_port.name
-    return port
+def _build_path(arcs: "list[_Arc]", straight_len: float = 0.0) -> gf.Path:
+    """Assemble Euler arc segments and an optional straight into a single Path.
+
+    The straight is inserted between ``arcs[0]`` and ``arcs[1]`` (i.e. after
+    the first arc slot, regardless of whether that arc has a non-zero angle).
+    If all arc angles are zero the result is a pure straight of *straight_len*.
+    """
+    segments: list[gf.Path] = []
+    for i, arc in enumerate(arcs):
+        if abs(arc.angle_deg) > 1e-9:
+            segments.append(gf.path.euler(radius=arc.radius, angle=arc.angle_deg))
+        if i == 0 and straight_len > 1e-9:
+            segments.append(gf.path.straight(length=straight_len))
+
+    if not segments:
+        return gf.path.straight(length=max(straight_len, 1e-6))
+
+    result = segments[0]
+    for seg in segments[1:]:
+        result = result + seg
+    return result
 
 
-def _place_straight(
-    component: gf.Component,
-    current_port: Port,
-    length: float,
-    cross_section: CrossSectionSpec = None,
-) -> Port:
-    """Add a straight waveguide of *length* and return the exit port."""
-    if length < 1e-9:
-        return current_port
+def _extrude_and_place(
+    path: gf.Path,
+    port1: Port,
+    cross_section: CrossSectionSpec,
+) -> gf.Component:
+    """Extrude *path* with *cross_section* and position it to start at *port1*."""
     if cross_section is not None:
-        s_comp = gf.components.straight(length=length, cross_section=cross_section)
+        extruded = gf.path.extrude(path, cross_section=cross_section)
     else:
-        s_comp = gf.components.straight(
-            length=length, width=current_port.width, layer=current_port.layer,
-        )
-    ref = component.add_ref(s_comp)
-    ref.connect("o1", current_port)
-    port = ref.ports["o2"].copy()
-    port.name = current_port.name
-    return port
+        extruded = gf.path.extrude(path, width=port1.width, layer=port1.layer)
+    c = gf.Component()
+    ref = c.add_ref(extruded)
+    ref.connect("o1", port1)
+    return c
 
 
 # --- Public path-planner API ------------------------------------------------
@@ -898,15 +893,16 @@ def _place_straight(
 def connect_circular(
     port1: Port,
     port2: Port,
-    bend=gf.components.bend_euler_all_angle,
-    min_radius: float = 0.0,
     cross_section: CrossSectionSpec = None,
+    min_radius: float = 0.0,
 ) -> gf.Component:
-    """Route *port1* to *port2* using two equal-radius tangent circular arcs.
+    """Route *port1* to *port2* using two equal-radius Euler arcs.
 
-    The shared radius is computed by ``_solve_circular`` so the path departs
-    *port1* and arrives at *port2* with matching tangent directions.  When the
-    ports are collinear and opposing a straight waveguide is placed instead.
+    ``_solve_circular`` computes the shared radius so the path departs *port1*
+    and arrives at *port2* with matching tangent directions.  The resulting
+    two-arc path is extruded with *cross_section* (or *port1*'s width/layer
+    when ``None``).  When the ports are collinear and opposing a straight
+    waveguide is used instead.
 
     Parameters
     ----------
@@ -914,14 +910,11 @@ def connect_circular(
         Departure port.
     port2 : Port
         Arrival port.
-    bend : callable
-        Component factory called as ``bend(angle, radius, width, layer)`` or
-        ``bend(angle, cross_section)``.  Defaults to
-        ``gf.components.bend_euler_all_angle``.
-    min_radius : float
-        Reject arc solutions with radius below this value.
     cross_section : CrossSectionSpec, optional
-        When provided, overrides per-port width/layer for all segments.
+        Cross-section for extrusion.  ``None`` inherits width and layer from
+        *port1*.
+    min_radius : float
+        Reject arc solutions with |R| below this value.
 
     Returns
     -------
@@ -932,31 +925,27 @@ def connect_circular(
     p1 = np.array(port2.center, float)
     d1 = np.array([np.cos(np.deg2rad(port2.orientation)), np.sin(np.deg2rad(port2.orientation))])
 
-    c = gf.Component()
-    current = port1
     arcs = _solve_circular(p0, d0, p1, d1, min_radius)
 
     if arcs is None:
-        _place_straight(c, current, float(np.linalg.norm(p1 - p0)), cross_section)
+        path = gf.path.straight(length=float(np.linalg.norm(p1 - p0)))
     else:
-        for arc in arcs:
-            current = _place_bend(c, current, arc, bend, cross_section)
+        path = _build_path(arcs)
 
-    return c
+    return _extrude_and_place(path, port1, cross_section)
 
 
 def connect_ata(
     port1: Port,
     port2: Port,
     radius: float,
-    bend=gf.components.bend_euler_all_angle,
     cross_section: CrossSectionSpec = None,
 ) -> gf.Component:
     """Route *port1* to *port2* via arc-tangent-arc at a fixed bend *radius*.
 
     ``_solve_ata`` evaluates all four left/right combinations and selects the
-    shortest path.  The result is drawn as two bend components connected by an
-    optional straight segment.
+    shortest path.  The result is built from two Euler arcs with an optional
+    straight segment between them, then extruded with *cross_section*.
 
     Parameters
     ----------
@@ -966,11 +955,9 @@ def connect_ata(
         Arrival port.
     radius : float
         Bend radius for both arcs.
-    bend : callable
-        Component factory; same convention as ``connect_circular``.  Defaults
-        to ``gf.components.bend_euler_all_angle``.
     cross_section : CrossSectionSpec, optional
-        When provided, overrides per-port width/layer for all segments.
+        Cross-section for extrusion.  ``None`` inherits width and layer from
+        *port1*.
 
     Returns
     -------
@@ -981,16 +968,12 @@ def connect_ata(
     p1 = np.array(port2.center, float)
     d1 = np.array([np.cos(np.deg2rad(port2.orientation)), np.sin(np.deg2rad(port2.orientation))])
 
-    c = gf.Component()
-    current = port1
     result = _solve_ata(p0, d0, p1, d1, radius)
 
     if result is None:
-        _place_straight(c, current, float(np.linalg.norm(p1 - p0)), cross_section)
+        path = gf.path.straight(length=float(np.linalg.norm(p1 - p0)))
     else:
         arc1, straight_len, arc2 = result
-        current = _place_bend(c, current, arc1, bend, cross_section)
-        current = _place_straight(c, current, straight_len, cross_section)
-        current = _place_bend(c, current, arc2, bend, cross_section)
+        path = _build_path([arc1, arc2], straight_len)
 
-    return c
+    return _extrude_and_place(path, port1, cross_section)
