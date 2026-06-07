@@ -18,23 +18,26 @@ def ppln_electrode_2layer(
     """
     c = gf.Component()
 
-    pad_offset_x = kwargs.get(
+    pad_offset_x = kwargs.pop(
         "pad_offset_x",
-         kwargs.get("pad_size", (100, 100))[0] / 2 + 10
+        kwargs.get("pad_size", (100, 100))[0] / 2 + 10
     )
+    base_pad_offset_y = kwargs.get("pad_offset", (0, 0))[1]
+    base_name = kwargs.get("name", "")
 
     kwargs.update({
-        "pad_offset_x": pad_offset_x,
+        "pad_offset": (pad_offset_x, base_pad_offset_y),
         "layer": Layers.poleelectrode,
         "shift_label": False,
+        "name": base_name + "_bot",
     })
     c.add_ref(ppln_electrode(**kwargs))
 
     kwargs.update({
-        "pad_offset_x": -pad_offset_x,
+        "pad_offset": (-pad_offset_x, base_pad_offset_y),
         "layer": Layers.poleelectrodetop,
         "electrode_phase": np.pi,
-        "name": None
+        "name": base_name + "_top",
     })
     c.add_ref(ppln_electrode(**kwargs))
 

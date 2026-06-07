@@ -54,7 +54,7 @@ def crossing_tapered(
     taper=gf.components.taper,
 ):
     c = gf.Component()
-    cross = c.add_ref(crossing()).rotate(45)
+    cross = c.add_ref_off_grid(crossing()).drotate(45)
 
     pl = []
 

@@ -1,6 +1,6 @@
 
 """
-Resonator components.
+Resonator components. TODO: This is messy right now.
 """
 
 from __future__ import division, print_function, absolute_import
@@ -168,8 +168,8 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
     path_length = 2 * ring_x_len + 2 * pi * radius + 4 * taperlength
 
     return c #, path_length
-@gf.cell
 
+@gf.cell
 def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
                                  taperlength: float = 200, radius: float = 88, layer=Layers.ring,
                                  use_eff: bool = True, p: float = 1):

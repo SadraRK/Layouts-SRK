@@ -25,6 +25,25 @@ import gdsfactory as gf
 from gdsfactory.port import Port
 from gdsfactory.typings import ComponentSpec, CrossSectionSpec
 
+
+def _port_with_width(port, width):
+    """Return a new Port identical to *port* but with *width* replaced."""
+    return Port(
+        name=port.name,
+        center=port.center,
+        width=width,
+        orientation=port.orientation,
+        layer=port.layer,
+    )
+
+
+def _port_flipped(port):
+    """Return a copy of *port* with orientation rotated 180°."""
+    p = port.copy()
+    p.orientation = (p.orientation + 180) % 360
+    return p
+
+
 def extend(
     port: Port,
     distance: float = 10,
@@ -493,36 +512,51 @@ def route0(
             if port1.width < port2.width:
                 t1.connect("o1", port1)
                 port1 = t1.ports["o2"].copy()   # The new beginning port is the end of the taper.
-                port1_bend0.width = port1_bend.width = port2_bend.width = port1.width
+                w = port1.width
+                port1_bend0 = _port_with_width(port1_bend0, w)
+                port1_bend  = _port_with_width(port1_bend, w)
+                port2_bend  = _port_with_width(port2_bend, w)
             else:
                 t1.connect("o1", port2)
                 port2 = t1.ports["o2"].copy()   # The new beginning port is the end of the taper.
-                port1_bend0.width = port1_bend.width = port2_bend.width = port2.width
+                w = port2.width
+                port1_bend0 = _port_with_width(port1_bend0, w)
+                port1_bend  = _port_with_width(port1_bend, w)
+                port2_bend  = _port_with_width(port2_bend, w)
         else:
             # Otherwise, we must taper the longer length. We put the taper at the bend.
             if L1 > L2:
                 # Tapering L1
                 if port1.width > port2.width:
                     # Connect the small end to the bend.
-                    t1.connect("o1", port1_bend.rotate(180))
+                    t1.connect("o1", _port_flipped(port1_bend))
                     port1_bend = t1.ports["o2"].copy()
-                    port1_bend0.width = port2.width # Bend is small
+                    port1_bend0 = _port_with_width(port1_bend0, port2.width)  # Bend is small
                 else:
                     # Connect the small end to the start.
                     t1.connect("o1", port1)
                     port1 = t1.ports["o2"].copy()
-                    port1_bend0.width = port1_bend.width = port2_bend.width = port2.width  # Bend is large
+                    w = port2.width
+                    port1_bend0 = _port_with_width(port1_bend0, w)
+                    port1_bend  = _port_with_width(port1_bend, w)
+                    port2_bend  = _port_with_width(port2_bend, w)  # Bend is large
             else:
                 if port2.width > port1.width:
                     # Connect the small end to the bend.
-                    t1.connect("o1", port2_bend.rotate(180))
+                    t1.connect("o1", _port_flipped(port2_bend))
                     port2_bend = t1.ports["o2"].copy()
-                    port1_bend0.width = port1_bend.width = port2_bend.width = port1.width  # Bend is small
+                    w = port1.width
+                    port1_bend0 = _port_with_width(port1_bend0, w)
+                    port1_bend  = _port_with_width(port1_bend, w)
+                    port2_bend  = _port_with_width(port2_bend, w)  # Bend is small
                 else:
                     # Connect the small end to the start.
                     t1.connect("o1", port2)
                     port2 = t1.ports["o2"].copy()
-                    port1_bend0.width = port1_bend.width = port2_bend.width = port2.width  # Bend is large
+                    w = port2.width
+                    port1_bend0 = _port_with_width(port1_bend0, w)
+                    port1_bend  = _port_with_width(port1_bend, w)
+                    port2_bend  = _port_with_width(port2_bend, w)  # Bend is large
 
     bend_distance = []
 

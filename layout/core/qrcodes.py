@@ -194,12 +194,12 @@ def qrcode_array(
             layers=layers,
         )
 
-        if array_size is None:
+        if array_shape is None:
             # Size according to the extent of the component
-            bbox = component.bbox
-            array_size = (
-                int(np.ceil((bbox[2] - bbox[0]) / array_pitch[0])),
-                int(np.ceil((bbox[3] - bbox[1]) / array_pitch[1])),
+            bb = component.dbbox()
+            array_shape = (
+                int(np.ceil((bb.right - bb.left) / array_pitch[0])),
+                int(np.ceil((bb.top - bb.bottom) / array_pitch[1])),
             )
 
         # Get the size of a single QR code

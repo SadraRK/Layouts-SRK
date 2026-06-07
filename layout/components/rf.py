@@ -79,8 +79,6 @@ def coplanar_segmented_electrode(
 
     return c
 
-
-
 def get_rf_cross_section(
     rf_layer=Layers.gold1,
     rf_width=50,
@@ -104,7 +102,6 @@ def get_rf_cross_section(
     )
 
 rf_default = get_rf_cross_section()
-
 
 @gf.cell
 def coplanar_waveguide(
@@ -225,7 +222,7 @@ def coplanar_pads(
         c.add_ref(signal_connect).move((back/2, 0))
 
         signal_connect2 = gf.components.rectangle(size=(100, 100), centered=True, layer=layer)
-        c.add_ref(signal_connect2).rotate(45).move((back*.75+15, 0))
+        c.add_ref_off_grid(signal_connect2).drotate(45).move((back*.75+15, 0))
 
 
     c.add_port(
@@ -283,7 +280,7 @@ def coplanar(
         if np.min(sides) < 0:
             c.add_ref(pads_noamp if np.min(sides) == -1 else pads).move((-length/2,0))
         if np.max(sides) > 0:
-            c.add_ref(pads_noamp if np.max(sides) == 1 else pads).mirror_x(x0=0).move((length/2,0))
+            c.add_ref(pads_noamp if np.max(sides) == 1 else pads).mirror_x(x=0).move((length/2,0))
 
     c.add_ports(waveguide.ports, prefix="")
 

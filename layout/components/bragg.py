@@ -89,8 +89,8 @@ def ramped_chirped_bragg(
 
     c.add_polygon(list(zip(X, Y)), layer=layer)
 
-    c.add_port("o1", (np.min(x), 0), orientation=180, layer=layer, width=base_width)
-    c.add_port("o2", (np.max(x), 0), orientation=0, layer=layer, width=base_width)
+    c.add_port("o1", center=(np.min(x), 0), orientation=180, layer=layer, width=base_width)
+    c.add_port("o2", center=(np.max(x), 0), orientation=0, layer=layer, width=base_width)
 
     marker = gf.c.rectangle(size=(1, 5), centered=True, layer=Layers.wg)
 
