@@ -12,7 +12,9 @@
 *.gds
 *~
 results/
-!cal.gds
+!layout/core/logos/cal.gds
+!layout/core/logos/mj.gds
+!layout/core/duv/2025_ucb_asml_template_external.gds
 
 # MacOS
 *.DS_Store
