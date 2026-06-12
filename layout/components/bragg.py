@@ -111,7 +111,7 @@ def ramped_chirped_bragg(
 def dispersive_element(
     bragg=ramped_chirped_bragg,
     coupler=directional_coupler,
-    outcoupling="updown",
+    outcoupling="testing",
 ):
     c = gf.Component()
 
@@ -136,9 +136,13 @@ def dispersive_element(
         if outcoupling == "left":
             p1 = bend_west(coup.ports["o1"], add_to_component=c)
             p2 = bend_west(coup.ports["o2"], add_to_component=c)
-        if outcoupling == "updown":
+        elif outcoupling == "updown":
             p1 = bend_south(coup.ports["o1"], add_to_component=c)
             p2 = bend_north(coup.ports["o2"], add_to_component=c)
+        elif outcoupling == "testing":
+            p1 = bend_south(coup.ports["o1"], add_to_component=c)
+            p1 = bend_east(p1, add_to_component=c)
+            p2 = bend_west(coup.ports["o2"], add_to_component=c)
 
     # print(c.ports)
 

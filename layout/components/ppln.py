@@ -69,7 +69,7 @@ def ppln_electrode(
     Parameters
     ----------
     period: None OR float OR (float, float) OR (array_like, array_like)
-        If `None`, defaults to 4 um.
+        If `None`, makes a box instead of a PPLN pattern. This box will later be filled in.
         If `float`, the period is constant.
         If `(float, float)`, the period is linearly chirped from the first float
         to the second float across the range of x.
@@ -90,7 +90,14 @@ def ppln_electrode(
         Additional offset in x and y direction for the pad position.
     """
     cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
-    cc = gf.Component(name=cell_name)
+    try:
+        cc = gf.Component(name=cell_name)
+    except:
+        raise ValueError(
+            f"Component with name {cell_name} already exists. "
+            "Please choose a different name for your PPLN electrode. "
+            "Generally, try passing the index of the device in the name to ensure uniqueness."
+        )
 
     # Parse some parameters.
     total_length = np.abs(range_x[1] - range_x[0])
@@ -99,9 +106,62 @@ def ppln_electrode(
     pad_pad = 2
     pad_size_window = (pad_size[0] - 2*pad_pad, pad_size[1] - 2*pad_pad)
 
-    # To initialize, we need to know the first pin width.
+    def add_pads(c, segment_x, segment_width, apole=False):
+        if apole:
+            _layer = Layers.apoleelectrode
+            _window_layer = Layers.apolewindow
+
+            c.add_ref(
+                gf.components.rectangle(
+                    size=(segment_width, 100),
+                    centered=True,
+                    layer=Layers.apolemarker
+                )
+            ).move((segment_x, 0))
+            c.add_label(
+                name + "\n" + label_text,
+                position=(segment_x, 0),
+                layer=(Layers.apolemarker[0], 1)
+            )
+        else:
+            _layer = Layers.poleelectrode
+            _window_layer = Layers.polewindow
+
+
+        # Handle global electrode geometry that applies to the whole segment.
+        for y in [-1, 1]:
+            # Add connecting electrode that runs from the start pin to the end pin.
+            c.add_ref(
+                gf.components.rectangle(
+                    size=(segment_width, electrode_support_y),
+                    centered=True,
+                    layer=_layer
+                )
+            ).move((segment_x, y * (electrode_support_y + outer_gap) / 2))
+
+            # Add pads and window
+            pad_position = (segment_x + pad_offset[0], y * (pad_size[1] + 2*electrode_support_y + outer_gap + 2*pad_offset[1]) / 2)
+            c.add_ref(
+                gf.components.rectangle(size=pad_size, centered=True, layer=_layer)
+            ).move(pad_position)
+            c.add_ref(
+                gf.components.rectangle(size=pad_size_window, centered=True, layer=_window_layer)
+            ).move(pad_position)
+
+
+    # The case where we want to adaptively pole.
     if period is None:
-        period = 4
+        add_pads(
+            cc,
+            np.mean(range_x),
+            np.abs(range_x[1] - range_x[0]),
+            apole=True
+        )
+
+        return cc
+
+
+    # To initialize, we need to know the first pin width.
     if np.isscalar(period):
         data_period = period
     else:
@@ -121,7 +181,6 @@ def ppln_electrode(
     c = gf.Component(cell_name + "_segment0")
     i = 0
     pin_dictionary = {}
-
     while x < range_x[1]:
         # Figure out the local period and pin width.
         if np.isscalar(period):
@@ -154,28 +213,8 @@ def ppln_electrode(
             segment_x = (segment_start + segment_end) / 2
             segment_width = segment_end - segment_start
 
-            # Flatten the pins that have already been added.
-            # c.flatten()
-
             # Handle global electrode geometry that applies to the whole segment.
-            for y in [-1, 1]:
-                # Add connecting electrode that runs from the start pin to the end pin.
-                c.add_ref(
-                    gf.components.rectangle(
-                        size=(segment_end - segment_start, electrode_support_y),
-                        centered=True,
-                        layer=layer
-                    )
-                ).move((segment_x, y * (electrode_support_y + outer_gap) / 2))
-
-                # Add pads and window
-                pad_position = (segment_x + pad_offset[0], y * (pad_size[1] + 2*electrode_support_y + outer_gap + 2*pad_offset[1]) / 2)
-                c.add_ref(
-                    gf.components.rectangle(size=pad_size, centered=True, layer=layer)
-                ).move(pad_position)
-                c.add_ref(
-                    gf.components.rectangle(size=pad_size_window, centered=True, layer=window_layer)
-                ).move(pad_position)
+            add_pads(c, segment_x, segment_width)
 
             # Label the current segment
             if name is not None:

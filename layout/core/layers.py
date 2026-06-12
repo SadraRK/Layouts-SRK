@@ -35,13 +35,18 @@ class Layers(object): #(LayerMap):
     gold1:          Layer = (20, 0)
     gold2:          Layer = (21, 0)
     nicr:           Layer = (22, 0)
+    goldremove:     Layer = (23, 0)
 
     polemarker:     Layer = (31, 0)
     poleelectrode:  Layer = (32, 0)
     polewindow:     Layer = (33, 0)
     poleetchwindow: Layer = (34, 0)
 
-    poleelectrodetop:  Layer = (42, 0)
+    poleelectrodetop:  Layer = (35, 0)
+
+    apolemarker:    Layer = (41, 0)
+    apoleelectrode: Layer = (42, 0)
+    apolewindow:    Layer = (43, 0)
 
 def generate_lyp():
     """
