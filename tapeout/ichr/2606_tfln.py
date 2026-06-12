@@ -6,6 +6,8 @@ import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN
+from layout.core.diagnostics import feature_size_test
+from layout.core.text import text
 
 import gdsfactory as gf
 
@@ -47,6 +49,9 @@ for pattern, pos in zip(patterns, positions):
     c = gf.import_gds(pattern)
     fin.add_ref(c).move(pos)
 
+fin.add_ref(feature_size_test())
+fin.add_ref(text("The quick brown fox jumps over the lazy dog 0123456789 @#$%^&*()_+-=~`")).move((0, -10e3))
+
 # gf.kcl.dbu = 0.0001
 save_asml_mask(fin, fname_out, name=name)
-save_asml_mask(fin, fname_out_compiled, name=name, compile=True)
+# save_asml_mask(fin, fname_out_compiled, name=name, compile=True)
