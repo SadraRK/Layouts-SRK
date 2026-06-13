@@ -57,11 +57,10 @@ class TestChipNameParam:
         assert isinstance(c, gf.Component)
 
     def test_name_string_does_not_raise(self):
-        # Bug: name is accepted but silently ignored.
         c = chip((100, 200), name="test_chip")
         assert isinstance(c, gf.Component)
 
-    def test_name_not_applied_to_component(self):
-        # Documents the known bug: the name kwarg is never used.
+    def test_name_applied_to_component(self):
+        # The name kwarg is now used as the component name.
         c = chip((100, 200), name="my_chip")
-        assert c.name != "my_chip"
+        assert "my_chip" in c.name

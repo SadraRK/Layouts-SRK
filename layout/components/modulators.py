@@ -1,8 +1,11 @@
+import logging
 from functools import partial
 import numpy as np
 
 import gdsfactory as gf
 from gdsfactory.port import Port
+
+logger = logging.getLogger(__name__)
 
 from layout.components.couplers import crossing, directional_coupler
 from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide
@@ -165,15 +168,12 @@ def q_switch(
     pl_inside.append(np.pi * (mid_inside.center[1] - loop_inside.center[1]) / 2)
     pl_outside.append(np.pi * (mid_outside.center[1] - loop_outside.center[1]) / 2)
 
-    print(c.name)
-    print(pl_common)
-    print(pl_inside)
-    print(pl_outside)
-    print(np.sum(pl_common))
-    print(np.sum(pl_inside))
-    print(np.sum(pl_outside))
-    print("dl", np.sum(pl_outside) - np.sum(pl_inside))
-    print("l", np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside))/2)
+    logger.debug("q_switch %s", c.name)
+    logger.debug("  pl_common=%s sum=%s", pl_common, np.sum(pl_common))
+    logger.debug("  pl_inside=%s sum=%s", pl_inside, np.sum(pl_inside))
+    logger.debug("  pl_outside=%s sum=%s", pl_outside, np.sum(pl_outside))
+    logger.debug("  dl=%s", np.sum(pl_outside) - np.sum(pl_inside))
+    logger.debug("  l=%s", np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside))/2)
 
     return c
 
@@ -234,7 +234,7 @@ def recycler(
     connect_bend = partial(gf.components.bend_euler, radius=400)
     route0(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend, pathlength_list=arm2) #, radius=500
 
-    print("recycler", np.sum(arm1) - np.sum(arm2))
+    logger.debug("recycler dl=%s", np.sum(arm1) - np.sum(arm2))
 
     c.add_port("ul", port=dc1.ports["ul"])
     c.add_port("ll", port=dc1.ports["ll"])
@@ -582,8 +582,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     c.add_port("OUT", port=p_outside)
     c.add_port("bypass", port=bend_south(extend(p_outside, distance=50)))
 
-    print("pm_pm_trap", pl)
-    print("pm_pm_trap", np.sum(pl))
+    logger.debug("pm_pm_trap pl=%s sum=%s", pl, np.sum(pl))
 
 
     # am1
@@ -643,7 +642,7 @@ def am_pm_pm(
     route0(c, X.ports["o3"], c2wg4)
     route0(c, X.ports["o4"], pm2.ports["wg3"])
 
-    print("crossing pl", x_pl, np.sum(x_pl))
+    logger.debug("crossing pl=%s sum=%s", x_pl, np.sum(x_pl))
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
@@ -686,7 +685,7 @@ def am_pm_pm(
         p3 = bend_north(pm2.ports["wg2"], add_to_component=c, pathlength_list=loopback_pl)
         route0(c, p3, pm1.ports["wg1"], routing_width=2, pathlength_list=loopback_pl)
 
-        print("loopback_pl pl", loopback_pl, np.sum(loopback_pl))
+        logger.debug("loopback_pl=%s sum=%s", loopback_pl, np.sum(loopback_pl))
 
         # Bypass
         # bypass = p3.move_copy((-110, 0))

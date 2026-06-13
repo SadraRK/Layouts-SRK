@@ -87,8 +87,8 @@ def asml_barcode(
     if len(text) > 12:
         raise ValueError("ASML barcode text must be at most 12 characters")
 
-    label = "".join(ch if ch in _BARCODES else "." for ch in text)
-    label = label[:12].lower()
+    label = "".join(ch if ch in _BARCODES else "." for ch in text.lower())
+    label = label[:12]
 
     symbols = (
         [_BARCODES["start"]] +

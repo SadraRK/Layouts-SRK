@@ -3,6 +3,7 @@ Generic layer information. Chip layout. Alignment markers, etc.
 """
 import gdsfactory as gf
 
+@gf.cell
 def chip(shape, name=None):
     """
     Creates the chip outline and adds text label if name is given.
@@ -22,7 +23,7 @@ def chip(shape, name=None):
     c = gf.Component()
 
     # TODO: idk what layer this should be on
-    r = gf.components.rectangle(size=shape, layer=(1,0))
+    r = gf.components.rectangle(size=shape, layer=(0,0))
     r = c << r
 
     return c

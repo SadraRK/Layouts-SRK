@@ -119,7 +119,7 @@ def ppln_electrode(
                 )
             ).move((segment_x, 0))
             c.add_label(
-                name + "\n" + label_text,
+                (name + "\n" + (label_text or "")).strip(),
                 position=(segment_x, 0),
                 layer=(Layers.apolemarker[0], 1)
             )

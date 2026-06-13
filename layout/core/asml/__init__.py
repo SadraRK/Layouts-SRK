@@ -11,7 +11,6 @@ template = r"layout/core/asml/2025_ucb_asml_template_external.gds"
 
 ASML_SHAPE_PATTERN = (27400., 22000.)
 ASML_SHAPE_RETICLE = (ASML_SHAPE_PATTERN[0] * 4, ASML_SHAPE_PATTERN[1] * 4)
-print(f"ASML shape reticle (um): {ASML_SHAPE_PATTERN}")
 
 CRESCENT_POSITION_PATTERN_TOPLEFT = (11.9e3, -2.5e3)
 CRESCENT_POSITION_RETICLE = (

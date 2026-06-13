@@ -218,3 +218,21 @@ class TestQRCodeArray:
             pattern_name="test_bbox_pattern",
         )
         assert isinstance(c, gf.Component)
+
+    def test_overlap_avoidance_suppresses_placements(self):
+        # A blocking polygon covering the whole array region should prevent every
+        # QR placement; the same array with no component places all of them.
+        blocker = gf.Component("qrarray_test_blocker")
+        blocker.add_polygon(
+            [(-1e4, -1e4), (1e4, -1e4), (1e4, 1e4), (-1e4, 1e4)], layer=Layers.wg
+        )
+        c_blocked = qrcode_array(
+            array_shape=(3, 3), array_pitch=(500, 500), scale=5,
+            component=blocker, pattern_name="overlap_blocked",
+        )
+        c_free = qrcode_array(
+            array_shape=(3, 3), array_pitch=(500, 500), scale=5,
+            pattern_name="overlap_free",
+        )
+        assert len(c_blocked.insts) == 0
+        assert len(c_free.insts) == 9

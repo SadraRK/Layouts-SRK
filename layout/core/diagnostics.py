@@ -118,6 +118,96 @@ def lines_and_gaps_sweep(
 
 
 @gf.cell
+def lines_n_gaps(
+    dw: float = 0.05,
+    s: float = 4.0,
+    length: float = 100.0,
+    steps: int = 10,
+    add: float = 0.0,
+    padding: float = 2.0,
+    layer=Layers.wg,
+    label_layer=Layers.label,
+) -> gf.Component:
+    """
+    Resolution test ladder ported from pGDSdevices linesNgaps.
+
+    Rows i=1..steps each draw a line/gap pair of width dw*i, swept over
+    Zeno-halved segment lengths to probe minimum feature continuity vs.
+    aspect ratio. ``add`` widens features; when add>dw, lines and gaps are
+    separated by ``add`` and labelled with the gap size.
+
+    Parameters
+    ----------
+    dw : float
+        Line/gap width increment per row, in um (row i has width dw*i).
+    s : float
+        Vertical pitch between rows, in um (also text size).
+    length : float
+        Longest Zeno segment is length/2, in um.
+    steps : int
+        Number of rows.
+    add : float
+        Extra width added to features, in um.
+    padding : float
+        Line thickness (vertical extent) of each drawn feature, in um.
+    layer, label_layer : Layer
+        Geometry and text layers.
+    """
+    c = gf.Component()
+    w, g, basezeno, zeno = padding, 0.5, length / 2, 5
+    sep = add if add > dw else 0.0
+
+    def rect(p0, p1):
+        (x0, y0), (x1, y1) = p0, p1
+        if x0 != x1 and y0 != y1:
+            c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
+
+    def text(t, pos):
+        c.add_ref(
+            gf.components.text(text=t[1:], size=s, layer=label_layer, justify="left")
+        ).move(pos)
+
+    x = 0.0
+    for i in range(1, steps + 1):
+        x = 0.0
+        for j in range(-1, zeno):
+            x2 = x + (20 if j == -1 else basezeno / 2**j)
+            if sep:
+                rect((x2, -i * s + add / 2), (x, -i * s - add / 2))
+                rect((x2, -i * (s + dw) - add / 2), (x, -i * (s + dw) - w - add / 2))
+                rect((x2, -i * (s - dw) + w + add / 2), (x, -i * (s - dw) + add / 2))
+                rect((x2, i * (s - dw) - add / 2), (x, i * s - add / 2))
+                rect((x2, i * s + add / 2), (x, i * (s + dw) + add / 2))
+            else:
+                rect((x2, -i * (s + dw / 2) - add / 2), (x, -i * (s + dw / 2) - w - add / 2))
+                rect((x2, -i * (s - dw / 2) + w + add / 2), (x, -i * (s - dw / 2) + add / 2))
+                rect((x2, i * (s - dw / 2) - add / 2), (x, i * (s + dw / 2) + add / 2))
+            x = x2 + g
+
+        if i % 5 == 0:
+            xe = x + 4
+            if sep:
+                rect((xe, -i * s + add / 2), (x, -i * s - add / 2))
+                rect((xe, -i * (s + dw) - add / 2), (x, -i * (s + dw) - w - add / 2))
+                rect((xe, -i * (s - dw) + w + add / 2), (x, -i * (s - dw) + add / 2))
+                rect((xe, i * (s - dw) - add / 2), (x, i * s - add / 2))
+                rect((xe, i * s + add / 2), (x, i * (s + dw) + add / 2))
+            else:
+                rect((xe, -i * (s + dw / 2) - add / 2), (x, -i * (s + dw / 2) - w - add / 2))
+                rect((xe, -i * (s - dw / 2) + w + add / 2), (x, -i * (s - dw / 2) + add / 2))
+                rect((xe, i * (s - dw / 2) - add / 2), (x, i * (s + dw / 2) + add / 2))
+
+            t = f"{dw * i:.2f} + {add:.3f}" if add and not sep else f"{dw * i:.2f}"
+            text(t, (x + 5, i * s))  # t[1:] strips leading 0, matching C++ str+1
+            text(t, (x + 5, -i * s))
+
+    if sep:
+        text(f"{add:.2f}=g", (x + 5, 0))
+
+    return c
+
+
+@gf.cell
 def concentric_rings(
     feature_size: float = 1.0,
     num_rings: int = 6,

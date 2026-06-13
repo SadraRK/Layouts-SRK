@@ -144,10 +144,6 @@ def dispersive_element(
             p1 = bend_east(p1, add_to_component=c)
             p2 = bend_west(coup.ports["o2"], add_to_component=c)
 
-    # print(c.ports)
-
-    print([p1, p2, p3, p4])
-
     c.add_ports([p1, p2, p3, p4])
 
     return c

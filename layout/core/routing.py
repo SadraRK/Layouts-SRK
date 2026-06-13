@@ -169,42 +169,29 @@ def bend_towards(
     ValueError
         If *bend* is a scalar rather than a component factory.
     """
-    # print(port.name, port.orientation, "->", orientation)
-    dv1_perp = np.array([-np.sin(np.deg2rad(port.orientation)), np.cos(np.deg2rad(port.orientation))])
-    if direction_override:
-        direction = direction_override
-    else:
-        dv2 = np.array([np.cos(np.deg2rad(orientation)), np.sin(np.deg2rad(orientation))])
-        direction = -1 if (np.sum(dv1_perp * dv2) > 0) else 1
-
     if np.mod(orientation, 360) == np.mod(port.orientation, 360):
         return port
 
     if np.isscalar(bend):
         raise ValueError("bend must be a component function")
-        # Calculate the new position of the port after bending
-        bend_center = port.center + direction * bend * dv1_perp
-        new_position = bend_center + direction * bend * np.flip(dv2)
-
-        new_port = port.copy()
-        new_port.center = new_position
-        new_port.orientation = orientation
     else:
         angle = np.mod(180 + port.orientation - orientation, 360) - 180
 
-        # if direction != np.sign(angle):
-        #     angle = -angle
+        # Honor a forced turn direction by taking the long way around to the
+        # same final orientation (e.g. a +90 left turn becomes a -270 right turn).
+        if direction_override and angle != 0 and np.sign(angle) != np.sign(direction_override):
+            angle -= 360 * np.sign(angle)
 
         if cross_section is None:
             extruded = gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
         else:
             extruded = gf.get_component(bend, angle=angle, cross_section=cross_section)
 
-        # extruded.get_polygons()
-        # print(extruded.get_polygons().keys())
-
-        # distance = extruded.get_polygons()[1]/2 - port.width
-        distance = 0
+        # Arc length of the bend, used to accumulate route path length.
+        try:
+            distance = float(extruded.info.length)
+        except (AttributeError, TypeError):
+            distance = 0.0
 
         if add_to_component is None:
             add_to_component = gf.Component()

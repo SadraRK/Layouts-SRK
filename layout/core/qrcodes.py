@@ -4,6 +4,7 @@ import gdsfactory as gf
 
 import numpy as np
 import tqdm
+from kfactory import kdb
 
 from layout.core.layers import Layers
 
@@ -214,28 +215,30 @@ def qrcode_array(
             pixel_type=None,
         )
 
-        qr_bbox = qr.bbox
+        qr_bbox = qr.dbbox()  # um, centered on origin
+        dbu = component.kcl.dbu
+
+        # Merge all geometry-to-avoid into a single region (database units).
+        avoid_region = kdb.Region()
+        for _layer, polys in geometry.items():
+            for poly in polys:
+                avoid_region.insert(poly)
+        avoid_region.merge()
 
         def can_place_here(
             coordinate,
-            geometry=geometry,
+            avoid_region=avoid_region,
             qr_bbox=qr_bbox,
+            dbu=dbu,
         ):
-            qr_polygon = gf.geometry.polygon(
-                [
-                    (qr_bbox[0] + coordinate[0], qr_bbox[1] + coordinate[1]),
-                    (qr_bbox[2] + coordinate[0], qr_bbox[1] + coordinate[1]),
-                    (qr_bbox[2] + coordinate[0], qr_bbox[3] + coordinate[1]),
-                    (qr_bbox[0] + coordinate[0], qr_bbox[3] + coordinate[1]),
-                ]
+            box = kdb.Box(
+                round((qr_bbox.left + coordinate[0]) / dbu),
+                round((qr_bbox.bottom + coordinate[1]) / dbu),
+                round((qr_bbox.right + coordinate[0]) / dbu),
+                round((qr_bbox.top + coordinate[1]) / dbu),
             )
-
-            for layer, polys in geometry.items():
-                for poly in polys:
-                    if gf.geometry.polygon_intersection_area(qr_polygon, poly) > 0:
-                        return False
-
-            return True
+            # No overlap → safe to place.
+            return (avoid_region & kdb.Region(box)).is_empty()
 
 
     if array_shape is None:
@@ -257,14 +260,14 @@ def qrcode_array(
             yy * array_pitch[1] + array_offset[1]
         )
 
-        # if can_place_here is None or can_place_here(coordinate):
-        add_coordinate_qrcode(
-            c,
-            coordinate,
-            pattern_name=pattern_name,
-            layer=layer,
-            scale=scale,
-        )
+        if can_place_here is None or can_place_here(coordinate):
+            add_coordinate_qrcode(
+                c,
+                coordinate,
+                pattern_name=pattern_name,
+                layer=layer,
+                scale=scale,
+            )
 
     return c
 

@@ -154,8 +154,6 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
     bb = c.bbox()  # Force bounding box calculation for correct port placement
     xmin, ymin, xmax, ymax = bb.p1.x, bb.p1.y, bb.p2.x, bb.p2.y
 
-    print(xmin, ymin, xmax, ymax)
-
     # Add ports
     c.add_port(name='l', center=[xmin, (ymax + ymin)/2], width=width1, orientation=90, layer=layer)
     c.add_port(name='r', center=[xmax, 0], width=width1, orientation=0, layer=layer)
@@ -182,11 +180,15 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
     cs = gf.CrossSection(sections=[
         gf.Section(width=width1, offset=0, layer=layer),
     ])
+    # Straights run at width2. Use a standard strip cross_section (not a hand-built
+    # CrossSection) so the straight keeps its o1/o2 ports — a bare
+    # CrossSection(sections=...) has no port_names and drops the ports.
+    cs2 = gf.cross_section.strip(width=width2, layer=layer)
 
     # Create the racetrack using gdsfactory components
     # Main straight sections
-    straight1 = c.add_ref(gf.components.straight(length=ring_x_len, width=width2, cross_section=cs))
-    straight2 = c.add_ref(gf.components.straight(length=ring_x_len, width=width2, cross_section=cs))
+    straight1 = c.add_ref(gf.components.straight(length=ring_x_len, cross_section=cs2))
+    straight2 = c.add_ref(gf.components.straight(length=ring_x_len, cross_section=cs2))
 
     # Curved sections (approximated with circular bends)
     bend1 = c.add_ref(gf.components.bend_euler(radius=radius, angle=180, p=p, width=width1, layer=layer))
@@ -200,8 +202,6 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
 
     # Position components to form racetrack
     # This is a simplified layout - the original is more complex
-    print(straight1)
-    print(straight1.ports)
     straight1.move((0, 0))
     taper1.connect('o2', straight1.ports['o2'])
     bend1.connect('o1', taper1.ports['o1'])
@@ -350,8 +350,8 @@ def TestDeepRT():
             path_diff = NL_Matchpath - init_ring_path_length
             ring_x_len1 = init_ring_x_len1 + path_diff / 2
 
-            # Create nonuniform racetrack ring (version 5)
-            ring2, ring_path1 = nonuniform_ring_racetrack_v5(
+            # Create nonuniform racetrack ring
+            ring2 = nonuniform_ring_racetrack_v4(
                 width1=NLRT_wg_ring3,
                 width2=NLRT_wg_ring4,
                 ring_x_len=ring_x_len1,
@@ -361,6 +361,7 @@ def TestDeepRT():
                 use_eff=True,
                 p=Euler_ratio
             )
+            ring_path1 = 2 * ring_x_len1 + 2 * pi * RT_radius + 4 * taperlength1
             ring2_ref = c.add_ref(ring2)
 
             # Create pulley coupler
@@ -374,7 +375,7 @@ def TestDeepRT():
                 p=0
             )
             coupler_wg2 = c.add_ref(coupler)
-            coupler_wg2.connect('gap_center', ring2_ref.ports['l'])
+            coupler_wg2.connect('gap_center', ring2_ref.ports['l'], allow_width_mismatch=True, allow_layer_mismatch=True)
             coupler_wg2.movex(-wgcp)
 
             # Create input/output tapers
@@ -401,8 +402,8 @@ def TestDeepRT():
             label_ring2 = c.add_ref(gf.components.text(text2, size=7, justify='center', layer=Layers.label))
             label_ring2.center = [label_ring0.center[0], label_ring0.center[1] -40]
 
-            c.add_port(name='in1', port=coupler_input.ports['l'])
-            c.add_port(name='out1', port=coupler_output.ports['r'])
+            c.add_port(name='in1', port=coupler_input.ports['o1'])
+            c.add_port(name='out1', port=coupler_output.ports['o2'])
 
             c.flatten()
 

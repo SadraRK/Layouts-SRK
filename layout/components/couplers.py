@@ -63,8 +63,6 @@ def crossing_tapered(
     c.add_port(f"o3", port=bend_south(cross.ports[f"o3"], add_to_component=c))
     c.add_port(f"o4", port=bend_south(cross.ports[f"o4"], add_to_component=c))
 
-    print("X pl", pl)
-    print("X tot", 2*pl[0] + 14)
     # if configuration == "X":
     #     for port_name in cross.ports:
     #         port = cross.ports[port_name]
@@ -154,8 +152,6 @@ def directional_coupler(
     ul = c.add_ref(E).mirror_y()
     lr = c.add_ref(E).rotate(180)
     ll = c.add_ref(E).rotate(180).mirror_y()
-
-    print(ur.ports)
 
     c.add_port("o1", port=lr.ports["o2"])
     c.add_port("o2", port=ll.ports["o2"])

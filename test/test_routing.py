@@ -237,7 +237,26 @@ class TestBendTowards:
         pl = []
         bend_towards(make_port(orientation=0, width=0.5), orientation=90, pathlength_list=pl)
         assert len(pl) == 1
-        assert pl[0] >= 0
+        # Must record the bend's arc length, not 0. Default bend is a radius-200
+        # Euler bend; a 90° arc is on the order of 300 um.
+        assert pl[0] > 100
+
+    def test_pathlength_scales_with_angle(self):
+        pl90, pl180 = [], []
+        bend_towards(make_port(orientation=0, width=0.5), orientation=90, pathlength_list=pl90)
+        bend_towards(make_port(orientation=0, width=0.5), orientation=180, pathlength_list=pl180)
+        # A 180° bend arc is longer than a 90° bend at the same radius.
+        assert pl180[0] > pl90[0]
+
+    def test_direction_override_changes_turn_direction(self):
+        # The two override signs must reach the same final orientation by turning
+        # opposite ways, yielding different output port positions.
+        p = make_port(orientation=0, width=0.5)
+        left = bend_towards(p, orientation=90, direction_override=+1)
+        right = bend_towards(p, orientation=90, direction_override=-1)
+        np.testing.assert_allclose(np.mod(left.orientation, 360), 90, atol=0.5)
+        np.testing.assert_allclose(np.mod(right.orientation, 360), 90, atol=0.5)
+        assert not np.allclose(left.center, right.center)
 
     def test_no_geometry_added_when_same_orientation(self):
         # Same orientation should be a no-op: port center and orientation unchanged.

@@ -108,33 +108,22 @@ class TestNonuniformRingRacetrackV4:
 
 class TestNonuniformRingRacetrackV3:
     """
-    Bug: nonuniform_ring_racetrack_v3 calls taper1.connect('o2', straight1.ports['o2'])
-    but gf.components.straight() in this gf version returns a component with no ports
-    when given a cross_section whose width is ignored (warning: '{'width': 1.6} ignored').
-    KeyError raised on straight1.ports['o2'].  All tests xfail until bug is fixed.
+    v3 now builds its straights with a width2 cross_section so the straight keeps
+    its o1/o2 ports (previously width= was silently dropped, removing the ports).
     """
 
-    @pytest.mark.xfail(raises=KeyError, strict=True,
-                       reason="straight ports unavailable when cross_section ignores width "
-                              "(resonators.py:206)")
     def test_returns_component(self):
         c = nonuniform_ring_racetrack_v3(
             width1=1.2, width2=1.6, ring_x_len=100, taperlength=50, radius=50
         )
         assert isinstance(c, gf.Component)
 
-    @pytest.mark.xfail(raises=KeyError, strict=True,
-                       reason="straight ports unavailable when cross_section ignores width "
-                              "(resonators.py:206)")
     def test_has_geometry(self):
         c = nonuniform_ring_racetrack_v3(
             width1=1.2, width2=1.6, ring_x_len=100, taperlength=50, radius=50
         )
         assert len(c.get_polygons()) > 0
 
-    @pytest.mark.xfail(raises=KeyError, strict=True,
-                       reason="straight ports unavailable when cross_section ignores width "
-                              "(resonators.py:206)")
     def test_has_ports_l_r_u_d(self):
         c = nonuniform_ring_racetrack_v3(
             width1=1.2, width2=1.6, ring_x_len=100, taperlength=50, radius=50
@@ -204,8 +193,7 @@ class TestRingPoint:
         assert tuple(Layers.gold1) in layers
 
 
-class TestTestDeepRTBug:
-    def test_calls_nonexistent_v5_raises(self):
-        """TestDeepRT calls nonuniform_ring_racetrack_v5 which does not exist."""
-        with pytest.raises(Exception):
-            TestDeepRT()
+class TestTestDeepRT:
+    def test_returns_component(self):
+        """TestDeepRT now builds via nonuniform_ring_racetrack_v4 (v5 never existed)."""
+        assert isinstance(TestDeepRT(), gf.Component)
