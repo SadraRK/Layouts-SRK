@@ -3,3 +3,5 @@ numpy
 phidl
 tqdm
 matplotlib
+pytest
+pytest-subtests

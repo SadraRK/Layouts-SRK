@@ -59,7 +59,7 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
 
     return c
 
-def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1= 1, layer2=2):
+def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(2, 0)):
     """
     Creates lithography calipers
 
@@ -94,7 +94,7 @@ def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1= 1, layer2=2):
     c.rotate(angle)
     return c
 
-def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=1, layer2=2):
+def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
     """
     Creates a caliper marker
     It has lithography calipers and a few other markers
@@ -155,7 +155,7 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=1, layer2=
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
     return c
 
-def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1= 1, layer2=2):
+def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
     c = gf.Component()
 
     for x in [-1, 1]:
@@ -169,18 +169,17 @@ def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, nu
 
     return c
 
-def recframe(arm_width = 2,square_size=50, layer1= 2):
-    NOT1 = gf.Component()
-
+def recframe(arm_width = 2,square_size=50, layer1=(2, 0)):
     D1 = gf.Component()
-    D1 << gf.components.rectangle(size = (square_size, square_size), layer=Layers.label)
-    # D1.center = (0,0)
+    D1 << gf.components.rectangle(size = (square_size, square_size), layer=layer1)
+
+    # Centre the cutout inside D1 so the frame border is uniform on all sides.
     D2 = gf.Component()
-    D2 << gf.components.rectangle(size = (square_size-2*arm_width, square_size-2*arm_width), layer=Layers.label)
-    # D2.center = (0,0)
-    NOT1 = gf.boolean(A = D1, B = D2, operation = 'not', layer=Layers.label)
-    # NOT1.center = (0,0)
-    return NOT1
+    (D2 << gf.components.rectangle(
+        size = (square_size-2*arm_width, square_size-2*arm_width), layer=layer1
+    )).move((arm_width, arm_width))
+
+    return gf.boolean(A = D1, B = D2, operation = 'not', layer=layer1)
 
 def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
     """

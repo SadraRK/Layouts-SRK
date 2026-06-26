@@ -1,0 +1,113 @@
+"""Tests for layout.components.ppln."""
+
+import numpy as np
+import pytest
+import gdsfactory as gf
+
+from layout.components.ppln import ppln_pins, ppln_electrode, ppln_electrode_2layer
+from layout.core.layers import Layers
+from test.helpers import assert_valid_component
+
+
+def _flatten_polygons(component):
+    flat = component.dup()
+    flat.flatten()
+    return flat.get_polygons()
+
+
+def _flatten_polygons_by_layer(component):
+    flat = component.dup()
+    flat.flatten()
+    return flat.get_polygons(by="tuple")
+
+
+def _has_layer(component, layer):
+    return len(_flatten_polygons_by_layer(component).get(layer, [])) > 0
+
+
+def _bbox(component):
+    return component.dbbox()
+
+
+class TestPpln:
+    """layout.components.ppln"""
+
+    def test_ppln_pins(self, subtests):
+        base = dict(pin_width=1, electrode_gap=12.5, outer_gap=64)
+        with subtests.test("returns component with geometry"):
+            assert_valid_component(ppln_pins(**base))
+
+        with subtests.test("bbox centered on origin"):
+            bb = _bbox(ppln_pins(**base))
+            assert abs(bb.left + bb.right) < 1e-3 and abs(bb.bottom + bb.top) < 1e-3
+
+        with subtests.test("larger pin width gives wider geometry"):
+            assert _bbox(ppln_pins(pin_width=2.0, electrode_gap=12.5, outer_gap=64)).width() > \
+                _bbox(ppln_pins(pin_width=0.5, electrode_gap=12.5, outer_gap=64)).width()
+
+        with subtests.test("electrode gap variants stay valid"):
+            assert len(ppln_pins(pin_width=1, electrode_gap=10, outer_gap=64).get_polygons()) > 0
+            assert len(ppln_pins(pin_width=1, electrode_gap=20, outer_gap=64).get_polygons()) > 0
+
+        with subtests.test("outer gap controls total y extent"):
+            assert _bbox(ppln_pins(pin_width=1, electrode_gap=12.5, outer_gap=80)).height() > \
+                _bbox(ppln_pins(pin_width=1, electrode_gap=12.5, outer_gap=50)).height()
+
+        with subtests.test("custom layer"):
+            c = ppln_pins(**base, layer=Layers.poleelectrodetop)
+            assert len(_flatten_polygons_by_layer(c).get(Layers.poleelectrodetop, [])) > 0
+
+    def test_ppln_electrode(self, subtests):
+        # ppln_electrode is NOT @gf.cell-decorated, so each call needs a unique name.
+        rng = (0, 50)
+        with subtests.test("returns component with geometry"):
+            c = ppln_electrode(period=4, range_x=rng, name="ret_comp")
+            assert isinstance(c, gf.Component) and len(_flatten_polygons(c)) > 0
+
+        with subtests.test("width covers at least half of range_x"):
+            c = ppln_electrode(period=4, range_x=rng, name="width_rx")
+            assert _bbox(c).width() >= (rng[1] - rng[0]) * 0.5
+
+        with subtests.test("larger range_x gives wider electrode"):
+            narrow = ppln_electrode(period=4, range_x=(0, 50), name="rx_narrow")
+            wide = ppln_electrode(period=4, range_x=(0, 200), name="rx_wide")
+            assert _bbox(wide).width() > _bbox(narrow).width()
+
+        with subtests.test("chirped period tuple works"):
+            c = ppln_electrode(period=(3.5, 4.5), range_x=(0, 50), name="chirp")
+            assert isinstance(c, gf.Component) and len(_flatten_polygons(c)) > 0
+
+        with subtests.test("period=None defaults to box"):
+            c = ppln_electrode(period=None, range_x=(0, 50), name="pnone")
+            assert isinstance(c, gf.Component) and len(_flatten_polygons(c)) > 0
+
+        with subtests.test("smaller max_length yields more segments"):
+            small = ppln_electrode(period=4, range_x=(0, 1000), max_length=200, name="ml_small")
+            large = ppln_electrode(period=4, range_x=(0, 1000), max_length=500, name="ml_large")
+            assert len(large.insts) < len(small.insts)
+
+        with subtests.test("pad size affects bbox height"):
+            small = ppln_electrode(period=4, range_x=rng, pad_size=(50, 50), name="pad_sm")
+            large = ppln_electrode(period=4, range_x=rng, pad_size=(50, 150), name="pad_lg")
+            assert _bbox(large).height() > _bbox(small).height()
+
+        with subtests.test("window and electrode layers present"):
+            assert _has_layer(ppln_electrode(period=4, range_x=rng, window_layer=Layers.polewindow, name="win_lyr"), Layers.polewindow)
+            assert _has_layer(ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrode, name="elec_lyr"), Layers.poleelectrode)
+            assert _has_layer(ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrodetop, name="top_lyr"), Layers.poleelectrodetop)
+
+        with subtests.test("pi phase shift offsets x content by half a period"):
+            period = 4
+            c0 = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=0, name="phase0")
+            cp = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=np.pi, name="phasepi")
+            assert abs(_bbox(cp).left - _bbox(c0).left) == pytest.approx(period / 2, abs=0.5)
+
+    def test_ppln_electrode_2layer(self, subtests):
+        kw = dict(period=4, range_x=(0, 50), name="2l")
+        with subtests.test("returns component with geometry"):
+            c = ppln_electrode_2layer(**kw)
+            assert isinstance(c, gf.Component) and len(_flatten_polygons(c)) > 0
+
+        with subtests.test("has both pole-electrode layers"):
+            c = ppln_electrode_2layer(**kw)
+            assert _has_layer(c, Layers.poleelectrode) and _has_layer(c, Layers.poleelectrodetop)
