@@ -1,10 +1,13 @@
 """
 Custom geometric text font translated from old C++ code.
 
-Uppercase and lowercase letters share the same glyph. The underscore prefix
-_X renders X at half scale (subscript). Supports a-z, A-Z, 0-9, and common
-punctuation/symbols. The @ # $ % characters are rendered as directional arrows
-(left, right, up, down triangles).
+Uppercase and lowercase letters share the same glyph. Subscript and superscript
+are written inside backtick-delimited LaTeX regions (see ``text``); outside them
+``_ ^ { }`` are literal. Supports a-z, A-Z, 0-9, and common punctuation/symbols:
+  + - = * / \\ ^ ~ _ . , : ; ' " ! ? | ( ) [ ] { } < > & @ # $ %
+The @ # $ % characters are rendered as directional arrows (left, right, up,
+down triangles). The backtick is reserved as the LaTeX-region toggle and is not
+drawable as a literal glyph.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from shapely.ops import unary_union
 
 _WIDTH_RATIO = 0.8   # character width / height
 _THICK_RATIO = _WIDTH_RATIO / 5   # stroke thickness / height
+_SCRIPT_SCALE = 0.5   # sub/superscript size relative to full glyph height
 
 
 def _rect(x1: float, y1: float, x2: float, y2: float) -> Polygon:
@@ -461,7 +465,99 @@ def _char_polys(
         geoms.append(_thicken(p, thick))
         geoms.append(_rect(left + 0.5 * thick, bot + 0.5 * thick, right - 0.5 * thick, top - 0.5 * thick))
 
+    elif c == "!":
+        # Vertical stem with a dot beneath it.
+        geoms.append(_rect(width / 2 - thick / 2, 2.5 * thick, width / 2 + thick / 2, height))
+        geoms.append(_rect(width / 2 - thick / 2, 0, width / 2 + thick / 2, thick))
+
+    elif c == "?":
+        # Top hook curving into a centred stem, with a dot beneath.
+        p = [
+            (left, top - 2 * chamfer), (left, top - chamfer), (left + chamfer, top),
+            (right - chamfer, top), (right, top - chamfer), (right, mid + chamfer),
+            (right - chamfer, mid), (width / 2, mid), (width / 2, 2.5 * thick),
+        ]
+        geoms.append(_thicken(p, thick))
+        geoms.append(_rect(width / 2 - thick / 2, 0, width / 2 + thick / 2, thick))
+
+    elif c == "<":
+        # Angle bracket pointing left.
+        geoms.append(_thicken([(right, top), (left, mid), (right, bot)], thick))
+
+    elif c == ">":
+        # Angle bracket pointing right.
+        geoms.append(_thicken([(left, top), (right, mid), (left, bot)], thick))
+
+    elif c == "|":
+        geoms.append(_rect(width / 2 - thick / 2, 0, width / 2 + thick / 2, height))
+
+    elif c == "\\":
+        # Backslash: the slash bar rotated the opposite way.
+        from shapely.affinity import rotate as _rot
+        cx, cy = width / 2, mid
+        angle = -math.degrees(math.tau / 6)
+        geoms.append(_rot(_rect(-thick, mid - thick / 2, width + thick, mid + thick / 2), angle, origin=(cx, cy)))
+
+    elif c == "~":
+        # Tilde: an S-shaped wave at mid height.
+        p = [(0, mid), (width / 3, mid + 1.2 * thick), (2 * width / 3, mid - 1.2 * thick), (width, mid)]
+        geoms.append(_thicken(p, thick))
+
+    elif c == "{":
+        # Left brace: top/bottom arms reach right, with a leftward pinch at mid.
+        p = [
+            (left + 4 * chamfer, bot - thick / 2), (left + 2 * chamfer, bot - thick / 2),
+            (left + 2 * chamfer, mid - chamfer), (left + chamfer, mid),
+            (left + 2 * chamfer, mid + chamfer), (left + 2 * chamfer, top + thick / 2),
+            (left + 4 * chamfer, top + thick / 2),
+        ]
+        geoms.append(_thicken(p, thick))
+
+    elif c == "}":
+        # Right brace: mirror of "{".
+        p = [
+            (right - 4 * chamfer, bot - thick / 2), (right - 2 * chamfer, bot - thick / 2),
+            (right - 2 * chamfer, mid - chamfer), (right - chamfer, mid),
+            (right - 2 * chamfer, mid + chamfer), (right - 2 * chamfer, top + thick / 2),
+            (right - 4 * chamfer, top + thick / 2),
+        ]
+        geoms.append(_thicken(p, thick))
+
+    elif c == "&":
+        # Ampersand: upper loop with a tail sweeping to the lower right.
+        p = [
+            (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
+            (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
+            (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
+            (left + 2 * chamfer, bot), (right - chamfer, mid),
+        ]
+        geoms.append(_thicken(p, thick))
+
+    elif c == "_":
+        # Underscore: a low horizontal bar on the baseline.
+        geoms.append(_rect(0, 0, width, thick))
+
     return [g for g in geoms if not g.is_empty]
+
+
+def _emit_char(line_c, ch, x, metrics, layer_idx, dbu, scale=1.0, y_off=0.0):
+    """Draw one glyph at (x, y_off), scaled by *scale*; return the advanced x cursor.
+
+    *metrics* is the ``(thick, height, width, space)`` tuple for the full-size
+    font. Letters/most punctuation are built tall then squished vertically by
+    *stretch*; the arrow/symbol set keeps its natural height.
+    """
+    thick, height, width, space = metrics
+    stretch = .6
+    if ch not in "@#$%^&*_+-=~<>":
+        geoms = _char_polys(ch, thick * scale, height * scale / stretch, width * scale)
+        for geom in geoms:
+            _add_geom(line_c, geom, x, y_off, layer_idx, dbu, y_scale=stretch)
+    else:
+        geoms = _char_polys(ch, thick * scale, height * scale, width * scale)
+        for geom in geoms:
+            _add_geom(line_c, geom, x, y_off, layer_idx, dbu)
+    return x + width * scale + space
 
 
 @gf.cell
@@ -474,8 +570,22 @@ def text(
 ) -> Component:
     """Custom geometric text component matching the pGDS font.
 
-    Uppercase and lowercase render identically. Use _X to render character X
-    at half scale (subscript). Newlines are supported for multiline text.
+    Uppercase and lowercase render identically. Newlines are supported for
+    multiline text.
+
+    Subscript / superscript use a LaTeX region delimited by backticks. Outside
+    backticks every character — including ``_ ^ { }`` — is literal, so names and
+    dates like ``"2022_11_30"`` render verbatim. Inside a ``` `...` ``` region,
+    ``_`` and ``^`` mark subscript / superscript: ``_x`` / ``^x`` for a single
+    character and ``_{...}`` / ``^{...}`` for a multi-character span. Examples::
+
+        "n_eff = 2.1"      -> literal (no scripting)
+        "`n_{eff}` = 2.1"  -> n + eff(subscript) + " = 2.1"
+        "`10^{-3}, C_2`"   -> 10 + -3(super), C + 2(sub)
+
+    A backtick is purely the toggle and is never drawn; a region left open at a
+    line break is closed implicitly. Sub/superscripts are scaled by
+    ``_SCRIPT_SCALE`` (subscript on the baseline, superscript at the top).
 
     Args:
         text: string to render.
@@ -489,6 +599,7 @@ def text(
     thick = _THICK_RATIO * height
     space = thick
     line_height = height + 2 * thick
+    metrics = (thick, height, width, space)
 
     c = gf.Component()
     layer_idx = gf.get_layer(layer)
@@ -500,32 +611,41 @@ def text(
         line_c = gf.Component()
         x = 0.0
         i = 0
-        while i < len(line):
+        n = len(line)
+        latex = False  # backtick region state, reset per line
+        while i < n:
             ch = line[i]
+            if ch == "`":            # toggle LaTeX region (consumed, never drawn)
+                latex = not latex
+                i += 1
+                continue
             if ch == " ":
                 x += width + space
                 i += 1
                 continue
-            # _X prefix: render X at half scale (subscript convention)
-            scale = 1.0
-            if ch == "_" and i + 1 < len(line):
-                scale = 0.5
+            if latex and ch in "_^":
+                # subscript on the baseline, superscript raised to the top
+                y_off = 0.0 if ch == "_" else height * (1 - _SCRIPT_SCALE)
                 i += 1
-                ch = line[i]
-
-            stretch = .6
-            if ch not in "@#$%^&*_+-=~":
-                geoms = _char_polys(ch, thick * scale, height * scale / stretch, width * scale)
-                for geom in geoms:
-                    _add_geom(line_c, geom, x, 0.0, layer_idx, dbu, y_scale=stretch)
-            else:
-                geoms = _char_polys(ch, thick * scale, height * scale, width * scale)
-                for geom in geoms:
-                    _add_geom(line_c, geom, x, 0.0, layer_idx, dbu)
-            # geoms = _char_polys(ch, thick * scale, height * scale, width * scale / stretch)
-            # for geom in geoms:
-            #     _add_geom(line_c, geom, x, 0.0, layer_idx, dbu, x_scale=stretch)
-            x += width * scale + space
+                if i < n and line[i] == "{":          # multi-char span
+                    end = line.find("}", i + 1)
+                    if end == -1:                     # unclosed: take rest of line
+                        target, i = line[i + 1:], n
+                    else:
+                        target, i = line[i + 1:end], end + 1
+                elif i < n:                           # single-char shorthand
+                    target, i = line[i], i + 1
+                else:                                 # trailing _/^ : nothing
+                    target = ""
+                for t in target:
+                    if t == " ":
+                        x += (width + space) * _SCRIPT_SCALE
+                    else:
+                        x = _emit_char(line_c, t, x, metrics, layer_idx, dbu,
+                                       scale=_SCRIPT_SCALE, y_off=y_off)
+                continue
+            # full-size glyph (literal mode, or a non-script char inside a region)
+            x = _emit_char(line_c, ch, x, metrics, layer_idx, dbu)
             i += 1
 
         line_width = x - space if x > 0 else 0.0
