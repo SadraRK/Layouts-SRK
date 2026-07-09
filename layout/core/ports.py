@@ -431,7 +431,7 @@ def _connected_output_port(comp, port, in_name="o2", out_name="o1") -> _GfPort:
         width=pout.width,
         orientation=(pout.orientation + np.degrees(delta)) % 360,
         layer=pout.layer,
-        port_type=pout.port_type,
+        port_type=port.port_type,  # bend output inherits the input port's type
     )
 
 
@@ -502,7 +502,8 @@ def extend(
                     xs.copy(width=port.width), xs.copy(width=new_width), width_type="linear")
                 extruded = gf.path.extrude_transition(path, transition)
             r = add_to_component.add_ref(extruded)
-            r.connect("o1", port)
+            r.connect("o1", port, allow_type_mismatch=True,
+                      allow_width_mismatch=True, allow_layer_mismatch=True)
 
     if pathlength_list is not None:
         # Accumulate non-negative length; a negative *distance* (moving the port
@@ -611,7 +612,7 @@ def bend_towards(
     if cross_section is None:
         extruded = gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
     else:
-        extruded = gf.get_component(bend, angle=angle, cross_section=cross_section)
+        extruded = gf.get_component(bend, angle=angle, cross_section=gf.get_cross_section(cross_section))
 
     # Arc length of the bend, used to accumulate route path length.
     try:
@@ -627,9 +628,9 @@ def bend_towards(
         new_port = _connected_output_port(extruded, port)
     else:
         b = add_to_component.add_ref_off_grid(extruded)
-        b.connect("o2", port)
-        new_port = b.ports["o1"].copy()
-        new_port.name = port.name
+        b.connect("o2", port, allow_type_mismatch=True,
+                  allow_width_mismatch=True, allow_layer_mismatch=True)
+        new_port = b.ports["o1"].copy(name=port.name, port_type=port.port_type)
 
     # The output port's geometry comes from the bend, but its metadata
     # (binding, pathlength base, ...) continues the input port's chain.

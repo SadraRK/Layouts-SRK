@@ -10,13 +10,10 @@ logger = logging.getLogger(__name__)
 from layout.components.couplers import crossing, directional_coupler
 from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide
 from layout.core.layers import Layers
-from layout.core.routing import bend_towards, route, route0, bend_north, bend_south, bend_west, bend_east, bend_by, extend
-from layout.core.ports import flipped, translated, copy as port_copy
+from layout.core.routing import route0
 
-# Local aliases for the shared port helpers (historical names).
-_flip = flipped
-_move_copy = translated
-_with_props = port_copy
+# Port helpers (extend, bend_*, flipped, copy, translated, …) are methods on
+# every gf.Port — installed by importing layout.core; see layout.core.ports.
 
 
 @gf.cell(check_instances="ignore")
@@ -55,23 +52,21 @@ def q_switch(
     c.add_port("out", port=dc2.ports["lr"], layer=Layers.wg)
 
     # Modulator DC side
-    dc2_inside = dc2.ports["ul"]
-    dc2_inside = bend_by(dc2_inside, -10, add_to_component=c, pathlength_list=pl_inside)
-    dc2_outside = dc2.ports["ll"]
-    dc2_outside = bend_by(dc2_outside, 10, add_to_component=c, pathlength_list=pl_outside)
+    dc2_inside = dc2.ports["ul"].bend_by(-10, add_to_component=c, pathlength_list=pl_inside)
+    dc2_outside = dc2.ports["ll"].bend_by(10, add_to_component=c, pathlength_list=pl_outside)
 
-    mod_inside = _with_props(pm1.ports["ur"], width=dc2_inside.width, layer=Layers.ring)
-    mod_outside = _with_props(pm1.ports["lr"], width=dc2_outside.width, layer=Layers.ring)
+    mod_inside = pm1.ports["ur"].copy(width=dc2_inside.width, layer=Layers.ring)
+    mod_outside = pm1.ports["lr"].copy(width=dc2_outside.width, layer=Layers.ring)
 
     route0(c, mod_inside, dc2_inside, pathlength_list=pl_inside)
     route0(c, mod_outside, dc2_outside, pathlength_list=pl_outside)
 
     # Modulator loopback side
-    loop_inside = _with_props(pm1.ports["ul"], width=dc2_outside.width, layer=Layers.ring)
-    loop_outside = _with_props(pm1.ports["ll"], width=dc2_outside.width, layer=Layers.ring)
+    loop_inside = pm1.ports["ul"].copy(width=dc2_outside.width, layer=Layers.ring)
+    loop_outside = pm1.ports["ll"].copy(width=dc2_outside.width, layer=Layers.ring)
 
-    route0(c, _flip(loop_outside), _flip(mod_outside), pathlength_list=pl_outside, routing_width=2)
-    route0(c, _flip(loop_inside), _flip(mod_inside), pathlength_list=pl_inside, routing_width=2)
+    route0(c, loop_outside.flipped(), mod_outside.flipped(), pathlength_list=pl_outside, routing_width=2)
+    route0(c, loop_inside.flipped(), mod_inside.flipped(), pathlength_list=pl_inside, routing_width=2)
 
     # ang = 5
     ang = delay_angle
@@ -98,14 +93,13 @@ def q_switch(
     # dl 121.93332597246126
     # l 3008.7561454854367
 
-    return_inside = dc1.ports["ll"]
-    return_inside = bend_by(return_inside, 15+ang, add_to_component=c, pathlength_list=pl_inside)
-    return_inside = bend_by(return_inside, -45-2*ang, add_to_component=c, pathlength_list=pl_inside)
+    return_inside = (dc1.ports["ll"]
+        .bend_by(15+ang, add_to_component=c, pathlength_list=pl_inside)
+        .bend_by(-45-2*ang, add_to_component=c, pathlength_list=pl_inside))
 
-    return_outside = dc1.ports["ul"]
-    return_outside = bend_west(return_outside, add_to_component=c, pathlength_list=pl_outside)
+    return_outside = dc1.ports["ul"].bend_west(add_to_component=c, pathlength_list=pl_outside)
 
-    mid_outside = _flip(return_outside)
+    mid_outside = return_outside.flipped()
     mid_outside.center = (loop_outside.center[0], return_outside.center[1])
 
     mid_inside = return_inside.copy()
@@ -166,8 +160,8 @@ def recycler(
 
     # Delay line
     delay_bend = partial(gf.components.bend_circular, radius=100)
-    delay1 = bend_north(dc1.ports["o3"], add_to_component=c, bend=delay_bend, pathlength_list=arm1)
-    delay2 = bend_north(dc2.ports["o2"], add_to_component=c, bend=delay_bend, pathlength_list=arm2)
+    delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend, pathlength_list=arm1)
+    delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend, pathlength_list=arm2)
 
     delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
 
@@ -180,8 +174,9 @@ def recycler(
         layer=dc1.ports["o1"].layer
     )
 
-    delay_bend2 = bend_east(delay_bend1, add_to_component=c, pathlength_list=arm1)
-    delay_bend2 = bend_south(delay_bend2, add_to_component=c, pathlength_list=arm1)
+    delay_bend2 = (delay_bend1
+        .bend_east(add_to_component=c, pathlength_list=arm1)
+        .bend_south(add_to_component=c, pathlength_list=arm1))
 
     # c.add_ref(
     #     gf.components.text(
@@ -193,8 +188,8 @@ def recycler(
     # ).move(delay_bend1.center + (50, 0))
 
     return_angle = 45
-    delay_bend1 = bend_by(_flip(delay_bend1), return_angle, add_to_component=c, pathlength_list=arm1)
-    delay_bend2 = bend_by(delay_bend2, -return_angle, add_to_component=c, pathlength_list=arm1)
+    delay_bend1 = delay_bend1.flipped().bend_by(return_angle, add_to_component=c, pathlength_list=arm1)
+    delay_bend2 = delay_bend2.bend_by(-return_angle, add_to_component=c, pathlength_list=arm1)
 
     route0(c, delay1, delay_bend1, pathlength_list=arm1)
     route0(c, delay2, delay_bend2, pathlength_list=arm1)
@@ -257,19 +252,18 @@ def am_bent(
     p_outside2 = pm1.ports["wg4"].copy()
     p_outside2.center = (p_outside2.center[0], offsety+dy/2)
 
-    p_inside1 = bend_north(p_inside1, add_to_component=c)
+    p_inside1 = p_inside1.bend_north(add_to_component=c)
     route0(c, p_inside1, p_inside2)
 
-    p_outside1 = extend(p_outside1, distance=20, add_to_component=c)
-    p_outside1 = bend_north(p_outside1, add_to_component=c)
+    p_outside1 = p_outside1.extend(20, add_to_component=c).bend_north(add_to_component=c)
     route0(c, p_outside1, p_outside2)
 
     # Arms
     for y in [-dy/2, dy/2]:
         for y2 in [0, offsety]:
-            p1 = _flip(pm1.ports["wg1"])
+            p1 = pm1.ports["wg1"].flipped()
             p1.center = (p1.center[0], y2 + y)
-            p2 = _flip(pm1.ports["wg3"])
+            p2 = pm1.ports["wg3"].flipped()
             p2.center = (p2.center[0], y2 + y)
             route0(c, p1, p2, routing_width=2)
 
@@ -322,19 +316,18 @@ def am_bent_qswitch_test(
         q_switch_spec()
     ).move((q_switch_length_full/2, -pad_pitch))
 
-    pc = am.ports["lr"]
-    pc = bend_south(pc, add_to_component=c)
-    pc = extend(pc, distance=800, add_to_component=c)
-    pc = bend_west(pc, add_to_component=c)
+    pc = (am.ports["lr"]
+        .bend_south(add_to_component=c)
+        .extend(800, add_to_component=c)
+        .bend_west(add_to_component=c))
 
-    pc2 = qswitch.ports["in"]
-    pc2 = bend_towards(pc2, -45, add_to_component=c)
+    pc2 = qswitch.ports["in"].bend_to(-45, add_to_component=c)
 
     route0(c, pc, pc2)
 
-    pc3 = qswitch.ports["out"]
-    pc3 = bend_towards(pc3, 45, add_to_component=c)
-    pc3 = bend_towards(pc3, 0, add_to_component=c)
+    pc3 = (qswitch.ports["out"]
+        .bend_to(45, add_to_component=c)
+        .bend_to(0, add_to_component=c))
 
     c.add_port("i1", port=am.ports["ul"])
     c.add_port("o1", port=am.ports["ur"])
@@ -380,15 +373,12 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     rf_radius = 500
     rf_bend = partial(gf.components.bend_circular, radius=rf_radius)
 
-    p = am1.ports["rf1"]
-    # p = bend_by(p, -20, add_to_component=c, bend=rf_bend, cross_section=p.cross_section)
-    # p = bend_by(p, 40, add_to_component=c, bend=rf_bend, cross_section=p.cross_section)
-    # p = bend_by(p, -20, add_to_component=c, bend=rf_bend, cross_section=p.cross_section)
-    p = extend(p, 15e3, add_to_component=c, cross_section=p.cross_section)
-    p = bend_by(p, 45, add_to_component=c, bend=rf_bend, cross_section=p.cross_section)
-    p = extend(p, np.sqrt(2) * (pad_pitch*2 - p.center[1] - (1 - np.sqrt(2)/2)*rf_radius), add_to_component=c, cross_section=p.cross_section)
-    p = bend_by(p, -45, add_to_component=c, bend=rf_bend, cross_section=p.cross_section)
-    p = extend(p, pm_length/2 - p.center[0], add_to_component=c, cross_section=p.cross_section)
+    # Bind the RF drawing target, bend and cross-section once; the chain then
+    # needs none of them repeated per step.
+    rf = am1.ports["rf1"]
+    p = rf.bind(c, bend=rf_bend, cross_section=rf.cross_section).extend(15e3).bend_by(45)
+    p = p.extend(np.sqrt(2) * (pad_pitch*2 - p.center[1] - (1 - np.sqrt(2)/2)*rf_radius)).bend_by(-45)
+    p = p.extend(pm_length/2 - p.center[0])
     c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
 
     dy = np.abs(am1.ports["wg1"].center[1] - am1.ports["wg2"].center[1])
@@ -398,9 +388,9 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # Arms
     for y in [-dy/2, dy/2]:
-        p1 = _flip(am1.ports["wg1"])
+        p1 = am1.ports["wg1"].flipped()
         p1.center = (p1.center[0], 1.5*pad_pitch+y)
-        p2 = _flip(am1.ports["wg3"])
+        p2 = am1.ports["wg3"].flipped()
         p2.center = (p2.center[0], 1.5*pad_pitch+y)
         route0(c, p1, p2, routing_width=2, pathlength_list=(pl if y < 0 else None))
 
@@ -419,17 +409,14 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     c.add_port("IN", port=dc1.ports["ll"])
 
-    p_short = dc1.ports["lr"]
-    p_short = bend_north(p_short, add_to_component=c, pathlength_list=pl)
+    p_short = dc1.ports["lr"].bend_north(add_to_component=c, pathlength_list=pl)
     route0(c, p_short, am1.ports["ll"], routing_width=2, pathlength_list=pl)
 
-    p_long = dc1.ports["ur"]
-    p_long = extend(p_long, distance=10, add_to_component=c)
-    p_long = bend_north(p_long, add_to_component=c)
+    p_long = dc1.ports["ur"].extend(10, add_to_component=c).bend_north(add_to_component=c)
     route0(c, p_long, am1.ports["ul"], routing_width=2)
 
     # DC 2 (upper) and connections
-    p.center[1] = am1.ports["ul"].center[1] + 400
+    p.center = (p.center[0], am1.ports["ul"].center[1] + 400)
 
     dc2 = c.add_ref(coupler_spec())
     dc2.connect(dc2.ports["ul"], p)
@@ -452,8 +439,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
             p_heater_bends[i] = p_heater_bends0[i].copy()
 
             for a in [1, -2, 1]:
-                p_heater_bends[i] = bend_by(
-                    p_heater_bends[i],
+                p_heater_bends[i] = p_heater_bends[i].bend_by(
                     a * j * 10,
                     add_to_component=c,
                     bend=heater_bend,
@@ -461,14 +447,12 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                     pathlength_list=(pl if (cs is None and i == 0) else None)
                 )
 
-    p_short = am1.ports["ur"]
-    p_short = extend(p_short, distance=20, add_to_component=c)
-    p_short = bend_north(p_short, add_to_component=c)
+    p_short = am1.ports["ur"].extend(20, add_to_component=c).bend_north(add_to_component=c)
     route0(c, p_short, p_heater_bends[0], routing_width=2)
 
-    p_long = am1.ports["lr"]
-    p_long = extend(p_long, distance=30, add_to_component=c, pathlength_list=pl)
-    p_long = bend_north(p_long, add_to_component=c, pathlength_list=pl)
+    p_long = (am1.ports["lr"]
+        .extend(30, add_to_component=c, pathlength_list=pl)
+        .bend_north(add_to_component=c, pathlength_list=pl))
     route0(c, p_long, p_heater_bends[1], routing_width=2, pathlength_list=pl)
 
     # Heater connections
@@ -484,15 +468,15 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     for i in [0, 1]:
         j = 2 * i - 1
 
-        center = p_heater_bends0[i].copy().center
+        center = np.array(p_heater_bends0[i].center, dtype=float)
         center[1] += j * 15
         c.add_ref(pad3).rotate(-j*11).move(center)
 
-        center = p_heater_bends[i].copy().center
+        center = np.array(p_heater_bends[i].center, dtype=float)
         center[1] += j * 15
         c.add_ref(pad3).rotate(j*11).move(center)
 
-        center = p_heater_bends0[i].copy().center
+        center = np.array(p_heater_bends0[i].center, dtype=float)
         center[0] -= nicr_base/2
         center[1] += j * (nicr_base-7+17)/2
         c.add_ref(pad2).move(center)
@@ -512,7 +496,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
             ])
         c.add_ref(path.extrude(width=heater_width, layer=Layers.gold1))
 
-        center = p_heater_bends[i].copy().center
+        center = np.array(p_heater_bends[i].center, dtype=float)
         center[0] += nicr_base/2
         center[1] += j * (nicr_base-7+17)/2
         c.add_ref(pad2).move(center)
@@ -541,15 +525,15 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
 
     # DC 2 (lower) and connections
-    p_inside = dc2.ports["ur"]
-    p_inside = extend(p_inside, distance=40, add_to_component=c, pathlength_list=pl)
-    p_inside = bend_south(p_inside, add_to_component=c, pathlength_list=pl)
+    p_inside = (dc2.ports["ur"]
+        .extend(40, add_to_component=c, pathlength_list=pl)
+        .bend_south(add_to_component=c, pathlength_list=pl))
     route0(c, p_inside, PM.ports["o2"], routing_width=2, pathlength_list=pl)
 
     p_outside = dc2.ports["lr"]
 
     c.add_port("OUT", port=p_outside)
-    c.add_port("bypass", port=bend_south(extend(p_outside, distance=50)))
+    c.add_port("bypass", port=p_outside.extend(50).bend_south())
 
     logger.debug("pm_pm_trap pl=%s sum=%s", pl, np.sum(pl))
 
@@ -595,17 +579,17 @@ def am_pm_pm(
     arm_layer = pm1.ports["wg4"].layer
 
     # Shift arms back if desired
-    c1wg3 = extend(pm1.ports["wg3"], X_inset)
-    c2wg4 = extend(pm2.ports["wg4"], X_inset)
+    c1wg3 = pm1.ports["wg3"].extend(X_inset)
+    c2wg4 = pm2.ports["wg4"].extend(X_inset)
 
     # Bottom PM arms
-    route0(c, _flip(pm2.ports["wg2"]), _flip(c2wg4), routing_width=2)
-    route0(c, _flip(pm2.ports["wg1"]), _flip(pm2.ports["wg3"]), routing_width=2)
+    route0(c, pm2.ports["wg2"].flipped(), c2wg4.flipped(), routing_width=2)
+    route0(c, pm2.ports["wg1"].flipped(), pm2.ports["wg3"].flipped(), routing_width=2)
 
     x_pl = [332.4395357865089,]
 
     for args, kwargs in [
-        ((pm1.ports["wg4"], _flip(X.ports["o1"])), dict(pathlength_list=x_pl)),
+        ((pm1.ports["wg4"], X.ports["o1"].flipped()), dict(pathlength_list=x_pl)),
         ((X.ports["o3"], c2wg4), {}),
     ]:
         try:
@@ -646,10 +630,10 @@ def am_pm_pm(
         #     p3 = extend(p3, distance=-100, new_width=2, add_to_component=c)
         # c.add_ref(gf.routing.route_quad(pm1.ports["wg2"], pm1.ports["wg4"], layer=arm_layer))
         # c.add_ref(gf.routing.route_quad(pm1.ports["wg1"], p3, layer=arm_layer))
-        pa = _with_props(_flip(pm1.ports["wg2"]), width=0.8)
-        pb = _flip(pm1.ports["wg4"])
-        pc = _flip(pm1.ports["wg1"])
-        pd = _flip(p3)
+        pa = pm1.ports["wg2"].flipped().copy(width=0.8)
+        pb = pm1.ports["wg4"].flipped()
+        pc = pm1.ports["wg1"].flipped()
+        pd = p3.flipped()
 
         route0(c, pa, pb, routing_width=2)
         route0(c, pc, pd, routing_width=2)
@@ -657,7 +641,7 @@ def am_pm_pm(
         loopback_pl = []
 
         # Loopback
-        p3 = bend_north(pm2.ports["wg2"], add_to_component=c, pathlength_list=loopback_pl)
+        p3 = pm2.ports["wg2"].bend_north(add_to_component=c, pathlength_list=loopback_pl)
         route0(c, p3, pm1.ports["wg1"], routing_width=2, pathlength_list=loopback_pl)
 
         logger.debug("loopback_pl=%s sum=%s", loopback_pl, np.sum(loopback_pl))
@@ -673,40 +657,34 @@ def am_pm_pm(
         yj_position = [0, 300, 600]
 
         # AM arms
-        am_ur = _move_copy(pm1.ports["wg1"], am_length, 0)
-        am_lr = _move_copy(pm1.ports["wg2"], am_length, 0)
-        # c.add_ref(gf.c.straight(length=am_length, width=am_ur.width, layer=arm_layer)).connect("o1", am_lr)
-        # c.add_ref(gf.c.straight(length=am_length, width=am_ur.width,
-        # layer=arm_layer)).connect("o1", am_ur)
+        am_ur = pm1.ports["wg1"].translated(am_length, 0)
+        am_lr = pm1.ports["wg2"].translated(am_length, 0)
 
-        route0(c, am_ur, _flip(pm1.ports["wg1"]), routing_width=2)
-        route0(c, am_lr, _flip(pm1.ports["wg2"]), routing_width=2)
+        route0(c, am_ur, pm1.ports["wg1"].flipped(), routing_width=2)
+        route0(c, am_lr, pm1.ports["wg2"].flipped(), routing_width=2)
 
         # Top PM arms
-        arm1_1 = _move_copy(pm1.ports["wg1"], am_length+300, 0)
-        arm0_1 = _move_copy(pm1.ports["wg2"],
+        arm1_1 = pm1.ports["wg1"].translated(am_length+300, 0)
+        arm0_1 = pm1.ports["wg2"].translated(
             am_length+(dc_positions_recycling[-1] if recycling_length else yj_position[-1]), 0
         )
-        # c.add_ref(gf.routing.route_quad(arm0_1, pm1.ports["wg4"], layer=arm_layer))
-        # c.add_ref(gf.routing.route_quad(arm1_1, c1wg3, layer=arm_layer))
-        route0(c, _flip(arm0_1), _flip(pm1.ports["wg4"]), routing_width=2)
-        route0(c, _flip(arm1_1), _flip(c1wg3), routing_width=2)
+        route0(c, arm0_1.flipped(), pm1.ports["wg4"].flipped(), routing_width=2)
+        route0(c, arm1_1.flipped(), c1wg3.flipped(), routing_width=2)
 
         # Top PM, lower arm connections
-        r1 = bend_south(arm1_1, add_to_component=c)
-        r2 = bend_north(pm2.ports["wg2"], add_to_component=c)
-        r2 = bend_east(r2, add_to_component=c)
+        r1 = arm1_1.bend_south(add_to_component=c)
+        r2 = pm2.ports["wg2"].bend_north(add_to_component=c).bend_east(add_to_component=c)
         route0(c, r1, r2, routing_width=2)
 
         # Unbalance length
         unbalance_offset = 20
         unbalance_length = am_unbalance - 2*unbalance_offset
-        p3 = pm1.ports["wg1"]
-        p3 = extend(p3, unbalance_offset, add_to_component=c)
-        p3 = bend_north(p3, add_to_component=c)
-        p3 = extend(p3, unbalance_length, add_to_component=c)
-        p3 = bend_east(p3, add_to_component=c)
-        p3 = extend(p3, unbalance_offset, add_to_component=c)
+        p3 = (pm1.ports["wg1"]
+            .extend(unbalance_offset, add_to_component=c)
+            .bend_north(add_to_component=c)
+            .extend(unbalance_length, add_to_component=c)
+            .bend_east(add_to_component=c)
+            .extend(unbalance_offset, add_to_component=c))
 
         # c.add_ref(
         #     gf.components.text(
@@ -722,8 +700,7 @@ def am_pm_pm(
             coupler_spec_angled = partial(coupler_spec, bend_angle=12)
             dc = coupler_spec_angled()
 
-            p1 = bend_north(p1, add_to_component=c)
-            p1 = bend_east(p1, add_to_component=c)
+            p1 = p1.bend_north(add_to_component=c).bend_east(add_to_component=c)
             dc0 = c.add_ref(dc).move((np.array(p3.center) + np.array(p1.center)) / 2 + np.array([250, 0]))
 
             if True:
@@ -740,13 +717,13 @@ def am_pm_pm(
                 c.add_port("o0", port=dc0.ports["o3"])
 
                 # AM connections 2
-                route0(c, _flip(am_lr), dc1.ports["o2"], bend=connect_bend)
-                route0(c, _flip(am_ur), dc1.ports["o1"], bend=connect_bend)
+                route0(c, am_lr.flipped(), dc1.ports["o2"], bend=connect_bend)
+                route0(c, am_ur.flipped(), dc1.ports["o1"], bend=connect_bend)
 
                 # Delay line
                 delay_bend = partial(gf.components.bend_circular, radius=100)
-                delay1 = bend_north(dc1.ports["o3"], add_to_component=c, bend=delay_bend)
-                delay2 = bend_north(dc2.ports["o2"], add_to_component=c, bend=delay_bend)
+                delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend)
+                delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend)
 
                 delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
 
@@ -758,8 +735,9 @@ def am_pm_pm(
                     layer=arm_layer
                 )
 
-                delay_bend2 = bend_east(delay_bend1, add_to_component=c)
-                delay_bend2 = bend_south(delay_bend2, add_to_component=c)
+                delay_bend2 = (delay_bend1
+                    .bend_east(add_to_component=c)
+                    .bend_south(add_to_component=c))
 
                 # c.add_ref(
                 #     gf.components.text(
@@ -771,8 +749,8 @@ def am_pm_pm(
                 # ).move(delay_bend1.center + (50, 0))
 
                 return_angle = 45
-                delay_bend1 = bend_by(_flip(delay_bend1), return_angle, add_to_component=c)
-                delay_bend2 = bend_by(delay_bend2, -return_angle, add_to_component=c)
+                delay_bend1 = delay_bend1.flipped().bend_by(return_angle, add_to_component=c)
+                delay_bend2 = delay_bend2.bend_by(-return_angle, add_to_component=c)
 
                 route0(c, delay1, delay_bend1)
                 route0(c, delay2, delay_bend2)
@@ -790,9 +768,9 @@ def am_pm_pm(
 
             route0(c, dc2.ports["o4"], port_after, bend=connect_bend) #, radius=500
 
-            route0(c, arm0_1, _flip(port_after), bend=connect_bend)
+            route0(c, arm0_1, port_after.flipped(), bend=connect_bend)
 
-            port_dump = _with_props(arm0_1, width=dc2.ports["o4"].width)
+            port_dump = arm0_1.copy(width=dc2.ports["o4"].width)
             port_dump.center = (port_dump.center[0] + 1000, port_dump.center[1] + 130)
             connect_bend2 = partial(gf.components.bend_euler, radius=4000)
 
@@ -814,9 +792,9 @@ def am_pm_pm(
                 layer=arm_layer
             )
 
-            route0(c, bypass, _flip(port_dump))
-            route0(c, _flip(bypass), dump_out)
-            dump_out = _flip(dump_out)
+            route0(c, bypass, port_dump.flipped())
+            route0(c, bypass.flipped(), dump_out)
+            dump_out = dump_out.flipped()
             # dump_out = bend_south(dump_out, add_to_component=c)
             c.add_port("o3", port=dump_out)
             # c.add_port("o1", port=pm1.ports["wg1"])

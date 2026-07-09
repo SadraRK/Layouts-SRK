@@ -10,7 +10,7 @@ import gdsfactory as gf
 import math
 
 from layout.core.layers import Layers
-from layout.core.routing import extend, route0
+from layout.core.routing import route0  # extend/bend_* are gf.Port methods
 
 
 # Physical constants and default parameters

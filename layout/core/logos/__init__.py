@@ -1,43 +1,62 @@
+from pathlib import Path
+
 import gdsfactory as gf
 import numpy as np
 
-@gf.cell
-def get_cal(width=100, layer=(0,0)):
+from layout.core.layers import Layers
+
+_LOGO_DIR = Path(__file__).parent
+
+
+def _import_logo(filename, width=None, layer=(0, 0), input_layer=None):
+    """Import a logo from a GDS file onto ``layer``, optionally rescaling it.
+
+    Parameters
+    ----------
+    filename : str or pathlib.Path
+        GDS file (in this directory) to import.
+    width : float, optional
+        If given, scale the logo to this total width (um) and center it on the
+        origin; otherwise keep the original size and position.
+    layer : LayerSpec, optional
+        Output layer for the placed polygons.
+    input_layer : LayerSpec, optional
+        Source layer to read from. If ``None``, reads all layers.
+
+    Returns
+    -------
+    gdsfactory.Component
+        Component holding the logo polygons on ``layer``.
+    """
     c = gf.Component()
 
-    cal = gf.import_gds("cal.gds", alias="cal")
-    polygons = cal.get_polygons(1)
+    logo = gf.import_gds(_LOGO_DIR / filename)
 
-    x_coords = [polygon[:,0] for polygon in polygons]
-    original_width = np.max(x_coords) - np.min(x_coords)
+    layers = None if input_layer is None else [input_layer]
+    polygons = [
+        points
+        for layer_points in logo.get_polygons_points(by="tuple", layers=layers).values()
+        for points in layer_points
+    ]
 
-    y_coords = [polygon[:, 1] for polygon in polygons]
-    original_height = np.max(y_coords) - np.min(y_coords)
+    if width is not None:
+        xs = np.concatenate([p[:, 0] for p in polygons])
+        ys = np.concatenate([p[:, 1] for p in polygons])
+        center = [(xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2]
+        scale = width / (xs.max() - xs.min())
+        polygons = [(p - center) * scale for p in polygons]
 
-    # scaled_polygons = [
-    #     polygon * (width / original_width) for polygon in polygons
-    # ]
-
-    for polygon in polygons:
-        scale = width / original_width
-
-        scaled = np.transpose([
-            (polygon[:, 0] - np.min(x_coords) - original_width/2) * scale,
-            (polygon[:, 1] - np.min(y_coords) - original_height/2) * scale,
-        ])
-
-        c.add_polygon(scaled, layer=layer)
+    for p in polygons:
+        c.add_polygon(p, layer=layer)
 
     return c
 
+
 @gf.cell
-def get_mj(layer=(0,0)):
-    c = gf.Component()
+def get_cal(width=100, layer=Layers.gold1):
+    return _import_logo("cal.gds", layer=layer, width=width)
 
-    cal = gf.import_gds("mj.gds", alias="mj")
-    polygons = cal.get_polygons(0)
 
-    for polygon in polygons:
-        c.add_polygon(polygon, layer=layer)
-
-    return c
+@gf.cell
+def get_mj(width=None, layer=Layers.wg):
+    return _import_logo("mj.gds", layer=layer, width=width)

@@ -7,27 +7,21 @@ from functools import partial
 import gdsfactory as gf
 
 from layout.components.couplers import directional_coupler
-from layout.core.routing import bend_west, bend_east, bend_north, bend_south
 from layout.core.layers import Layers
+
+# Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
 @gf.cell
 def ramped_chirped_bragg(
     layer=Layers.wg,
     base_width=0.8,
     perturbation=0.15,
-    # length=1244,
     length=1600,
     length_padding=1,
     ramp_length=50,
-    # period_center=.402,
     period_center=.407,
-    # period_span=.016,
     period_span=.02,
     duty_cycle=0.25,
-    # period_start=.394,
-    # period_end=.410,
-    # 0.397 0.417   1231.766
-    # 0.394 0.41    1341
 ):
     c = gf.Component()
 
@@ -119,8 +113,8 @@ def dispersive_element(
 
     p1 = coup.ports["o1"]
     p2 = coup.ports["o2"]
-    p3 = bend_east(coup.ports["o3"], add_to_component=c)
-    p4 = bend_east(coup.ports["o4"], add_to_component=c)
+    p3 = coup.ports["o3"].bend_east(add_to_component=c)
+    p4 = coup.ports["o4"].bend_east(add_to_component=c)
 
     b = bragg()
 
@@ -134,15 +128,14 @@ def dispersive_element(
 
     if outcoupling is not None:
         if outcoupling == "left":
-            p1 = bend_west(coup.ports["o1"], add_to_component=c)
-            p2 = bend_west(coup.ports["o2"], add_to_component=c)
+            p1 = coup.ports["o1"].bend_west(add_to_component=c)
+            p2 = coup.ports["o2"].bend_west(add_to_component=c)
         elif outcoupling == "updown":
-            p1 = bend_south(coup.ports["o1"], add_to_component=c)
-            p2 = bend_north(coup.ports["o2"], add_to_component=c)
+            p1 = coup.ports["o1"].bend_south(add_to_component=c)
+            p2 = coup.ports["o2"].bend_north(add_to_component=c)
         elif outcoupling == "testing":
-            p1 = bend_south(coup.ports["o1"], add_to_component=c)
-            p1 = bend_east(p1, add_to_component=c)
-            p2 = bend_west(coup.ports["o2"], add_to_component=c)
+            p1 = coup.ports["o1"].bend_south(add_to_component=c).bend_east(add_to_component=c)
+            p2 = coup.ports["o2"].bend_west(add_to_component=c)
 
     c.add_ports([p1, p2, p3, p4])
 

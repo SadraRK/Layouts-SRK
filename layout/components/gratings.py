@@ -2,7 +2,7 @@ import numpy as np
 import gdsfactory as gf
 from functools import partial
 
-from layout.core.routing import extend, route0, bend_by
+from layout.core.routing import route0  # extend/bend_* are gf.Port methods
 from layout.components.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers
 
@@ -79,8 +79,7 @@ def test_grating(
         new = g1.center
         delta = np.array(new) - np.array(old)
         g2.move(delta-separation)
-        p = g1.ports["o1"]
-        p = extend(p, distance=length, add_to_component=c)
+        p = g1.ports["o1"].extend(length, add_to_component=c)
         # route0(c, g1.ports["o1"], g2.ports["o1"])
     else:
         d = c.add_ref(device())
@@ -91,8 +90,9 @@ def test_grating(
         delta = np.array(new) - np.array(old)
         g2.move(delta - separation)
         p = d.ports["o1"]
-    p = bend_by(p, angle=-90, bend=bend, add_to_component=c)
-    p = bend_by(p, angle=-90, bend=bend, add_to_component=c)
+    p = (p
+        .bend_by(-90, bend=bend, add_to_component=c)
+        .bend_by(-90, bend=bend, add_to_component=c))
 
     if reduce_etaloning:
         dc = c.add_ref(

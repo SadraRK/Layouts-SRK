@@ -7,8 +7,9 @@ from functools import partial
 import gdsfactory as gf
 from gdsfactory.cross_section import CrossSectionSpec
 
-from layout.core.routing import smoothing, bend_towards, bend_north, bend_south, bend_west, bend_east, bend_by
 from layout.core.layers import Layers
+
+# Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
 @gf.cell
 def crossing(
@@ -58,10 +59,10 @@ def crossing_tapered(
 
     pl = []
 
-    c.add_port(f"o1", port=bend_north(cross.ports[f"o1"], add_to_component=c, pathlength_list=pl))
-    c.add_port(f"o2", port=bend_north(cross.ports[f"o2"], add_to_component=c))
-    c.add_port(f"o3", port=bend_south(cross.ports[f"o3"], add_to_component=c))
-    c.add_port(f"o4", port=bend_south(cross.ports[f"o4"], add_to_component=c))
+    c.add_port(f"o1", port=cross.ports["o1"].bend_north(add_to_component=c, pathlength_list=pl))
+    c.add_port(f"o2", port=cross.ports["o2"].bend_north(add_to_component=c))
+    c.add_port(f"o3", port=cross.ports["o3"].bend_south(add_to_component=c))
+    c.add_port(f"o4", port=cross.ports["o4"].bend_south(add_to_component=c))
 
     # if configuration == "X":
     #     for port_name in cross.ports:
@@ -192,15 +193,15 @@ def directional_coupler_straight(
 
     if dy is None:
 
-        lr = bend_by(lr, angle_out, add_to_component=c)
-        ll = bend_by(ll, -angle_out, add_to_component=c)
-        ur = bend_by(ur, -angle_out, add_to_component=c)
-        ul = bend_by(ul, angle_out, add_to_component=c)
+        lr = lr.bend_by(angle_out, add_to_component=c)
+        ll = ll.bend_by(-angle_out, add_to_component=c)
+        ur = ur.bend_by(-angle_out, add_to_component=c)
+        ul = ul.bend_by(angle_out, add_to_component=c)
 
-        c.add_port(f"lr", port=bend_east(lr, add_to_component=c))
-        c.add_port(f"ll", port=bend_west(ll, add_to_component=c))
-        c.add_port(f"ur", port=bend_east(ur, add_to_component=c))
-        c.add_port(f"ul", port=bend_west(ul, add_to_component=c))
+        c.add_port(f"lr", port=lr.bend_east(add_to_component=c))
+        c.add_port(f"ll", port=ll.bend_west(add_to_component=c))
+        c.add_port(f"ur", port=ur.bend_east(add_to_component=c))
+        c.add_port(f"ul", port=ul.bend_west(add_to_component=c))
 
         return c
 
