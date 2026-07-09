@@ -1,4 +1,5 @@
 import time
+import base64
 
 import gdsfactory as gf
 
@@ -7,6 +8,7 @@ import tqdm
 from kfactory import kdb
 
 from layout.core.layers import Layers
+
 
 @gf.cell
 def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Component:
@@ -67,8 +69,10 @@ def qrcode(
 
     pix = pixel(size=psize, layer=layer, pixel_type=pixel_type)
 
+    compressed_data = base64.urlsafe_b64encode(data.encode()).decode()
+
     q = qr.QRCode(border=0, error_correction=qr.constants.ERROR_CORRECT_H)
-    q.add_data(data) #, optimize=0)
+    q.add_data(compressed_data) #, optimize=0)
     matrix = q.get_matrix()
     N = len(matrix)
     # print(data)
@@ -94,7 +98,7 @@ def qrcode(
 
     # c.flatten()
     c.add_label(
-        text=f"__qr__\n{data}",
+        text=f"__qr__\n{compressed_data}\n{data}",
         layer=(layer[0], 1),
         # anchor="sw",
         position=(0,0)
@@ -108,7 +112,7 @@ def get_coordinate_qrcode_data(
     scale: int = 5,
     pattern_name: str = "TODO",
 ):
-    version = 1
+    version = 2
 
     delim = "\n"
 
