@@ -20,8 +20,8 @@ from gdsfactory.port import Port
 from layout.core.layers import Layers
 from layout.core.routing import (
     route0, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
-    bend_by, get_intersection, get_vector, route, connect, connect_circular, connect_ata,
-    _perp_ccw, _solve_circular, _solve_ata,
+    bend_by, get_intersection, get_direction, route, connect, connect_circular, connect_ata,
+    _perp_ccw, _solve_circular, _solve_ata, _simulate_segments,
 )
 from test.helpers import poly_count, assert_valid_component, assert_has_ports
 
@@ -35,6 +35,27 @@ def make_port(name="o1", center=(0.0, 0.0), width=0.5, orientation=0.0):
 def _unit(deg):
     r = np.deg2rad(deg)
     return np.array([np.cos(r), np.sin(r)])
+
+
+def _assert_solution_fidelity(p0, d0, p1, d1, segments, tol=1e-6):
+    """Assert *segments* run from (p0, d0) exactly onto p1, arriving against d1.
+
+    All routers share the outward-normal port convention: the path must end at
+    *p1* traveling −d1 (head-on into port 2).
+    """
+    pe, de = _simulate_segments(p0, d0, segments)
+    np.testing.assert_allclose(pe, p1, atol=tol)
+    np.testing.assert_allclose(de, -np.asarray(d1, float), atol=1e-9)
+
+
+def _circular_segments(arcs):
+    return [("arc", a.angle_deg, a.radius) for a in arcs]
+
+
+def _ata_segments(result):
+    arc1, straight, arc2 = result
+    return [("arc", arc1.angle_deg, arc1.radius), ("straight", straight),
+            ("arc", arc2.angle_deg, arc2.radius)]
 
 
 # Visual-test cell builders (helpers, formerly layout/core/routing_demo.py).
@@ -59,7 +80,7 @@ def _draw_port_arrow(component, port, size, layer):
     minimum), so a wider port reads as a wider marker.
     """
     center = np.array(port.center, dtype=float)
-    forward = get_vector(port)
+    forward = get_direction(port)
     side = _perp_ccw(forward)
     half_base = max(size * 0.45, port.width * 0.6)
     tip = center + forward * size
@@ -258,17 +279,17 @@ class TestRouting:
 
     def test_get_vector(self, subtests):
         with subtests.test("cardinal directions"):
-            np.testing.assert_allclose(get_vector(make_port(orientation=0)), [1, 0], atol=1e-10)
-            np.testing.assert_allclose(get_vector(make_port(orientation=90)), [0, 1], atol=1e-10)
-            np.testing.assert_allclose(get_vector(make_port(orientation=180)), [-1, 0], atol=1e-10)
-            np.testing.assert_allclose(get_vector(make_port(orientation=270)), [0, -1], atol=1e-10)
+            np.testing.assert_allclose(get_direction(make_port(orientation=0)), [1, 0], atol=1e-10)
+            np.testing.assert_allclose(get_direction(make_port(orientation=90)), [0, 1], atol=1e-10)
+            np.testing.assert_allclose(get_direction(make_port(orientation=180)), [-1, 0], atol=1e-10)
+            np.testing.assert_allclose(get_direction(make_port(orientation=270)), [0, -1], atol=1e-10)
 
         with subtests.test("unit length for all angles"):
             for angle in [0, 30, 45, 90, 135, 180, 225, 270, 315]:
-                assert abs(np.linalg.norm(get_vector(make_port(orientation=angle))) - 1.0) < 1e-10
+                assert abs(np.linalg.norm(get_direction(make_port(orientation=angle))) - 1.0) < 1e-10
 
         with subtests.test("diagonal"):
-            np.testing.assert_allclose(get_vector(make_port(orientation=45)),
+            np.testing.assert_allclose(get_direction(make_port(orientation=45)),
                                        [np.sqrt(2) / 2, np.sqrt(2) / 2], atol=1e-10)
 
     def test_get_intersection(self, subtests):
@@ -295,10 +316,10 @@ class TestRouting:
             p2 = make_port(center=(7, 5), orientation=120)
             pt = get_intersection(p1, p2)
             assert pt is not None
-            v1 = get_vector(p1)
+            v1 = get_direction(p1)
             np.testing.assert_allclose(
                 np.array(p1.center) + np.dot(pt - np.array(p1.center), v1) * v1, pt, atol=1e-6)
-            v2 = get_vector(p2)
+            v2 = get_direction(p2)
             np.testing.assert_allclose(
                 np.array(p2.center) + np.dot(pt - np.array(p2.center), v2) * v2, pt, atol=1e-6)
 
@@ -348,12 +369,26 @@ class TestRouting:
         with subtests.test("pathlength none does not raise"):
             extend(make_port(), 10, pathlength_list=None)
 
+        with subtests.test("cross_section with new_width draws a taper, not a uniform straight"):
+            c = gf.Component()
+            xs = gf.cross_section.cross_section(width=0.5, layer=LAYER)
+            p = extend(make_port(width=0.5), 50, new_width=2.0,
+                       add_to_component=c, cross_section=xs)
+            assert p.width == pytest.approx(2.0)
+            bb = c.dbbox()
+            # geometry must reach the returned port's width at the wide end
+            assert (bb.top - bb.bottom) == pytest.approx(2.0, abs=0.01)
+
     def test_bend_towards(self, subtests):
-        with subtests.test("same orientation returns input port"):
+        with subtests.test("same orientation is a no-op copy (value semantics, no aliasing)"):
             p = make_port(orientation=0)
-            assert bend_towards(p, orientation=0) is p
+            r = bend_towards(p, orientation=0)
+            assert r is not p
+            np.testing.assert_allclose(r.center, p.center)
+            assert r.orientation == pytest.approx(p.orientation)
             p2 = make_port(orientation=90)
-            assert bend_towards(p2, orientation=90 + 360) is p2
+            r2 = bend_towards(p2, orientation=90 + 360)
+            assert r2 is not p2 and r2.orientation == pytest.approx(90)
 
         with subtests.test("reaches target orientation"):
             for src, dst in [(0, 90), (90, 0), (0, 270), (0, 180)]:
@@ -363,9 +398,10 @@ class TestRouting:
         with subtests.test("name preserved"):
             assert bend_towards(make_port(name="sig", orientation=0, width=0.5), orientation=90).name == "sig"
 
-        with subtests.test("scalar bend raises"):
-            with pytest.raises(ValueError, match="bend must be a component function"):
-                bend_towards(make_port(width=0.5), orientation=90, bend=100.0)
+        with subtests.test("scalar bend duck-types as a bend radius"):
+            small = bend_towards(make_port(width=0.5), orientation=90, bend=100.0)
+            large = bend_towards(make_port(width=0.5), orientation=90, bend=300.0)
+            assert np.linalg.norm(np.array(large.center)) > 2 * np.linalg.norm(np.array(small.center))
 
         with subtests.test("records nonzero arc length"):
             pl = []
@@ -391,6 +427,29 @@ class TestRouting:
             r = bend_towards(p, orientation=45)
             np.testing.assert_allclose(r.center, p.center, atol=1e-9)
 
+        with subtests.test("float drift below tolerance is a no-op, not a sliver bend"):
+            p = make_port(orientation=45.0 + 1e-9)
+            r = bend_towards(p, orientation=45.0)
+            np.testing.assert_allclose(r.center, p.center, atol=1e-12)
+            assert r.orientation == pytest.approx(p.orientation)
+
+        with subtests.test("dry run does not leak cells into the layout registry"):
+            bend_towards(make_port(orientation=0, width=0.5), orientation=90)  # warm bend cache
+            n0 = len(gf.kcl.kcells)
+            for _ in range(5):
+                bend_towards(make_port(orientation=0, width=0.5), orientation=90)
+            assert len(gf.kcl.kcells) == n0
+
+        with subtests.test("dry-run port equals placed port"):
+            for tgt, override in [(90, 0), (270, 0), (37.5, 0), (90, -1)]:
+                p = make_port(orientation=0, width=0.5)
+                dry = bend_towards(p, orientation=tgt, direction_override=override)
+                c = gf.Component()
+                placed = bend_towards(p, orientation=tgt, direction_override=override,
+                                      add_to_component=c)
+                np.testing.assert_allclose(dry.center, placed.center, atol=1e-9)
+                assert abs((dry.orientation - placed.orientation + 180) % 360 - 180) < 1e-9
+
     def test_bend_west(self):
         np.testing.assert_allclose(np.mod(bend_west(make_port(orientation=0, width=0.5)).orientation, 360), 180, atol=0.5)
 
@@ -399,7 +458,9 @@ class TestRouting:
             np.testing.assert_allclose(np.mod(bend_east(make_port(orientation=180, width=0.5)).orientation, 360), 0, atol=0.5)
         with subtests.test("already east is noop"):
             p = make_port(orientation=0)
-            assert bend_east(p) is p
+            r = bend_east(p)
+            np.testing.assert_allclose(r.center, p.center)
+            assert r.orientation == pytest.approx(0)
 
     def test_bend_north(self):
         np.testing.assert_allclose(np.mod(bend_north(make_port(orientation=0, width=0.5)).orientation, 360), 90, atol=0.5)
@@ -414,7 +475,9 @@ class TestRouting:
             np.testing.assert_allclose(np.mod(bend_by(make_port(orientation=90, width=0.5), angle=-90).orientation, 360), 0, atol=0.5)
         with subtests.test("zero is noop"):
             p = make_port(orientation=30)
-            assert bend_by(p, angle=0) is p
+            r = bend_by(p, angle=0)
+            np.testing.assert_allclose(r.center, p.center)
+            assert r.orientation == pytest.approx(30)
 
     def test_route(self, subtests):
         def opposing():
@@ -433,14 +496,32 @@ class TestRouting:
             bb = route(*opposing()).dbbox()
             assert (bb.top - bb.bottom) < 5
 
-        with subtests.test("parallel ports produce valid route"):
+        with subtests.test("arrives head-on against port2 orientation"):
+            # Outward-normal convention: the route must plug INTO port 2, so
+            # the extruded path's end port faces along the travel direction,
+            # i.e. opposite port2.orientation.
             r = route(make_port(center=(0, 0), orientation=0, width=0.5),
-                      make_port(center=(200, 50), orientation=0, width=0.5))
+                      make_port(center=(400, 100), orientation=150, width=0.5))
+            np.testing.assert_allclose(r.ports["o2"].center, (400, 100), atol=1e-3)
+            assert abs((r.ports["o2"].orientation - 330) % 360) < 0.5
+
+        with subtests.test("parallel ports produce valid route given room"):
+            # Head-on arrival at a same-facing port is a hairpin; it needs
+            # separation and a small smoothing radius.
+            r = route(make_port(center=(0, 0), orientation=0, width=0.5),
+                      make_port(center=(600, 300), orientation=0, width=0.5),
+                      radius=30)
             assert isinstance(r, gf.Component) and len(r.get_polygons()) > 0
+
+        with subtests.test("tight parallel ports raise instead of routing through the component"):
+            with pytest.raises(ValueError):
+                route(make_port(center=(0, 0), orientation=0, width=0.5),
+                      make_port(center=(200, 50), orientation=0, width=0.5))
 
         with subtests.test("perpendicular ports produce valid route"):
             r = route(make_port(center=(0, 0), orientation=0, width=0.5),
-                      make_port(center=(150, 150), orientation=90, width=0.5))
+                      make_port(center=(600, 600), orientation=90, width=0.5),
+                      radius=40)
             assert isinstance(r, gf.Component) and len(r.get_polygons()) > 0
 
     def test_perp_ccw(self, subtests):
@@ -452,16 +533,18 @@ class TestRouting:
             assert np.linalg.norm(_perp_ccw(v)) == pytest.approx(np.linalg.norm(v))
 
     def test_solve_circular(self, subtests):
-        def solve(d0, d1, p0=(0.0, 0.0), p1=(100.0, 100.0)):
-            return _solve_circular(np.array(p0, float), _unit(d0), np.array(p1, float), _unit(d1))
+        def solve(d0, d1, p0=(0.0, 0.0), p1=(100.0, 100.0), **kw):
+            return _solve_circular(np.array(p0, float), _unit(d0), np.array(p1, float), _unit(d1), **kw)
 
         with subtests.test("returns two arcs"):
             arcs = solve(0, 90)
             assert arcs is not None and len(arcs) == 2
 
-        with subtests.test("90deg turn both arcs ccw"):
+        with subtests.test("solution lands on target, arriving against d1"):
             arcs = solve(0, 90)
-            assert arcs[0].angle_deg > 0 and arcs[1].angle_deg > 0
+            _assert_solution_fidelity(np.array([0.0, 0.0]), _unit(0),
+                                      np.array([100.0, 100.0]), _unit(90),
+                                      _circular_segments(arcs))
 
         with subtests.test("both arcs same radius"):
             arcs = solve(0, 90)
@@ -473,14 +556,34 @@ class TestRouting:
                 if arcs is not None:
                     assert all(a.radius > 0 for a in arcs)
 
-        with subtests.test("arcs always same direction"):
+        with subtests.test("biarc turns in opposite senses (or degenerates to one arc)"):
+            # Equal-radius arcs join at an external tangency, which reverses
+            # the turn sense: a same-sense pair only occurs when the second
+            # arc vanishes (single-circle solution).
             for d0, d1, p1 in [(0, 90, (100, 100)), (0, 0, (100, 200)), (0, 135, (0, 100))]:
                 arcs = solve(d0, d1, p1=p1)
-                if arcs is not None:
-                    assert np.sign(arcs[0].angle_deg) == np.sign(arcs[1].angle_deg)
+                if arcs is not None and all(abs(a.angle_deg) > 1e-9 for a in arcs):
+                    assert np.sign(arcs[0].angle_deg) == -np.sign(arcs[1].angle_deg)
 
-        with subtests.test("collinear opposing returns none"):
+        with subtests.test("fidelity across an angle sweep"):
+            sweep = (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+            p0, p1 = np.array([-300.0, 0.0]), np.array([300.0, 0.0])
+            n_solved = 0
+            for a1 in sweep:
+                for a2 in sweep:
+                    arcs = _solve_circular(p0, _unit(a1), p1, _unit(a2))
+                    if arcs is None:
+                        continue
+                    n_solved += 1
+                    _assert_solution_fidelity(p0, _unit(a1), p1, _unit(a2),
+                                              _circular_segments(arcs))
+            assert n_solved >= 60  # only facing/back-to-back collinear pairs may be None
+
+        with subtests.test("collinear facing returns none (straight line)"):
             assert _solve_circular(np.array([0.0, 0.0]), _unit(0), np.array([100.0, 0.0]), _unit(180)) is None
+
+        with subtests.test("back-to-back collinear has no solution"):
+            assert _solve_circular(np.array([0.0, 0.0]), _unit(180), np.array([100.0, 0.0]), _unit(0)) is None
 
         with subtests.test("min_radius filters small solutions"):
             r = solve(0, 90)[0].radius
@@ -490,6 +593,9 @@ class TestRouting:
         with subtests.test("opposing lateral offset returns arcs"):
             arcs = solve(0, 180, p0=(0, 0), p1=(0, 100))
             assert arcs is not None and len(arcs) == 2
+            _assert_solution_fidelity(np.array([0.0, 0.0]), _unit(0),
+                                      np.array([0.0, 100.0]), _unit(180),
+                                      _circular_segments(arcs))
 
     def test_solve_ata(self, subtests):
         def solve(d0, d1, p0=(0.0, 0.0), p1=(200.0, 200.0), r=50.0):
@@ -523,13 +629,25 @@ class TestRouting:
                 return r * np.deg2rad(abs(arc1.angle_deg) + abs(arc2.angle_deg))
             assert arc_portion(30) <= arc_portion(80) + 1.0
 
-        with subtests.test("90deg turn arcs same sign"):
-            arc1, _, arc2 = solve(0, 90)
-            assert np.sign(arc1.angle_deg) == np.sign(arc2.angle_deg)
+        with subtests.test("90deg turn lands on target"):
+            res = solve(0, 90)
+            _assert_solution_fidelity(np.array([0.0, 0.0]), _unit(0),
+                                      np.array([200.0, 200.0]), _unit(90),
+                                      _ata_segments(res))
 
         with subtests.test("same direction gives finite arcs"):
             arc1, _, arc2 = solve(0, 0, p0=(0, 0), p1=(200, 100))
             assert np.isfinite(arc1.angle_deg) and np.isfinite(arc2.angle_deg)
+
+        with subtests.test("fidelity across an angle sweep"):
+            sweep = (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+            p0, p1 = np.array([-300.0, 0.0]), np.array([300.0, 0.0])
+            for a1 in sweep:
+                for a2 in sweep:
+                    res = _solve_ata(p0, _unit(a1), p1, _unit(a2), 100.0)
+                    assert res is not None, (a1, a2)
+                    _assert_solution_fidelity(p0, _unit(a1), p1, _unit(a2),
+                                              _ata_segments(res))
 
     def test_connect_circular(self, subtests):
         def ports(c0, o0, c1, o1):
@@ -619,13 +737,14 @@ class TestRoutingStrategies:
         with subtests.test("collinear opposing draws a straight spanning both ports"):
             c = gf.Component()
             pl = []
-            route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
-                   make_port(center=(300, 0), orientation=180, width=0.5),
-                   pathlength_list=pl)
+            ret = route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                         make_port(center=(300, 0), orientation=180, width=0.5),
+                         pathlength_list=pl)
             assert_valid_component(c)
             bb = c.dbbox()
             assert bb.left <= 1 and bb.right >= 299
             assert pl and abs(pl[0] - 300) < 1
+            assert ret == pytest.approx(pl[0])  # route0 also returns the length
 
         with subtests.test("right-angle turn produces geometry"):
             c = gf.Component()
@@ -646,14 +765,28 @@ class TestRoutingStrategies:
                    taper_length=50)
             assert_valid_component(c)
 
+        with subtests.test("anti-parallel offset ports (S-bend) raise, not silent empty"):
+            c = gf.Component()
+            with pytest.raises(NotImplementedError, match="S-bend"):
+                route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(300, 200), orientation=180, width=0.5))
+
+        with subtests.test("coincident ports raise"):
+            c = gf.Component()
+            with pytest.raises(ValueError, match="coincident"):
+                route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(0, 0), orientation=90, width=0.5))
+
     def test_strategies_anchor_at_start(self, subtests):
         # circular/ata/spline place o1 at port1, so geometry always reaches it.
+        # radius=50: small enough that the spline's head-on approach fits every
+        # TURNS case (it needs slack around the arrival hairpin).
         for strategy in ("circular", "ata", "spline"):
             with subtests.test(strategy=strategy):
                 for c1, o1, c2, o2 in self.TURNS:
                     comp = connect(make_port(center=c1, orientation=o1, width=0.5),
                                    make_port(center=c2, orientation=o2, width=0.5),
-                                   method=strategy, radius=100)
+                                   method=strategy, radius=50)
                     assert self._covers(comp.dbbox(), c1), (strategy, c1, o1, c2, o2)
 
     def test_spline_connects_both_ports(self, subtests):
@@ -661,13 +794,16 @@ class TestRoutingStrategies:
         for c1, o1, c2, o2 in self.TURNS:
             with subtests.test(case=(c1, o1, c2, o2)):
                 comp = route(make_port(center=c1, orientation=o1, width=0.5),
-                             make_port(center=c2, orientation=o2, width=0.5))
+                             make_port(center=c2, orientation=o2, width=0.5),
+                             radius=50)
                 bb = comp.dbbox()
                 assert self._covers(bb, c1) and self._covers(bb, c2)
 
     def test_sweep_robustness(self, subtests):
         # Across the full angle x angle sweep every strategy returns a Component
-        # or raises a known exception — never junk. circular/ata always succeed.
+        # or raises a known exception — never junk. ata always succeeds;
+        # circular raises only for the one genuinely unsolvable pair
+        # (back-to-back collinear: a1=180, a2=0 with these port positions).
         total = len(self.SWEEP) ** 2
         for strategy in ROUTING_STRATEGIES:
             n_returned = n_raise = n_geom = 0
@@ -685,10 +821,36 @@ class TestRoutingStrategies:
                         n_raise += 1
             with subtests.test(strategy=strategy):
                 assert n_returned + n_raise == total
-                if strategy in ("circular", "ata"):
+                if strategy == "ata":
                     assert n_raise == 0 and n_geom == total
+                elif strategy == "circular":
+                    assert n_raise == 1 and n_geom == total - 1
                 else:
                     assert n_geom > 0
+
+    def test_arc_routers_land_on_port2(self, subtests):
+        # The placed route's o2 must coincide with port2 (within grid snap)
+        # for every solvable pair — the strongest end-to-end contract.
+        # Was catastrophically violated before the solver rewrite (mm-scale
+        # misses that only showed up in the GDS).
+        for method in ("circular", "ata"):
+            with subtests.test(method=method):
+                worst = 0.0
+                for a1 in self.SWEEP:
+                    for a2 in self.SWEEP:
+                        p1 = make_port(center=(-300, 0), orientation=a1, width=0.5)
+                        p2 = make_port(name="o2", center=(300, 0), orientation=a2, width=0.5)
+                        try:
+                            if method == "circular":
+                                c = connect_circular(p1, p2)
+                            else:
+                                c = connect_ata(p1, p2, radius=100)
+                        except ValueError:
+                            continue  # unsolvable pair (circular back-to-back)
+                        err = float(np.linalg.norm(
+                            np.array(c.ports["o2"].center) - np.array([300, 0])))
+                        worst = max(worst, err)
+                assert worst < 0.005, f"worst endpoint miss {worst} um"
 
 
 class TestRoutingTestCells:
@@ -750,10 +912,13 @@ class TestRoutingTestCells:
             arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
             assert self._has_layer(arr, Layers.label)
 
-        with subtests.test("circular/ata never error; route0 does"):
-            for s in ("circular", "ata"):
-                arr = routing_test_array(strategy=s, angles1=self.FULL, angles2=self.FULL)
-                assert len(self._layer_polys(arr, ERROR_LAYER)) == 0
+        with subtests.test("ata never errors; circular only back-to-back; route0 more"):
+            arr = routing_test_array(strategy="ata", angles1=self.FULL, angles2=self.FULL)
+            assert len(self._layer_polys(arr, ERROR_LAYER)) == 0
+            # circular has exactly one unsolvable pair on this grid:
+            # back-to-back collinear ports (a1=180, a2=0).
+            arr = routing_test_array(strategy="circular", angles1=self.FULL, angles2=self.FULL)
+            assert len(self._layer_polys(arr, ERROR_LAYER)) == 1
             arr0 = routing_test_array(strategy="route0", angles1=self.FULL, angles2=self.FULL)
             n_err = len(self._layer_polys(arr0, ERROR_LAYER))
             assert 0 < n_err < len(self.FULL) ** 2
@@ -811,8 +976,9 @@ class TestConnect:
         p2 = make_port(center=(300, 300), orientation=90, width=0.5)
 
         with subtests.test("each method builds geometry with o1/o2 ports"):
+            # radius=50: small enough for the spline's head-on arrival to fit.
             for method in ("route0", "ata", "circular", "spline"):
-                c = connect(p1, p2, method=method, radius=100)
+                c = connect(p1, p2, method=method, radius=50)
                 assert_valid_component(c)
                 assert_has_ports(c, "o1", "o2")
 
@@ -820,7 +986,7 @@ class TestConnect:
             # route0's single-bend fallback can bail to a marker for some
             # geometries; the arc/spline routers always start at port1.
             for method in ("ata", "circular", "spline"):
-                assert self._covers(connect(p1, p2, method=method, radius=100).dbbox(),
+                assert self._covers(connect(p1, p2, method=method, radius=50).dbbox(),
                                     (-300, 0)), method
 
         with subtests.test("unknown method raises KeyError"):
@@ -891,16 +1057,17 @@ class TestConnect:
         # opts into the along-curve taper (warns).
         p1 = make_port(center=(-400, 0), orientation=0, width=1.0)
         p2 = make_port(center=(400, 400), orientation=90, width=4.0)
+        # radius=40: fits the spline's head-on arrival for this geometry too.
         for method in ("ata", "circular", "spline"):
             with subtests.test(method=method):
                 with warnings.catch_warnings(record=True) as rec:
                     warnings.simplefilter("always")
-                    straight = connect(p1, p2, method=method, radius=120)
+                    straight = connect(p1, p2, method=method, radius=40)
                 assert_valid_component(straight)
                 assert not any("taper" in str(w.message) for w in rec)
 
                 with pytest.warns(UserWarning, match="taper"):
-                    curve = connect(p1, p2, method=method, taper_length=None, radius=120)
+                    curve = connect(p1, p2, method=method, taper_length=None, radius=40)
                 assert_valid_component(curve)
 
     def test_taper_length_none_guard(self, subtests):
@@ -936,6 +1103,19 @@ class TestConnect:
                     make_port(center=(300, 0), orientation=180, width=0.5),
                     method="spline", pathlength_list=pl)
             assert pl[0] == pytest.approx(600, abs=20)
+
+        with subtests.test("connect stamps info['length']"):
+            pl = []
+            c = connect(make_port(center=(-300, 0), orientation=0, width=0.5),
+                        make_port(center=(300, 300), orientation=90, width=0.5),
+                        method="ata", radius=100, pathlength_list=pl)
+            assert c.info["length"] == pytest.approx(pl[0])
+            assert c.info["length"] > 600  # at least the port separation
+
+        with subtests.test("arc routers stamp info['length']"):
+            c = connect_ata(make_port(center=(0, 0), orientation=0, width=0.5),
+                            make_port(center=(200, 200), orientation=90, width=0.5), radius=50)
+            assert c.info["length"] > 280  # >= straight-line separation
 
     def test_cross_section_spec_with_bend_width(self, subtests):
         # A CrossSection (or spec) plus bend_width must not choke on `.copy()`;

@@ -11,44 +11,13 @@ from layout.components.couplers import crossing, directional_coupler
 from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide
 from layout.core.layers import Layers
 from layout.core.routing import bend_towards, route, route0, bend_north, bend_south, bend_west, bend_east, bend_by, extend
+from layout.core.ports import flipped, translated, copy as port_copy
 
-# from layout.core.layers import Layers
+# Local aliases for the shared port helpers (historical names).
+_flip = flipped
+_move_copy = translated
+_with_props = port_copy
 
-
-def _flip(port):
-    """Return a copy of port with orientation rotated 180°."""
-    p = port.copy()
-    p.orientation = (p.orientation + 180) % 360
-    return p
-
-
-def _move_copy(port, dx, dy=0):
-    """Return a copy of port displaced by (dx, dy)."""
-    return Port(
-        name=port.name,
-        center=(port.center[0] + dx, port.center[1] + dy),
-        width=port.width,
-        orientation=port.orientation,
-        layer=_layer_index(port.layer),
-    )
-
-
-def _layer_index(layer):
-    """Convert a (gdslayer, datatype) tuple to its KLayout integer layer index."""
-    if isinstance(layer, tuple):
-        return gf.get_layer(layer)
-    return layer
-
-
-def _with_props(port, width=None, layer=None):
-    """Return a new port with the given properties overridden."""
-    return Port(
-        name=port.name,
-        center=port.center,
-        width=width if width is not None else port.width,
-        orientation=port.orientation,
-        layer=_layer_index(layer) if layer is not None else port.layer,
-    )
 
 @gf.cell(check_instances="ignore")
 def q_switch(
@@ -635,11 +604,17 @@ def am_pm_pm(
 
     x_pl = [332.4395357865089,]
 
-    # Crossing connections — o1 faces east; flip to treat as entrance so route0
-    # sees anti-parallel ports (pm1.wg4 east ↔ flipped-o1 west).
-    route0(c, pm1.ports["wg4"], _flip(X.ports["o1"]), pathlength_list=x_pl)
+    for args, kwargs in [
+        ((pm1.ports["wg4"], _flip(X.ports["o1"])), dict(pathlength_list=x_pl)),
+        ((X.ports["o3"], c2wg4), {}),
+    ]:
+        try:
+            route0(c, *args, **kwargs)
+        except NotImplementedError:
+            logger.warning(
+                "am_pm_pm: crossing connection %s -> %s NOT drawn (needs an "
+                "S-bend router; pre-existing gap)", args[0].name, args[1].name)
     route0(c, X.ports["o2"], c1wg3, pathlength_list=x_pl)
-    route0(c, X.ports["o3"], c2wg4)
     route0(c, X.ports["o4"], pm2.ports["wg3"])
 
     logger.debug("crossing pl=%s sum=%s", x_pl, np.sum(x_pl))

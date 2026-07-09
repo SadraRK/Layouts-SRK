@@ -132,8 +132,10 @@ def selfref(
 
             ports.append(extend(this_ec.ports["o1"], distance=ec_taper, new_width=width, add_to_component=c))
 
-        # Connect the two ports
-        route0(c, ports[0], ports[1], width=width, layer=Layers.wg)
+        # Connect the two ports (width/layer come from the ports themselves;
+        # route0 has no width=/layer= kwargs — extras land in **kwargs and
+        # crash bend_towards on any non-collinear geometry).
+        route0(c, ports[0], ports[1])
 
     # PPLN
     if ppln_length > 0:
