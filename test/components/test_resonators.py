@@ -111,3 +111,53 @@ class TestResonators:
     def test_TestDeepRT(self, subtests):
         with subtests.test("builds via v4 (v5 never existed)"):
             assert isinstance(TestDeepRT(), gf.Component)
+
+    def test_pathlengths(self, subtests):
+        with subtests.test("path end ports report the strip length; helpers stay 0"):
+            c = path(path_w=1, path_len=20, orientation=0)
+            assert c.ports["l"].pathlength == pytest.approx(20)
+            assert c.ports["r"].pathlength == pytest.approx(20)
+            assert c.ports["u"].pathlength == 0 and c.ports["d"].pathlength == 0
+
+        with subtests.test("vertical path stamps its end ports (d/u)"):
+            c = path(path_w=1, path_len=20, orientation=90)
+            assert c.ports["d"].pathlength == pytest.approx(20)
+            assert c.ports["u"].pathlength == pytest.approx(20)
+            assert c.ports["l"].pathlength == 0 and c.ports["r"].pathlength == 0
+
+        with subtests.test("coupler_pulley base reports the four arcs; helpers stay 0"):
+            radius, angle = 30, 20
+            c = coupler_pulley(width=1, radius=radius, angle=angle)
+            assert c.ports["base"].pathlength == pytest.approx(4 * radius * np.deg2rad(angle))
+            for name in ("l", "r", "u", "d", "center_up", "gap_center"):
+                assert c.ports[name].pathlength == 0
+
+        with subtests.test("v4 ring stamps the exact drawn loop length on info"):
+            c = nonuniform_ring_racetrack_v4(**_V_KW)
+            bend = gf.components.bend_euler_all_angle(
+                radius=_V_KW["radius"], angle=180, p=1,
+                width=_V_KW["width1"], layer=Layers.ring)
+            expected = (2 * (_V_KW["ring_x_len"] + 2 * _V_KW["taperlength"])
+                        + 2 * bend.info.length)
+            assert c.info["length"] == pytest.approx(expected, rel=1e-3)
+            for port in c.ports:
+                assert port.pathlength == 0  # floating placement helpers
+
+        with subtests.test("v3 ring stamps the exact drawn loop length on info"):
+            c = nonuniform_ring_racetrack_v3(**_V_KW)
+            bend = gf.components.bend_euler(
+                radius=_V_KW["radius"], angle=180, p=1,
+                width=_V_KW["width1"], layer=Layers.ring)
+            expected = (2 * _V_KW["ring_x_len"] + 2 * bend.info.length
+                        + 4 * _V_KW["taperlength"])
+            assert c.info["length"] == pytest.approx(expected, rel=1e-3)
+
+        with subtests.test("ring_point bus ports report the bus length"):
+            c = ring_point(radius=80, bus_length=150)
+            assert c.ports["o1"].pathlength == pytest.approx(150)
+            assert c.ports["o2"].pathlength == pytest.approx(150)
+
+        with subtests.test("racetrack o1/o2/u/d are helpers (0)"):
+            c = racetrack(radius=80, taper_length=50, coupler_length=20)
+            for name in ("o1", "o2", "u", "d"):
+                assert c.ports[name].pathlength == 0

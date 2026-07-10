@@ -38,8 +38,7 @@ Drawing helpers accumulate traversed length on the returned port as
 ``port.info["pathlength"]`` (read it via the ``pathlength`` property; it is
 preserved across ``copy``/``flip``/``rotate`` and reset with
 ``copy(pathlength=0)``), so a chain of ``extend``/``bend_*``/``route_to``
-calls tracks its own length; the older ``pathlength_list`` out-parameter
-keeps working.
+calls tracks its own length.
 
 Note: ``mirrored`` is a participle partly because kfactory already defines
 ``port.mirror`` as the boolean mirror *flag*, which must not be shadowed.
@@ -108,9 +107,9 @@ def _layer_index(layer):
 def _parse_orientation(value) -> float:
     """Duck-type a direction: angle in degrees, 2-vector ``(dx, dy)``, or Port.
 
-    * scalar → returned as-is (degrees);
-    * an object with an ``orientation`` attribute (a Port) → its orientation;
-    * a 2-element vector → ``atan2(dy, dx)`` in degrees.
+    * scalar -> returned as-is (degrees);
+    * an object with an ``orientation`` attribute (a Port) -> its orientation;
+    * a 2-element vector -> ``atan2(dy, dx)`` in degrees.
     """
     if np.isscalar(value):
         return float(value)
@@ -201,7 +200,7 @@ def get_direction(port) -> np.ndarray:
     Returns
     -------
     numpy.ndarray
-        ``[cos(θ), sin(θ)]`` where θ is ``port.orientation`` in degrees.
+        ``[cos(theta), sin(theta)]`` where theta is ``port.orientation`` in degrees.
     """
     return np.array([np.cos(np.deg2rad(port.orientation)), np.sin(np.deg2rad(port.orientation))])
 
@@ -260,7 +259,7 @@ def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     * ``y`` — the horizontal line ``y = const``.
 
     With ``along=False`` (default) the plain distance is returned: Euclidean
-    to a port/point, ``|Δx|`` / ``|Δy|`` to an axis line.
+    to a port/point, ``|delta-x|`` / ``|delta-y|`` to an axis line.
 
     With ``along=True`` the **signed** distance traveled along the port's own
     direction is returned: to a port/point, until hitting the line through the
@@ -287,11 +286,11 @@ def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
         return float((_parse_point(other) - p) @ v)
     if x is not None:
         if abs(v[0]) < 1e-12:
-            raise ValueError(f"measure: port (orientation {port.orientation:g}°) "
+            raise ValueError(f"measure: port (orientation {port.orientation:g} deg) "
                              f"runs parallel to the line x={x:g}")
         return float((x - p[0]) / v[0])
     if abs(v[1]) < 1e-12:
-        raise ValueError(f"measure: port (orientation {port.orientation:g}°) "
+        raise ValueError(f"measure: port (orientation {port.orientation:g} deg) "
                          f"runs parallel to the line y={y:g}")
     return float((y - p[1]) / v[1])
 
@@ -356,7 +355,7 @@ copy._layout_ports_original = _dport_copy
 
 
 def flipped(port) -> _GfPort:
-    """Return a copy of *port* with orientation rotated 180°."""
+    """Return a copy of *port* with orientation rotated 180 deg."""
     p = port.copy()
     p.orientation = (p.orientation + 180) % 360
     return p
@@ -409,7 +408,7 @@ def mirrored(port, other=None, *, x=None, y=None) -> _GfPort:
         u = get_direction(line)
 
     # Reflection across the line through *anchor* with direction *u*:
-    # R = 2 u uᵀ − I applied about the anchor.
+    # R = 2 u u^T - I applied about the anchor.
     refl = 2.0 * np.outer(u, u) - np.eye(2)
     center = anchor + refl @ (np.asarray(port.center, dtype=float) - anchor)
     direction = refl @ get_direction(port)
@@ -468,12 +467,11 @@ def extend(
     new_width: float = None,
     add_to_component: "gf.Component | None" = None,
     cross_section: CrossSectionSpec = None,
-    pathlength_list: list = None,
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 
-    The new port center is ``port.center + distance * [cos(θ), sin(θ)]`` where
-    θ is ``port.orientation`` in degrees.  Negative *distance* moves the port
+    The new port center is ``port.center + distance * [cos(theta), sin(theta)]`` where
+    theta is ``port.orientation`` in degrees.  Negative *distance* moves the port
     backwards (against its orientation).  Orientation and layer are preserved.
 
     Parameters
@@ -491,9 +489,6 @@ def extend(
         Cross-section used when drawing into *add_to_component*.  ``None``
         uses the port's bound cross-section (see `bind`) if any, else a
         simple filled quad.
-    pathlength_list : list, optional
-        If provided, ``abs(distance)`` is appended so callers can accumulate
-        total path length (a backwards extension still adds waveguide).
 
     Returns
     -------
@@ -534,11 +529,6 @@ def extend(
             r.connect("o1", port, allow_type_mismatch=True,
                       allow_width_mismatch=True, allow_layer_mismatch=True)
 
-    if pathlength_list is not None:
-        # Accumulate non-negative length; a negative *distance* (moving the port
-        # backwards) still adds |distance| of waveguide.
-        pathlength_list.append(abs(distance))
-
     return new_port
 
 
@@ -557,7 +547,7 @@ def extend_to(port, other=None, *, x=None, y=None, allow_backwards=False, **kwar
     if d < 0 and not allow_backwards:
         raise ValueError(
             f"extend_to: target lies {-d:g} um behind the port "
-            f"(orientation {port.orientation:g}°); pass allow_backwards=True "
+            f"(orientation {port.orientation:g} deg); pass allow_backwards=True "
             "to draw backwards deliberately")
     return extend(port, d, **kwargs)
 
@@ -569,7 +559,6 @@ def bend_towards(
     direction_override: int = 0,
     add_to_component: "gf.Component | None" = None,
     cross_section: CrossSectionSpec = None,
-    pathlength_list: list = None,
 ) -> _GfPort:
     """Bend a port to face *orientation* and return the output port.
 
@@ -578,7 +567,7 @@ def bend_towards(
     is computed arithmetically and no geometry is created anywhere (dry run).
     The output port preserves the input port's name.
 
-    If the port already faces *orientation* (modulo 360°) the input port is
+    If the port already faces *orientation* (modulo 360 deg) the input port is
     returned unchanged and no geometry is added.
 
     Parameters
@@ -604,8 +593,6 @@ def bend_towards(
         Cross-section for the bend.  ``None`` uses the port's bound
         cross-section (see `bind`) if any, else the port's ``width`` and
         ``layer`` directly.
-    pathlength_list : list, optional
-        If provided, the arc length of the bend is appended.
 
     Returns
     -------
@@ -626,7 +613,7 @@ def bend_towards(
     angle = np.mod(180 + port.orientation - orientation, 360) - 180
 
     # Tolerance (not exact equality): float drift in chained port math must
-    # not spawn a degenerate near-zero-angle bend.  1e-6° is far below the
+    # not spawn a degenerate near-zero-angle bend.  1e-6 deg is far below the
     # 1 nm layout grid at any practical bend radius.  Return a copy, not the
     # input: every helper here has value semantics, and an aliased return
     # would let a later `q.name = ...` mutate the caller's port.
@@ -684,29 +671,26 @@ def bend_towards(
     _copy_info(port.info, new_port.info)
     new_port.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + distance_
 
-    if pathlength_list is not None:
-        pathlength_list.append(distance_)
-
     return new_port
 
 
 def bend_west(port, **kwargs) -> _GfPort:
-    """Bend *port* to face west (180°). See `bend_towards` for keyword args."""
+    """Bend *port* to face west (180 deg). See `bend_towards` for keyword args."""
     return bend_towards(port, orientation=180, **kwargs)
 
 
 def bend_east(port, **kwargs) -> _GfPort:
-    """Bend *port* to face east (0°). See `bend_towards` for keyword args."""
+    """Bend *port* to face east (0 deg). See `bend_towards` for keyword args."""
     return bend_towards(port, orientation=0, **kwargs)
 
 
 def bend_north(port, **kwargs) -> _GfPort:
-    """Bend *port* to face north (90°). See `bend_towards` for keyword args."""
+    """Bend *port* to face north (90 deg). See `bend_towards` for keyword args."""
     return bend_towards(port, orientation=90, **kwargs)
 
 
 def bend_south(port, **kwargs) -> _GfPort:
-    """Bend *port* to face south (270°). See `bend_towards` for keyword args."""
+    """Bend *port* to face south (270 deg). See `bend_towards` for keyword args."""
     return bend_towards(port, orientation=-90, **kwargs)
 
 
@@ -748,9 +732,8 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     *method* is the connect strategy (``"intersection"`` | ``"ata"`` | ``"aaa"`` |
     ``"circular"`` | ``"spline"``); all further keyword arguments are
     forwarded to `connect` (``radius``, ``bend``, ``bend_width``,
-    ``routing_width``, ``taper_length``, ``cross_section``,
-    ``pathlength_list``, …).  Use `connect` directly if you want the route
-    Component itself.
+    ``routing_width``, ``taper_length``, ``cross_section``, …).  Use
+    `connect` directly if you want the route Component itself.
     """
     from layout.core.routing import connect  # deferred: routing imports this module
     add_to_component = _resolve_component(port, add_to_component)

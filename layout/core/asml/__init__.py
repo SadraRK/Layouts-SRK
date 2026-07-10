@@ -1,13 +1,14 @@
 """
 Making ASML masks.
 """
+from pathlib import Path
+
 import gdsfactory as gf
 import kfactory as kf
 
-from layout.core.layers import Layers
 from layout.core.asml.barcode import asml_barcode
 
-template = r"layout/core/asml/2025_ucb_asml_template_external.gds"
+template = Path(__file__).parent / "2025_ucb_asml_template_external.gds"
 
 ASML_SHAPE_PATTERN = (27400., 22000.)
 ASML_SHAPE_RETICLE = (ASML_SHAPE_PATTERN[0] * 4, ASML_SHAPE_PATTERN[1] * 4)
@@ -68,6 +69,12 @@ def save_asml_mask(component, filename, name="ASML", compile=False):
         fid.add_label("Crescent Defect", position=(CRESCENT_POSITION_RETICLE[0], CRESCENT_POSITION_RETICLE[1]), layer=(4,1))
 
     # Add the pattern provided by the nanolab.
+    if not template.exists():
+        raise FileNotFoundError(
+            f"save_asml_mask: nanolab template GDS not found at {template}; "
+            "*.gds files are git-ignored, so it must be placed there by hand "
+            "(see the .gitignore exception)"
+        )
     fid.add_ref(gf.import_gds(template)).move((0, 0))
 
     # Rotate and scale fiducials if not compiling, to match pattern dimensions.

@@ -1,5 +1,7 @@
 """Tests for layout.core.qrcodes."""
 
+import re
+
 import pytest
 import gdsfactory as gf
 
@@ -15,12 +17,15 @@ qrcode_array = _qrcodes.qrcode_array
 
 
 def _label_count(component):
+    return len(_label_texts(component))
+
+
+def _label_texts(component):
     import klayout.db as kdb
-    total = 0
     cell = component.kdb_cell
-    for li in range(cell.layout().layers()):
-        total += sum(1 for _ in cell.shapes(li).each(kdb.Shapes.STexts))
-    return total
+    return [t.text.string
+            for li in range(cell.layout().layers())
+            for t in cell.shapes(li).each(kdb.Shapes.STexts)]
 
 
 class TestQrcodes:
@@ -65,6 +70,24 @@ class TestQrcodes:
 
         with subtests.test("has label"):
             assert _label_count(qrcode(data="qr_label_abc", psize=2, layer=Layers.wg)) > 0
+
+        with subtests.test("d= stamp matches the placed matrix dimension"):
+            # Regression: the dimension used to be probed on a base64 payload
+            # while the plain payload was placed, stamping d= ~10% too large —
+            # a scale error for any camera-calibration reader.
+            psize = 5
+            data = get_coordinate_qrcode_data(coordinate=(3000, -3000), scale=psize,
+                                              pattern_name="dim_check")
+            c = qrcode(data=data, psize=psize, layer=Layers.label)
+            label = next(t for t in _label_texts(c) if t.startswith("__qr__"))
+            stamped = int(re.search(r"d=(\d+)", label).group(1))
+            n_placed = round(c.dbbox().width() / psize)
+            assert stamped == n_placed
+
+        with subtests.test("repeated identical data returns the cached cell (no name crash)"):
+            a = qrcode(data="qr_dup_check", psize=2, layer=Layers.wg)
+            b = qrcode(data="qr_dup_check", psize=2, layer=Layers.wg)
+            assert a is b
 
     def test_get_coordinate_qrcode_data(self, subtests):
         with subtests.test("returns string"):

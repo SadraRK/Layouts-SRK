@@ -1,31 +1,34 @@
 """
 All kinds of device markers
-
-The array function can probably be generalized
 """
 import gdsfactory as gf
 from layout.core.layers import Layers
 import numpy as np
 
-# Potentially add this because there are so many default parameters
-# class MARKER_DEFAULTS():
-#     marker_x: 1000
 
+def _place_at_corners(component, cell, dx, dy):
+    """Reference *cell* into *component* at the four (+-dx, +-dy) corners."""
+    for x in [-1, 1]:
+        for y in [-1, 1]:
+            component.add_ref(cell).move((x * dx, y * dy))
+
+
+@gf.cell
 def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers.globalmarker, label = None):
     """
     Creates a cross marker pattern (Looks like "+"), with an optional label
 
     Parameters
     ----------
-    center : (?,?)
+    center : (float, float)
         The center position of the cross
-    arm_length : ?
+    arm_length : float
         How long the cross arms will be
-    arm_width : ?
+    arm_width : float
         How wide the cross arms will be
     layer : Layer
         Layer to put the cross on
-    label : str
+    label : str, optional
         Label to put near the center of the cross (in bottom right quadrant)
 
     Returns
@@ -46,29 +49,28 @@ def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers
     C.flatten()
     return C
 
+@gf.cell
 def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_width = 0.5, layer = Layers.globalmarker, label=None):
+    """Four `marker_cross` copies at the (+-marker_x, +-marker_y) corners."""
     c = gf.Component()
-
-    # This center marker isn't really needed(?)
-    # c.add_ref(marker_cross())
-
-    c.add_ref(marker_cross(center = (marker_x,marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
-    c.add_ref(marker_cross(center = (-marker_x,marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
-    c.add_ref(marker_cross(center = (-marker_x,-marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
-    c.add_ref(marker_cross(center = (marker_x,-marker_y), arm_length=arm_length, arm_width=arm_width, layer = layer, label=label))
-
+    _place_at_corners(
+        c, marker_cross(arm_length=arm_length, arm_width=arm_width, layer=layer, label=label),
+        marker_x, marker_y)
     return c
 
+@gf.cell
 def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(2, 0)):
     """
     Creates lithography calipers
 
     Parameters
     ----------
-    angle : ?
+    angle : float
         Degrees to rotate (in degrees, not radians)
-    num_notches : ?
+    num_notches : int
         How many rectangle pairs on each side of the middle pair are generated
+    notch_width : float
+        Width of each notch rectangle
     layer1 : Layer
         Layer for the inner notches
     layer2 : Layer
@@ -81,7 +83,7 @@ def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(
     """
     c = gf.Component()
 
-    calipers = c << gf.components.litho_calipers(
+    c << gf.components.litho_calipers(
         notch_size = [notch_width,5],
         notch_spacing = 5,
         num_notches =  num_notches,
@@ -94,6 +96,7 @@ def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(
     c.rotate(angle)
     return c
 
+@gf.cell
 def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
     """
     Creates a caliper marker
@@ -101,13 +104,11 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), la
 
     Parameters
     ----------
-    center : (?,?)
-        The center position of the marker
-    arm_length : ?
+    arm_length : float
         Length of cross arm
-    arm_width : ?
-        Length of cross width
-    num_notches : ?
+    arm_width : float
+        Width of cross arm
+    num_notches : int
         How many rectangle pairs on each side of the middle pair are generated
     layer1 : Layer
         Layer for the inner notches
@@ -121,19 +122,13 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), la
     """
     c = gf.Component()
     for i in range(4):
-        # ang = 90 * i
         ang = 90*i
         arm = c.add_ref(caliperarm(num_notches=num_notches, notch_width=arm_width, layer1=layer1, layer2=layer2))
         arm.move((-arm.center[0], 0))
         arm.rotate(ang)
         arm.move((-arm_length*np.sin(i*np.pi/2), -arm_length*np.cos(i*np.pi/2)))
-    # c.add_ref(caliperarm(center = (-arm_length,0),angle=-90, num_notches = num_notches, layer1= layer1, layer2=layer2))
-    # c.add_ref(caliperarm(center = (0,arm_length),angle=180, num_notches = num_notches, layer1= layer1, layer2=layer2))
-    # c.add_ref(caliperarm(center = (arm_length,0),angle=90, num_notches = num_notches, layer1= layer1, layer2=layer2))
-    # c.add_ref(caliperarm(center = (0,-arm_length),angle=0, num_notches = num_notches, layer1= layer1, layer2=layer2))
 
     # Add the cross thing with the squares in the middle, "marker3"
-    m3 = gf.Component()
     r = c << gf.components.rectangle(size=(arm_length - 5, arm_width), centered=True, layer=layer1)
     r.move([5+(arm_length - 5)/2, 0])
     r = c << gf.components.rectangle(size=(arm_length - 5, arm_width), centered=True, layer=layer1)
@@ -149,19 +144,18 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), la
     r = c << gf.components.rectangle(size=(3,3), centered=True, layer=layer1)
     r.move([-1.5, -1.5])
 
-    # c.center = (center[0],center[1])
     # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
     return c
 
+@gf.cell
 def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
+    """Four `calipermarker` copies at the chip corners (+-chip_shape/2)."""
     c = gf.Component()
-
-    for x in [-1, 1]:
-        for y in [-1, 1]:
-            mark = c.add_ref(calipermarker(arm_length = arm_length, arm_width=arm_width, num_notches=num_notches, layer1= layer1, layer2=layer2))
-            mark.move((chip_shape[0]/2*x, chip_shape[1]/2*y))
+    _place_at_corners(
+        c, calipermarker(arm_length=arm_length, arm_width=arm_width, num_notches=num_notches, layer1=layer1, layer2=layer2),
+        chip_shape[0]/2, chip_shape[1]/2)
 
     # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
@@ -169,6 +163,7 @@ def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, nu
 
     return c
 
+@gf.cell
 def recframe(arm_width = 2,square_size=50, layer1=(2, 0)):
     D1 = gf.Component()
     D1 << gf.components.rectangle(size = (square_size, square_size), layer=layer1)
@@ -181,6 +176,7 @@ def recframe(arm_width = 2,square_size=50, layer1=(2, 0)):
 
     return gf.boolean(A = D1, B = D2, operation = 'not', layer=layer1)
 
+@gf.cell
 def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
     """
     Creates a "DL" marker
@@ -189,9 +185,9 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
 
     Parameters
     ----------
-    center : (?,?)
+    center : (float, float)
         The center position of the marker
-    arm_length : ?
+    arm_length : float
         Length of cross arm
     layer1 : Layer
         Layer 1
@@ -203,9 +199,6 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
     Component
         gds factory component
     """
-    # TODO: What is this ???
-    center = center
-    arm_length = arm_length
     arm_width = arm_length/30
     square_size=arm_length/3
 
@@ -257,28 +250,26 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
     # D.flatten(single_layer = layer)
     return D
 
+@gf.cell
 def DLalignmarker_array(marker_x = 4500, marker_y = 3300, arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
+    """Four `DLalignmarker` copies at the (+-marker_x, +-marker_y) corners."""
     D = gf.Component()
-
-    D.add_ref(DLalignmarker(center = (marker_x,marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
-    D.add_ref(DLalignmarker(center = (marker_x,-marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
-    D.add_ref(DLalignmarker(center = (-marker_x,marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
-    D.add_ref(DLalignmarker(center = (-marker_x,-marker_y), arm_length = arm_length, layer1= layer1, layer2=layer2))
+    _place_at_corners(
+        D, DLalignmarker(arm_length=arm_length, layer1=layer1, layer2=layer2),
+        marker_x, marker_y)
 
     D.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     D.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
 
     return D
 
+@gf.cell
 def marker_square_array(marker_x, marker_y, size, layer):
+    """Four centered squares at the (+-marker_x, +-marker_y) corners."""
     c = gf.Component()
-
-    for x in [-1, 1]:
-        for y in [-1, 1]:
-            c.add_ref(
-                gf.components.rectangle(size=(size, size), centered=True, layer=layer)
-            ).move((x * marker_x, y * marker_y))
-
+    _place_at_corners(
+        c, gf.components.rectangle(size=(size, size), centered=True, layer=layer),
+        marker_x, marker_y)
     return c
 
 @gf.cell
@@ -292,7 +283,7 @@ def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
     ----------
     chip_shape : (float, float)
         The shape of the chip (x-length, y-length)
-    facet_length1 : ?
+    facet_length1 : float
         Length of the facet
 
     Returns
@@ -300,44 +291,14 @@ def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
     Component
         gds factory component
     """
-    layer_PM = Layers.wg
-
     c = gf.Component()
 
     marker_outline_x = chip_shape[0]/2+500
     marker_outline_y = chip_shape[1]/2+facet_length1/2
 
-    marker1_x = 17100
-    marker1_y = 1800
-
-
-    marker2_x = marker1_x - 200
-    marker2_y = marker1_y - 150
-
-    marker3_y = marker2_y - 150
-    marker4_y = marker3_y - 150
-    marker5_y = marker1_y + 150
-
-    marker3_x = marker2_x - 200
-    marker4_x = marker3_x - 150
-
     c.add_ref(marker_cross_array(marker_x = chip_shape[0]/2 + 25, marker_y = chip_shape[1]/2, layer = Layers.wg, label="dice"))
     c.add_ref(marker_cross_array(marker_x = marker_outline_x, marker_y = marker_outline_y, layer = Layers.wg, label="out"))
 
-    # c.add_ref(marker_square_array(marker_x=marker1_x, marker_y=marker1_y, size=20, layer=layer_PM))
-    # c.add_ref(marker_square_array(marker_x=marker2_x, marker_y=marker1_y, size=10, layer=layer_PM))
-    # c.add_ref(marker_cross_array(marker_x = marker1_x, marker_y = marker3_y,arm_length = 100, arm_width = 5, layer = layer_PM))
-    # c.add_ref(marker_cross_array(marker_x = marker2_x, marker_y = marker3_y,arm_length = 100, arm_width = 2, layer = layer_PM))
-
-    # c.add_ref(marker_square_array(marker_x=marker3_x, marker_y=marker1_y, size=20, layer=Layers.wg))
-    # c.add_ref(marker_square_array(marker_x=marker4_x, marker_y=marker1_y, size=10, layer=Layers.wg))
-    # c.add_ref(marker_cross_array(marker_x = marker3_x, marker_y = marker2_y,arm_length = 100, arm_width = 5, layer = Layers.wg))
-    # c.add_ref(marker_cross_array(marker_x = marker4_x, marker_y = marker2_y,arm_length = 100, arm_width = 2, layer = Layers.wg))
-    # c.add_ref(marker_square_array(marker_x = (marker1_x+marker2_x)/2, marker_y = (marker1_y+marker3_y)/2, size=450, layer=Layers.shield))
-
-    # c.add_ref(calipermarker_array(marker_x = marker1_x, marker_y = marker2_y, arm_length = 50, arm_width=2, num_notches=7, layer1= layer_PM, layer2=Layers.aligncheck))
-    # c.add_ref(DLalignmarker_array(marker_x = marker2_x, marker_y = marker2_y, arm_length = 40, layer1= layer_PM, layer2=Layers.aligncheck))
-    # c.move([0,800])
     c.flatten()
 
     return c

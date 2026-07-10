@@ -4,12 +4,11 @@ import pytest
 import gdsfactory as gf
 
 from layout.components.modulators import (
-    q_switch,
-    recycler,
     am_bent,
     am_pm_pm,
     pm_pm,
 )
+from layout.components.weaving import recycler
 from test.helpers import assert_has_ports, assert_valid_component
 
 
@@ -30,43 +29,15 @@ class TestModulators:
         # phantom (-1, -1) layers; these accumulate and are then *doubled* by
         # dup()/get_polygons(), so every later flatten()/text() iterates O(layers)
         # and the whole suite ground to a halt. Building am_bent (which exercises
-        # that fallback) must not register any phantom layer.
+        # that fallback) must not register any phantom layer.  The recycler
+        # second coupler reproduces the original failing geometry.
         before = _phantom_layers()
-        am_bent()
+        am_bent(coupler_spec2=recycler)
         assert _phantom_layers() == before, \
             "am_bent leaked phantom (-1,-1) layers — an integer layer= arg crept back in"
 
-    def test_q_switch(self, subtests):
-        with subtests.test("returns component with geometry"):
-            assert_valid_component(q_switch())
-
-        with subtests.test("has in/out ports"):
-            assert_has_ports(q_switch(), "in", "out")
-
-        with subtests.test("longer length wider bbox"):
-            assert q_switch(length=1500).dbbox().width() > q_switch(length=800).dbbox().width()
-
-    def test_recycler(self, subtests):
-        with subtests.test("returns component with geometry"):
-            assert_valid_component(recycler())
-
-        with subtests.test("has four corner ports"):
-            assert_has_ports(recycler(), "ul", "ll", "ur", "lr")
-
-        with subtests.test("larger recycling length taller bbox"):
-            assert recycler(recycling_length=3.5e3).dbbox().height() > recycler(recycling_length=2.0e3).dbbox().height()
-
-        with subtests.test("too-small recycling length falls back to ata, with a warning"):
-            # Below ~1.8e3 the delay-return ports have no forward ray
-            # intersection for connect_intersection's fillet; this used to
-            # ship an orphan bend + (200, 0) marker into the layout silently,
-            # then raised, and now routes via the ata fallback.
-            with pytest.warns(UserWarning, match="falling back"):
-                c = recycler(recycling_length=1.5e3)
-            assert_valid_component(c)
-
     def test_am_bent(self, subtests):
-        with subtests.test("returns component with geometry"):
+        with subtests.test("returns component with geometry (default plain DC)"):
             assert_valid_component(am_bent())
 
         with subtests.test("has rf ports"):
@@ -75,9 +46,21 @@ class TestModulators:
         with subtests.test("has optical ports"):
             assert_has_ports(am_bent(), "ul", "ll", "ur", "lr")
 
+        with subtests.test("recycler as second coupler still builds"):
+            assert_valid_component(am_bent(coupler_spec2=recycler))
+
     def test_am_pm_pm(self, subtests):
         with subtests.test("returns component with geometry"):
             assert_valid_component(am_pm_pm())
+
+        with subtests.test("recycling couplers placed at the far (left) end"):
+            # Regression: a loop variable clobbered the module-scale `length`
+            # (3e4), silently pulling the recycling couplers ~14 mm to the
+            # right while every existence-style test kept passing.
+            c = am_pm_pm()
+            xs = [float(ref.dcenter[0]) for ref in c.insts
+                  if "directional_coupler" in ref.cell.name]
+            assert sum(x < -1e4 for x in xs) >= 2, f"recycling couplers misplaced: {xs}"
 
         with subtests.test("has OUT/OUT2 ports"):
             assert_has_ports(am_pm_pm(), "OUT", "OUT2")

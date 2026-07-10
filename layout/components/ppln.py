@@ -92,9 +92,9 @@ def ppln_electrode(
     cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
     try:
         cc = gf.Component(name=cell_name)
-    except:
+    except ValueError:
         raise ValueError(
-            f"Component with name {cell_name} already exists. "
+            f"ppln_electrode: component with name {cell_name} already exists. "
             "Please choose a different name for your PPLN electrode. "
             "Generally, try passing the index of the device in the name to ensure uniqueness."
         )
@@ -124,9 +124,8 @@ def ppln_electrode(
                 layer=(Layers.apolemarker[0], 1)
             )
         else:
-            _layer = Layers.poleelectrode
-            _window_layer = Layers.polewindow
-
+            _layer = layer
+            _window_layer = window_layer
 
         # Handle global electrode geometry that applies to the whole segment.
         for y in [-1, 1]:
@@ -239,7 +238,7 @@ def ppln_electrode(
 
             # Make a new component for the next segment.
             i += 1
-            c = gf.Component(name + f"_segment{i}")
+            c = gf.Component(cell_name + f"_segment{i}")
             segment_start = x - pin_width/2
 
     return cc

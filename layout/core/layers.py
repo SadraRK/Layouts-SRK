@@ -1,11 +1,8 @@
 """
 Layer information
 """
-import gdsfactory as gf
-# from gdsfactory.technology import LayerMap
 from gdsfactory.typings import Layer
 from gdsfactory.technology.layer_views import LayerViews, LayerView
-from gdsfactory.config import CONF
 
 class Layers(object): #(LayerMap):
     """
@@ -48,9 +45,8 @@ class Layers(object): #(LayerMap):
     apoleelectrode: Layer = (42, 0)
     apolewindow:    Layer = (43, 0)
 
-def generate_lyp():
+def generate_lyp(filename="layer_properties.lyp"):
     """
-    Initials
     Generates a KLayout .lyp file with layer colors and names
 
     This file can be loaded in KLayout through File > Load Layer Properties
@@ -104,15 +100,20 @@ def generate_lyp():
     add_layer(layer_views, "via", Layers.via, "PowderBlue", "hole")
     add_layer(layer_views, "mc", Layers.mc, "LightSkyBlue", "mode converter")
     add_layer(layer_views, "mc2", Layers.mc2, "SkyBlue", "mode converter")
-    add_layer(layer_views, "shield", Layers.shield, "CornflowerBlue", "mode converter")
+    add_layer(layer_views, "shield", Layers.shield, "CornflowerBlue", "shield")
     # Metal layers
     add_layer(layer_views, "gold1", Layers.gold1, "gold", "Gold electrode")
     add_layer(layer_views, "gold2", Layers.gold2, "goldenrod", "2nd Gold electrode")
     add_layer(layer_views, "nicr", Layers.nicr, "#667FCC", "heater")
+    add_layer(layer_views, "goldremove", Layers.goldremove, "khaki", "Gold removal")
     # Poling Layers
     add_layer(layer_views, "polemarker", Layers.polemarker, "Cornsilk", "polemarker")
     add_layer(layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode")
     add_layer(layer_views, "polewindow", Layers.polewindow, "Bisque", "Windows for Poling electrode")
     add_layer(layer_views, "poleetchwindow", Layers.poleetchwindow, "NavajoWhite", "Etching windows for Poling electrode")
+    add_layer(layer_views, "poleelectrodetop", Layers.poleelectrodetop, "Wheat", "Top poling electrode (2-layer)")
+    add_layer(layer_views, "apolemarker", Layers.apolemarker, "Moccasin", "Adaptive-poling marker")
+    add_layer(layer_views, "apoleelectrode", Layers.apoleelectrode, "PeachPuff", "Adaptive-poling electrode")
+    add_layer(layer_views, "apolewindow", Layers.apolewindow, "PapayaWhip", "Windows for adaptive-poling electrode")
 
-    layer_views.to_lyp("layer_properties.lyp")
+    layer_views.to_lyp(filename)

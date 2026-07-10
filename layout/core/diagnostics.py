@@ -163,8 +163,10 @@ def lines_n_gaps(
             c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
 
     def text(t, pos):
+        # Drop only a leading "0" ("0.50" -> ".50", the legacy C++ str+1
+        # rendering) — labels >= 1 ("1.00") keep their first digit.
         c.add_ref(
-            gf.components.text(text=t[1:], size=s, layer=label_layer, justify="left")
+            gf.components.text(text=t.removeprefix("0"), size=s, layer=label_layer, justify="left")
         ).move(pos)
 
     x = 0.0
@@ -198,7 +200,7 @@ def lines_n_gaps(
                 rect((xe, i * (s - dw / 2) - add / 2), (x, i * (s + dw / 2) + add / 2))
 
             t = f"{dw * i:.2f} + {add:.3f}" if add and not sep else f"{dw * i:.2f}"
-            text(t, (x + 5, i * s))  # t[1:] strips leading 0, matching C++ str+1
+            text(t, (x + 5, i * s))
             text(t, (x + 5, -i * s))
 
     if sep:

@@ -14,7 +14,7 @@ from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
 from layout.components.bragg import ramped_chirped_bragg, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
+from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
 from layout.components.resonators import racetrack, ring_point
 from layout.components.gratings import grating, test_grating
 
@@ -80,7 +80,7 @@ def YFAv8(version="qswitch", multi=False):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling=0, reverse=False))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling_length=0, reverse=False))
         # timelens.move((0, pad_pitch))
     elif version == "recycling":
         timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, reverse=False))
@@ -157,6 +157,7 @@ def YFAv8(version="qswitch", multi=False):
     if version == "qswitch_full":
         am2 = c.add_ref(
             am_bent(
+                coupler_spec2=recycler,
                 coplanar_spec=partial(coplanar, length=am_length2, sides=[1], waveguide_width=sm_width)
             )
         ).move(((pm_length-am_length2)/2, 2.5*pad_pitch))
@@ -484,13 +485,13 @@ for i, chip in enumerate(chips):
     chip.move(chip_shift)
 
     fin.add_ref(
-        marker_ebl(chip_sizex=chip_shape[0], chip_sizey=chip_shape[1] + yshift)
+        marker_ebl(chip_shape=(chip_shape[0], chip_shape[1] + yshift))
     ).move(np.array(chip_shift) + (0, yshift/2))
 
     fin.add_ref(
         qrcode_array(
-            shift=np.array(chip_shift) + (0, yshift/4),
-            subname=chip.name
+            array_offset=tuple(np.array(chip_shift) + (0, yshift/4)),
+            pattern_name=chip.name
         )
     )
 

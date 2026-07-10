@@ -54,6 +54,14 @@ class TestRf:
             for name in ("wg1", "wg2", "wg3", "wg4"):
                 assert abs(c.ports[name].center[0]) <= half + 1e-3
 
+        with subtests.test("geometry is centered so the ports lie on the metal"):
+            # Regression: the trace used to span [0, length] while every port
+            # sat at +-length/2 — only coplanar()'s compensating move hid it.
+            length = 500
+            bb = coplanar_waveguide(length=length).dbbox()
+            assert bb.left == pytest.approx(-length / 2, abs=1e-3)
+            assert bb.right == pytest.approx(length / 2, abs=1e-3)
+
         with subtests.test("rf ports at opposite ends"):
             length = 500
             c = coplanar_waveguide(length=length)
@@ -61,6 +69,14 @@ class TestRf:
             np.testing.assert_allclose(abs(x1), length / 2, atol=1e-3)
             np.testing.assert_allclose(abs(x2), length / 2, atol=1e-3)
             assert x1 * x2 < 0
+
+        with subtests.test("rf ports report the trace length; wg helpers stay 0"):
+            length = 500
+            c = coplanar_waveguide(length=length)
+            assert c.ports["rf1"].pathlength == pytest.approx(length)
+            assert c.ports["rf2"].pathlength == pytest.approx(length)
+            for name in ("wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur"):
+                assert c.ports[name].pathlength == 0
 
     def test_coplanar_pads(self, subtests):
         with subtests.test("returns component with geometry and rf1 port"):
@@ -86,3 +102,8 @@ class TestRf:
 
         with subtests.test("one side fewer instances than two"):
             assert len(coplanar(length=500, sides=[1]).insts) < len(coplanar(length=500, sides=[-1, 1]).insts)
+
+        with subtests.test("re-exported ports keep their pathlength info"):
+            c = coplanar(length=500, sides=[])
+            assert c.ports["rf1"].pathlength == pytest.approx(500)
+            assert c.ports["wg1"].pathlength == 0

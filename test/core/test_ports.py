@@ -345,9 +345,8 @@ class TestInstalledMethods:
         with subtests.test("extend and bends accumulate, dry run"):
             p = Port((0, 0), 0, width=0.5)
             q = p.extend(50).bend_towards(orientation=90).extend(30)
-            bend_len = []
-            bend_towards(Port((0, 0), 0, width=0.5), orientation=90, pathlength_list=bend_len)
-            assert q.info["pathlength"] == pytest.approx(80 + bend_len[0])
+            bend_len = bend_towards(Port((0, 0), 0, width=0.5), orientation=90).pathlength
+            assert q.info["pathlength"] == pytest.approx(80 + bend_len)
 
         with subtests.test("survives copy/flipped/override-copy"):
             p = Port((0, 0), 0, width=0.5).extend(25)

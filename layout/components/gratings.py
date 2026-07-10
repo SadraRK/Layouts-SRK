@@ -8,55 +8,38 @@ from layout.core.layers import Layers
 
 @gf.cell
 def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
-    c = gf.Component(f"grating_bias_period={bias_period}_bias_gap={bias_gap}")
+    """Elliptical uniform grating coupler with a single ``o1`` waveguide port."""
+    c = gf.Component()
 
     grating = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
             period=period+bias_period,
             n_periods=12,
-            # width=.8,
             taper_length=20,
             taper_angle=20,
             wavelength=1.55,
             bias_gap=bias_gap,
             cross_section=gf.cross_section.strip(width=width, layer=layer),
-            # neff=2.3,
-            # nclad=(1.44+2.3)/2,
-            # width=100,
-            # height=100,
-            # layer=layer,
-            # layer_slab=(0,0),
         )
     ).move((-24, 0))
 
-    # print(grating.ports)
-
-    # raise NotImplementedError("Grating parameters need to be updated for new PDK")
-
-    # c.add_label(
-    #     "test",
-    # )
-
-    # c.add_ports(grating.ports)
-    c.add_port(
-        name="o1",
-        port=grating["o1"],
-        center=grating.ports["o1"].center,
-        width=grating.ports["o1"].width,
-        orientation=grating.ports["o1"].orientation,
-        layer=layer,
-    )
+    c.add_port(name="o1", port=grating.ports["o1"])
 
     return c
 
 @gf.cell
-def test_grating(
+def grating_loopback(
     grating=grating,
     device = None,
     reduce_etaloning: bool = True,
     separation = (-50, 50),
-    label: str = None,
+    label: "str | None" = None,
 ):
+    """Grating-to-grating loopback test structure, optionally through *device*.
+
+    With ``reduce_etaloning`` a short tap coupler with radiating tapers is
+    inserted so reflections do not etalon between the gratings.
+    """
     c = gf.Component()
 
     gra = grating()
@@ -122,3 +105,7 @@ def test_grating(
     )
 
     return c
+
+# Legacy name (pytest-collectable, so tests must alias it) — the tapeout
+# scripts import this; remove once they migrate.
+test_grating = grating_loopback

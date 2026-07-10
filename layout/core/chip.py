@@ -7,14 +7,15 @@ import gdsfactory as gf
 @gf.cell
 def chip(shape, name=None):
     """
-    Creates the chip outline and adds text label if name is given.
+    Creates the chip outline.
 
     Parameters
     ----------
     shape : (float, float)
         (width, height) of the chip in microns.
     name : str, optional
-        Text label to add to the chip, by default None (no label).
+        Distinguishes otherwise-identical chip cells (baked into the cell
+        name by ``@gf.cell``); no label is drawn.
 
     Returns
     -------
@@ -24,7 +25,6 @@ def chip(shape, name=None):
     c = gf.Component()
 
     # TODO: idk what layer this should be on
-    r = gf.components.rectangle(size=shape, layer=(0,0))
-    r = c << r
+    c.add_ref(gf.components.rectangle(size=shape, layer=(0, 0)))
 
     return c

@@ -96,6 +96,17 @@ class TestPpln:
             assert _has_layer(ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrode, name="elec_lyr"), Layers.poleelectrode)
             assert _has_layer(ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrodetop, name="top_lyr"), Layers.poleelectrodetop)
 
+        with subtests.test("pads/rails/windows follow layer= and window_layer= (not hardcoded)"):
+            # Regression: add_pads hardcoded poleelectrode/polewindow, so the
+            # 2-layer stack's top electrode got bottom-mask pads.
+            c = ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrodetop,
+                               window_layer=Layers.poleetchwindow, name="pads_follow")
+            by_layer = _flatten_polygons_by_layer(c)
+            assert len(by_layer.get(Layers.poleelectrodetop, [])) > 0
+            assert len(by_layer.get(Layers.poleetchwindow, [])) > 0
+            assert len(by_layer.get(Layers.poleelectrode, [])) == 0
+            assert len(by_layer.get(Layers.polewindow, [])) == 0
+
         with subtests.test("pi phase shift offsets x content by half a period"):
             period = 4
             c0 = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=0, name="phase0")

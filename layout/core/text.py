@@ -5,7 +5,7 @@ Uppercase and lowercase letters share the same glyph. Subscript and superscript
 are written inside backtick-delimited LaTeX regions (see ``text``); outside them
 ``_ ^ { }`` are literal. Supports a-z, A-Z, 0-9, and common punctuation/symbols:
   + - = * / \\ ^ ~ _ . , : ; ' " ! ? | ( ) [ ] { } < > & @ # $ %
-The @ # $ % characters are rendered as directional arrows (left, right, up,
+The @ # $ % characters are rendered as directional arrows (right, left, up,
 down triangles). The backtick is reserved as the LaTeX-region toggle and is not
 drawable as a literal glyph.
 """
@@ -439,11 +439,11 @@ def _char_polys(
         geoms.append(_thicken(p, thick))
 
     elif c == "@":
-        # Left-pointing triangle arrow
+        # Right-pointing triangle arrow (apex at x=width)
         geoms.append(Polygon([(0, mid - width / 2), (width, mid), (0, mid + width / 2)]))
 
     elif c == "#":
-        # Right-pointing triangle arrow
+        # Left-pointing triangle arrow (apex at x=0)
         geoms.append(Polygon([(width, mid + width / 2), (0, mid), (width, mid - width / 2)]))
 
     elif c == "$":
@@ -587,12 +587,18 @@ def text(
     line break is closed implicitly. Sub/superscripts are scaled by
     ``_SCRIPT_SCALE`` (subscript on the baseline, superscript at the top).
 
-    Args:
-        text: string to render.
-        size: character height in um.
-        position: (x, y) anchor position.
-        justify: horizontal alignment - "left", "center", or "right".
-        layer: GDS layer for the text polygons.
+    Parameters
+    ----------
+    text : str
+        String to render.
+    size : float
+        Character height in um.
+    position : (float, float)
+        (x, y) anchor position.
+    justify : str
+        Horizontal alignment: ``"left"``, ``"center"`` or ``"right"``.
+    layer : LayerSpec
+        GDS layer for the text polygons.
     """
     height = float(size)
     width = _WIDTH_RATIO * height
