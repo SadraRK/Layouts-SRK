@@ -502,6 +502,10 @@ def extend(
                     xs.copy(width=port.width), xs.copy(width=new_width), width_type="linear")
                 extruded = gf.path.extrude_transition(path, transition)
             r = add_to_component.add_ref(extruded)
+            # connect only positions the straight at the port; a path extruded
+            # from a cross-section carries its own ports (layer/width/type from
+            # the cross-section, not the port), so tolerate every mismatch — the
+            # geometry is already correct.
             r.connect("o1", port, allow_type_mismatch=True,
                       allow_width_mismatch=True, allow_layer_mismatch=True)
 
@@ -609,14 +613,24 @@ def bend_towards(
     if direction_override and np.sign(angle) != np.sign(direction_override):
         angle -= 360 * np.sign(angle)
 
+    # Euler bends are only endpoint-faithful for |angle| <= 180 deg (beyond,
+    # the arc-floorplan scaling balloons the path and then mirrors it), so a
+    # long-way turn is realized as chained equal sub-bends — arcs compose
+    # exactly, so the chain lands where a single arc floorplan would.
+    n_sub = max(1, int(np.ceil(abs(angle) / 180.0)))
+    sub_angle = angle / n_sub
+
     if cross_section is None:
-        extruded = gf.get_component(bend, angle=angle, width=port.width, layer=port.layer)
+        extruded = gf.get_component(bend, angle=sub_angle, width=port.width, layer=port.layer)
     else:
-        extruded = gf.get_component(bend, angle=angle, cross_section=gf.get_cross_section(cross_section))
+        # Normalize to a plain CrossSection: a DCrossSection read off a port
+        # (e.g. an RF port's cross_section) is unhashable and breaks the bend
+        # factory's @gf.cell cache.
+        extruded = gf.get_component(bend, angle=sub_angle, cross_section=gf.get_cross_section(cross_section))
 
     # Arc length of the bend, used to accumulate route path length.
     try:
-        distance_ = float(extruded.info.length)
+        distance_ = float(extruded.info.length) * n_sub
     except (AttributeError, TypeError, KeyError):
         distance_ = 0.0
 
@@ -625,12 +639,23 @@ def bend_towards(
         # Dry run: compute the output port arithmetically instead of placing
         # the bend in a throwaway Component (which would leak a cell into the
         # layout registry on every call).
-        new_port = _connected_output_port(extruded, port)
+        new_port = port
+        for _ in range(n_sub):
+            new_port = _connected_output_port(extruded, new_port)
     else:
-        b = add_to_component.add_ref_off_grid(extruded)
-        b.connect("o2", port, allow_type_mismatch=True,
-                  allow_width_mismatch=True, allow_layer_mismatch=True)
-        new_port = b.ports["o1"].copy(name=port.name, port_type=port.port_type)
+        cursor = port
+        for _ in range(n_sub):
+            b = add_to_component.add_ref_off_grid(extruded)
+            # connect only positions the bend at the port; a bend extruded from
+            # a cross-section carries its own ports (a nicr heater bend, an RF
+            # bend), so tolerate layer/width/type mismatches — the geometry is
+            # correct.
+            b.connect("o2", cursor, allow_type_mismatch=True,
+                      allow_width_mismatch=True, allow_layer_mismatch=True)
+            cursor = b.ports["o1"]
+        # Inherit the input port's name and type — bending an RF trace keeps it
+        # RF, even though the bend geometry's own ports are optical.
+        new_port = cursor.copy(name=port.name, port_type=port.port_type)
 
     # The output port's geometry comes from the bend, but its metadata
     # (binding, pathlength base, ...) continues the input port's chain.
@@ -688,7 +713,7 @@ def bend_by(port, angle: float = 90, **kwargs) -> _GfPort:
 bend_to = bend_towards
 
 
-def route_to(port, other, method: str = "route0", add_to_component=None, **kwargs) -> _GfPort:
+def route_to(port, other, method: str = "intersection", add_to_component=None, **kwargs) -> _GfPort:
     """Route from *port* to *other* via :func:`layout.core.routing.connect`.
 
     Returns the far-end port: a copy of *other* whose ``pathlength`` is
@@ -698,7 +723,7 @@ def route_to(port, other, method: str = "route0", add_to_component=None, **kwarg
     or into *port*'s bound component when none is given; with neither, the
     route is solved but not placed (dry run for lengths/feasibility).
 
-    *method* is the connect strategy (``"route0"`` | ``"ata"`` |
+    *method* is the connect strategy (``"intersection"`` | ``"ata"`` |
     ``"circular"`` | ``"spline"``); all further keyword arguments are
     forwarded to `connect` (``radius``, ``bend``, ``bend_width``,
     ``routing_width``, ``taper_length``, ``cross_section``,
