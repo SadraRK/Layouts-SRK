@@ -10,7 +10,7 @@ import gdsfactory as gf
 import math
 
 from layout.core.layers import Layers
-from layout.core.routing import route0  # extend/bend_* are gf.Port methods
+from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 
 
 # Physical constants and default parameters
@@ -135,7 +135,7 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
     for pairs in [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]:
         # p1 = extend(pairs[0], distance=taperlength, new_width=width2, add_to_component=c)
         # p2 = extend(pairs[1], distance=taperlength, new_width=width2, add_to_component=c)
-        route0(c, pairs[0], pairs[1], taper_length=taperlength, routing_width=width2)
+        connect_intersection(c, pairs[0], pairs[1], taper_length=taperlength, routing_width=width2)
 
     # Position components to form racetrack
     # This is a simplified layout - the original is more complex

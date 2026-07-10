@@ -25,7 +25,7 @@ class TestModulators:
     """layout.components.modulators"""
 
     def test_no_phantom_layer_leak(self):
-        # Regression: route0's degenerate-route fallback drew a debug rectangle
+        # Regression: connect_intersection's degenerate-route fallback drew a debug rectangle
         # with an *integer* layer (200). An int layer makes gdsfactory register
         # phantom (-1, -1) layers; these accumulate and are then *doubled* by
         # dup()/get_polygons(), so every later flatten()/text() iterates O(layers)
@@ -54,7 +54,16 @@ class TestModulators:
             assert_has_ports(recycler(), "ul", "ll", "ur", "lr")
 
         with subtests.test("larger recycling length taller bbox"):
-            assert recycler(recycling_length=3.5e3).dbbox().height() > recycler(recycling_length=1.5e3).dbbox().height()
+            assert recycler(recycling_length=3.5e3).dbbox().height() > recycler(recycling_length=2.0e3).dbbox().height()
+
+        with subtests.test("too-small recycling length falls back to ata, with a warning"):
+            # Below ~1.8e3 the delay-return ports have no forward ray
+            # intersection for connect_intersection's fillet; this used to
+            # ship an orphan bend + (200, 0) marker into the layout silently,
+            # then raised, and now routes via the ata fallback.
+            with pytest.warns(UserWarning, match="falling back"):
+                c = recycler(recycling_length=1.5e3)
+            assert_valid_component(c)
 
     def test_am_bent(self, subtests):
         with subtests.test("returns component with geometry"):

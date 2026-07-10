@@ -8,20 +8,23 @@ builders (``routing_test_tile`` / ``routing_test_array`` / ``routing_test_cell``
 orientation sweep for eyeballing in KLayout.
 """
 
+import logging
+import re
 import warnings
 
 import numpy as np
 import pytest
 import gdsfactory as gf
 from functools import partial
+from kfactory import kdb
 
 from gdsfactory.port import Port
 
 from layout.core.layers import Layers
 from layout.core.routing import (
-    route0, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
+    connect_intersection, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
     bend_by, get_intersection, get_direction, route, connect, connect_circular, connect_ata,
-    _perp_ccw, _solve_circular, _solve_ata, _simulate_segments,
+    _perp_ccw, _solve_circular, _solve_ata, _simulate_segments, _segments_length,
 )
 from test.helpers import poly_count, assert_valid_component, assert_has_ports
 
@@ -35,6 +38,22 @@ def make_port(name="o1", center=(0.0, 0.0), width=0.5, orientation=0.0):
 def _unit(deg):
     r = np.deg2rad(deg)
     return np.array([np.cos(r), np.sin(r)])
+
+
+def _covers_point(component, layer, point):
+    """True if any polygon on *layer* contains *point* (um).
+
+    Realizes off-grid virtual instances first (they are invisible to
+    ``get_polygons`` until inserted), so the check sees exactly the geometry
+    that ``write_gds`` would emit.  Point-in-polygon runs on the klayout
+    polygons themselves (holes handled) — this checks the *drawn shapes*,
+    not the port chain, which is what catches misplaced-geometry bugs.
+    """
+    component.insert_vinsts()
+    dbu = component.kcl.dbu
+    pt = kdb.Point(int(round(point[0] / dbu)), int(round(point[1] / dbu)))
+    return any(p.inside(pt)
+               for p in component.get_polygons().get(gf.get_layer(layer), []))
 
 
 def _assert_solution_fidelity(p0, d0, p1, d1, segments, tol=1e-6):
@@ -63,14 +82,70 @@ def _ata_segments(result):
 # across rows (y); routing_test_cell places one array per strategy side by side;
 # write_routing_test_gds writes the meta cell to a .gds.
 
-ROUTING_STRATEGIES = ("route0", "spline", "circular", "ata")
+ROUTING_STRATEGIES = ("intersection", "spline", "circular", "ata")
 DEFAULT_ANGLES = (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
 
 # Marker layers, kept as tuples (not bare ints) to avoid the gdsfactory
 # phantom-layer leak guarded by test_no_phantom_layer_leak.
 PORT1_LAYER = (1, 0)
 PORT2_LAYER = (2, 0)
-ERROR_LAYER = (3, 0)
+EXPECTED_FAIL_LAYER = (3, 0)    # outline box: strategy legitimately cannot route the pair
+UNEXPECTED_FAIL_LAYER = (4, 0)  # outline box: failure outside the strategy's expected set
+CROSSING_LAYER = (5, 0)         # outline box: the drawn waveguide crosses itself
+
+# (exception type, message regex) pairs that are *expected* failures per
+# strategy — the topologies each strategy documents it cannot route.  Anything
+# else is an unexpected failure (a bug): boxed on UNEXPECTED_FAIL_LAYER and
+# logged as an error.  intersection falls back to ata for everything its
+# single fillet cannot express (so only coincident ports fail); spline cannot
+# fillet true hairpin reversals; circular has exactly the back-to-back
+# collinear pair; ata solves everything.
+EXPECTED_FAILURES = {
+    "intersection": (
+        (ValueError, "coincident"),
+    ),
+    "spline": (
+        (ValueError, "back-to-back|coincident|hairpin"),
+    ),
+    "circular": (
+        (ValueError, "no two-equal-arc solution|coincident"),
+    ),
+    "ata": (),
+}
+
+
+def _classify_failure(strategy, exc) -> bool:
+    """True when *exc* is an expected failure for *strategy* (EXPECTED_FAILURES)."""
+    return any(isinstance(exc, exc_type) and re.search(pattern, str(exc))
+               for exc_type, pattern in EXPECTED_FAILURES.get(strategy, ()))
+
+
+def _draw_outline_box(component, size, layer, frame=3.0):
+    """Hollow square outline of side *size* centered on the origin."""
+    h = size / 2.0
+    component.add_polygon([(-h, -h), (h, -h), (h, -h + frame), (-h, -h + frame)], layer=layer)
+    component.add_polygon([(-h, h - frame), (h, h - frame), (h, h), (-h, h)], layer=layer)
+    component.add_polygon([(-h, -h), (-h + frame, -h), (-h + frame, h), (-h, h)], layer=layer)
+    component.add_polygon([(h - frame, -h), (h, -h), (h, h), (h - frame, h)], layer=layer)
+
+
+def _self_crossing(component, layer) -> bool:
+    """True when the merged waveguide region on *layer* encloses holes.
+
+    A simple (non-crossing) route ribbon merges to hole-free polygons; a
+    ribbon that crosses itself encloses interior area, which survives the
+    merge as polygon holes.
+    """
+    return any(p.holes() > 0
+               for p in component.get_polygons().get(gf.get_layer(layer), []))
+
+
+def count_outline_boxes(component, layer) -> int:
+    """Number of outline boxes on *layer* (each box merges 4 strips -> 1 ring)."""
+    region = kdb.Region()
+    for p in component.get_polygons().get(gf.get_layer(layer), []):
+        region.insert(p)
+    return sum(1 for _ in region.merged().each())
 
 
 def _draw_port_arrow(component, port, size, layer):
@@ -102,7 +177,7 @@ def _width_policy_label(width1, width2, bend_width, routing_width, taper_length)
 
 @gf.cell
 def routing_test_tile(
-    strategy="route0",
+    strategy="intersection",
     angle1=0.0,
     angle2=180.0,
     separation=200.0,
@@ -114,6 +189,7 @@ def routing_test_tile(
     routing_width=None,
     taper_length=100.0,
     marker_size=20.0,
+    box_size=None,
     layer=Layers.wg,
 ):
     """One sweep tile: two ports *separation* apart, routed via :func:`connect`.
@@ -123,9 +199,15 @@ def routing_test_tile(
     *width*). *strategy* is the ``connect`` method; *bend_width* / *routing_width*
     / *taper_length* exercise the three-width pipeline (unequal *width1*/*width2*
     show the port/along-path tapering). Ports are drawn as arrow markers (port 1
-    on :data:`PORT1_LAYER`, port 2 on :data:`PORT2_LAYER`); a failed/empty route
-    draws an :data:`ERROR_LAYER` square so the sweep stays a regular grid. The two
-    input ports are exposed as ``o1`` and ``o2``.
+    on :data:`PORT1_LAYER`, port 2 on :data:`PORT2_LAYER`).
+
+    Failures are classified against :data:`EXPECTED_FAILURES` and flagged with a
+    hollow outline box around the tile: expected failures (topologies the
+    strategy documents it cannot route) on :data:`EXPECTED_FAIL_LAYER` with a
+    warning; unexpected ones on :data:`UNEXPECTED_FAIL_LAYER` with an
+    error-level log entry.  A successfully drawn waveguide that crosses itself
+    is boxed on :data:`CROSSING_LAYER` and warned about.  The two input ports
+    are exposed as ``o1`` and ``o2``.
     """
     c = gf.Component()
     layer_index = gf.get_layer(layer)
@@ -136,20 +218,47 @@ def routing_test_tile(
     port2 = Port(name="o2", center=(separation / 2, 0.0), width=w2,
                  orientation=angle2, layer=layer_index)
 
-    drawn = False
+    routed = None
+    failure = None  # (expected: bool, reason: str)
     try:
-        routed = connect(port1, port2, method=strategy, radius=routing_radius,
-                         bend_width=bend_width, routing_width=routing_width,
-                         taper_length=taper_length)
+        # The tile re-emits classified warnings below; the routers' own
+        # warnings (ata fallback, kinks, radius reduction) would only
+        # duplicate them across a sweep.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            routed = connect(port1, port2, method=strategy, radius=routing_radius,
+                             bend_width=bend_width, routing_width=routing_width,
+                             taper_length=taper_length)
+    except Exception as e:
+        failure = (_classify_failure(strategy, e), f"{type(e).__name__}: {e}")
+
+    if routed is not None:
         if poly_count(routed) > 0:
             c.add_ref(routed)
-            drawn = True
-    except Exception:
-        drawn = False
+        else:
+            failure = (False, "route returned no geometry and no exception")
 
-    if not drawn:
-        c.add_ref(gf.components.rectangle(
-            size=(marker_size, marker_size), centered=True, layer=ERROR_LAYER))
+    # Keep the box smaller than the sweep pitch (routing_test_array caps it),
+    # or adjacent failing tiles' outlines would merge into one blob.
+    if box_size is None:
+        box_size = separation + 4 * marker_size
+    if failure is not None:
+        expected, reason = failure
+        _draw_outline_box(c, box_size,
+                          EXPECTED_FAIL_LAYER if expected else UNEXPECTED_FAIL_LAYER)
+        msg = (f"routing_test_tile[{strategy}, a1={angle1:g}, a2={angle2:g}, "
+               f"sep={separation:g}]: "
+               f"{'expected' if expected else 'UNEXPECTED'} failure: {reason}")
+        if expected:
+            warnings.warn(msg, stacklevel=2)
+        else:
+            logging.getLogger(__name__).error(msg)
+    elif routed is not None and _self_crossing(routed, layer):
+        _draw_outline_box(c, box_size, CROSSING_LAYER)
+        warnings.warn(
+            f"routing_test_tile[{strategy}, a1={angle1:g}, a2={angle2:g}, "
+            f"sep={separation:g}]: waveguide crosses itself",
+            stacklevel=2)
 
     _draw_port_arrow(c, port1, marker_size, PORT1_LAYER)
     _draw_port_arrow(c, port2, marker_size, PORT2_LAYER)
@@ -161,7 +270,7 @@ def routing_test_tile(
 
 @gf.cell
 def routing_test_array(
-    strategy="route0",
+    strategy="intersection",
     angles1=DEFAULT_ANGLES,
     angles2=DEFAULT_ANGLES,
     separation=200.0,
@@ -188,6 +297,10 @@ def routing_test_array(
     c = gf.Component()
     nx, ny = len(angles1), len(angles2)
 
+    # Cap the failure/crossing outline below the pitch so neighboring flagged
+    # tiles keep distinct (countable) boxes.
+    box_size = min(separation + 4 * marker_size, 0.85 * pitch)
+
     for i, a1 in enumerate(angles1):
         for j, a2 in enumerate(angles2):
             tile = routing_test_tile(
@@ -195,7 +308,7 @@ def routing_test_array(
                 width=width, width1=width1, width2=width2,
                 routing_radius=routing_radius, bend_width=bend_width,
                 routing_width=routing_width, taper_length=taper_length,
-                marker_size=marker_size, layer=layer)
+                marker_size=marker_size, box_size=box_size, layer=layer)
             c.add_ref(tile).move((i * pitch, j * pitch))
 
     def text(s, pos, size, rotation=0.0):
@@ -422,6 +535,23 @@ class TestRouting:
             np.testing.assert_allclose(np.mod(right.orientation, 360), 90, atol=0.5)
             assert not np.allclose(left.center, right.center)
 
+        with subtests.test("forced long-way turn stays within the bend envelope"):
+            # A +90 target with direction_override=-1 is a -270 turn.  A
+            # single euler floorplan is invalid beyond 180 deg (balloons,
+            # then mirrors), so the turn must be realized as chained
+            # sub-bends that still leave the port through its face.
+            c = gf.Component()
+            p = make_port(orientation=0, width=0.5)
+            placed = bend_towards(p, orientation=90, direction_override=-1,
+                                  bend=80.0, add_to_component=c)
+            np.testing.assert_allclose(np.mod(placed.orientation, 360), 90, atol=1e-6)
+            c.flatten()
+            bb = c.dbbox()
+            assert max(bb.right - bb.left, bb.top - bb.bottom) < 5 * 80.0
+            assert _covers_point(c, LAYER, (1.0, 0.0))
+            dry = bend_towards(p, orientation=90, direction_override=-1, bend=80.0)
+            np.testing.assert_allclose(dry.center, placed.center, atol=1e-9)
+
         with subtests.test("no geometry when already at orientation"):
             p = make_port(orientation=45)
             r = bend_towards(p, orientation=45)
@@ -513,16 +643,42 @@ class TestRouting:
                       radius=30)
             assert isinstance(r, gf.Component) and len(r.get_polygons()) > 0
 
-        with subtests.test("tight parallel ports raise instead of routing through the component"):
-            with pytest.raises(ValueError):
+        with subtests.test("tight parallel ports fit with an auto-reduced radius"):
+            # The default radius (100) does not fit this control polygon; the
+            # spline now shrinks the fillet to what fits (warning about the
+            # severe reduction) instead of raising.
+            with pytest.warns(UserWarning, match="reduced"):
+                r = route(make_port(center=(0, 0), orientation=0, width=0.5),
+                          make_port(center=(200, 50), orientation=0, width=0.5))
+            assert isinstance(r, gf.Component) and len(r.get_polygons()) > 0
+
+        with subtests.test("hairpin reversal raises instead of an unfillable corner"):
+            # Same-direction collinear ports need a loop; the 4-point control
+            # polygon reverses on itself and no fillet radius exists.
+            with pytest.raises(ValueError, match="hairpin"):
                 route(make_port(center=(0, 0), orientation=0, width=0.5),
-                      make_port(center=(200, 50), orientation=0, width=0.5))
+                      make_port(center=(200, 0), orientation=0, width=0.5))
 
         with subtests.test("perpendicular ports produce valid route"):
             r = route(make_port(center=(0, 0), orientation=0, width=0.5),
                       make_port(center=(600, 600), orientation=90, width=0.5),
                       radius=40)
             assert isinstance(r, gf.Component) and len(r.get_polygons()) > 0
+
+        with subtests.test("back-to-back collinear ports raise instead of a phantom straight"):
+            with pytest.raises(ValueError, match="back-to-back"):
+                route(make_port(center=(0, 0), orientation=180, width=0.5),
+                      make_port(center=(200, 0), orientation=0, width=0.5))
+
+        with subtests.test("coincident ports raise"):
+            with pytest.raises(ValueError, match="coincident"):
+                route(make_port(center=(0, 0), orientation=0, width=0.5),
+                      make_port(center=(0, 0), orientation=90, width=0.5))
+
+        with subtests.test("small lateral offset draws but warns about the kink"):
+            with pytest.warns(UserWarning, match="kink"):
+                route(make_port(center=(0, 0), orientation=0, width=0.5),
+                      make_port(center=(400, 0.5), orientation=180, width=0.5))
 
     def test_perp_ccw(self, subtests):
         with subtests.test("rotates 90 ccw"):
@@ -733,49 +889,151 @@ class TestRoutingStrategies:
         return (bb.left - tol <= pt[0] <= bb.right + tol and
                 bb.bottom - tol <= pt[1] <= bb.top + tol)
 
-    def test_route0(self, subtests):
+    def test_connect_intersection(self, subtests):
         with subtests.test("collinear opposing draws a straight spanning both ports"):
             c = gf.Component()
             pl = []
-            ret = route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+            ret = connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
                          make_port(center=(300, 0), orientation=180, width=0.5),
                          pathlength_list=pl)
             assert_valid_component(c)
             bb = c.dbbox()
             assert bb.left <= 1 and bb.right >= 299
             assert pl and abs(pl[0] - 300) < 1
-            assert ret == pytest.approx(pl[0])  # route0 also returns the length
+            assert ret == pytest.approx(pl[0])  # connect_intersection also returns the length
 
         with subtests.test("right-angle turn produces geometry"):
+            # Port 2 faces south (270): the route arrives traveling north,
+            # head-on into the port, with the fillet corner at (300, 0).
             c = gf.Component()
-            route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
-                   make_port(center=(300, 300), orientation=90, width=0.5))
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                   make_port(center=(300, 300), orientation=270, width=0.5))
             assert_valid_component(c)
 
-        with subtests.test("same-orientation collinear is unsupported"):
+        with subtests.test("rays that only intersect behind a port fall back to ata"):
+            # Port 2 facing north (90): its ray runs away from the corner, so
+            # there is no forward intersection to fillet — the route is drawn
+            # by connect_ata instead, with a warning.
             c = gf.Component()
-            with pytest.raises(NotImplementedError):
-                route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+            p2 = make_port(name="o2", center=(300, 300), orientation=90, width=0.5)
+            with pytest.warns(UserWarning, match="falling back"):
+                ret = connect_intersection(
+                    c, make_port(center=(0, 0), orientation=0, width=0.5), p2)
+            assert ret > 0
+            assert_valid_component(c)
+            assert _covers_point(c, LAYER, (1.0, 0.0))
+            assert _covers_point(c, LAYER, (300.0, 301.0))  # head-on arrival
+
+        with subtests.test("bend that does not fit falls back to ata at the bend radius"):
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="falling back.*radius 100"):
+                ret = connect_intersection(c, make_port(center=(-100, 0), orientation=30, width=0.5),
+                             make_port(center=(100, 0), orientation=60, width=0.5),
+                             bend=100.0)
+            assert ret > 0
+            assert_valid_component(c)
+            # no incomplete-route marker rectangle anymore
+            assert not c.get_polygons().get(gf.get_layer((200, 0)))
+
+        with subtests.test("same-orientation collinear falls back to an ata loop"):
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="falling back"):
+                ret = connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
                        make_port(center=(300, 0), orientation=0, width=0.5))
+            assert ret > 0
+            assert_valid_component(c)
 
         with subtests.test("differing widths taper without error"):
             c = gf.Component()
-            route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
-                   make_port(center=(400, 300), orientation=90, width=2.0),
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                   make_port(center=(400, 300), orientation=270, width=2.0),
                    taper_length=50)
             assert_valid_component(c)
 
-        with subtests.test("anti-parallel offset ports (S-bend) raise, not silent empty"):
+        with subtests.test("anti-parallel offset ports (S-bend) fall back to ata"):
             c = gf.Component()
-            with pytest.raises(NotImplementedError, match="S-bend"):
-                route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+            with pytest.warns(UserWarning, match="falling back"):
+                ret = connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
                        make_port(center=(300, 200), orientation=180, width=0.5))
+            assert ret > 0
+            assert_valid_component(c)
 
-        with subtests.test("coincident ports raise"):
+        with subtests.test("coincident ports raise (no fallback can route them)"):
             c = gf.Component()
             with pytest.raises(ValueError, match="coincident"):
-                route0(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
                        make_port(center=(0, 0), orientation=90, width=0.5))
+
+        with subtests.test("back-to-back collinear ports fall back, not a silent straight"):
+            # Both ports face *away* from each other; an |abs|-based collinear
+            # test used to fill a straight quad out of their backs.  The route
+            # is now a proper ata loop that departs both port faces.
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="falling back"):
+                connect_intersection(c, make_port(center=(0, 0), orientation=180, width=0.5),
+                       make_port(center=(300, 0), orientation=0, width=0.5))
+            assert _covers_point(c, LAYER, (-1.0, 0.0))
+            assert _covers_point(c, LAYER, (301.0, 0.0))
+
+        with subtests.test("small lateral offset draws the quad but warns about the kink"):
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="kink"):
+                connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(400, 0.5), orientation=180, width=0.5))
+            assert_valid_component(c)
+
+        with subtests.test("exactly collinear ports do not warn"):
+            c = gf.Component()
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(400, 0), orientation=180, width=0.5))
+
+        with subtests.test("large lateral offset falls back instead of a kinked quad"):
+            # 40 um over a 400 um span is a 5.7 deg kink at each port; the old
+            # 0.99-dot tolerance silently accepted up to ~8 deg.  Now the pair
+            # is routed as a proper ata S-bend instead.
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="falling back"):
+                connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(400, 40), orientation=180, width=0.5))
+            assert_valid_component(c)
+
+        with subtests.test("taper lands at the bend when only the long leg has room (wide port1)"):
+            # min(L1, L2) <= taper_length + L_bend < max(L1, L2): the taper
+            # must sit on the long leg against the bend.  Connecting the
+            # taper's small end to the still-wide bend port used to raise
+            # PortWidthMismatchError.
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=2.0),
+                   make_port(name="o2", center=(400, 150), orientation=270, width=0.5),
+                   taper_length=100, bend=100.0)
+            assert_valid_component(c)
+            assert _covers_point(c, LAYER, (1.0, 0.0))
+            assert _covers_point(c, LAYER, (400.0, 149.0))
+
+        with subtests.test("taper lands at the bend when only the long leg has room (wide port2)"):
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                   make_port(name="o2", center=(150, 400), orientation=270, width=2.0),
+                   taper_length=100, bend=100.0)
+            assert_valid_component(c)
+            assert _covers_point(c, LAYER, (1.0, 0.0))
+            assert _covers_point(c, LAYER, (150.0, 399.0))
+            # The leftover straight into wide port2 runs at the full 2.0 um; a
+            # relabeling bug used to draw it as a second (phantom) taper.
+            assert _covers_point(c, LAYER, (150.8, 210.0))
+
+        with subtests.test("collinear routing_width without room falls back, no bowtie"):
+            # Two 100 um tapers cannot fit a 150 um span; this used to draw
+            # silently-overlapping taper quads, then raised, and now falls
+            # back to ata (which skips the widening it has no room for).
+            c = gf.Component()
+            with pytest.warns(UserWarning, match="falling back"):
+                connect_intersection(c, make_port(center=(0, 0), orientation=0, width=0.5),
+                       make_port(center=(150, 0), orientation=180, width=0.5),
+                       routing_width=3.0, taper_length=100)
+            assert_valid_component(c)
 
     def test_strategies_anchor_at_start(self, subtests):
         # circular/ata/spline place o1 at port1, so geometry always reaches it.
@@ -801,9 +1059,10 @@ class TestRoutingStrategies:
 
     def test_sweep_robustness(self, subtests):
         # Across the full angle x angle sweep every strategy returns a Component
-        # or raises a known exception — never junk. ata always succeeds;
-        # circular raises only for the one genuinely unsolvable pair
-        # (back-to-back collinear: a1=180, a2=0 with these port positions).
+        # or raises a known exception — never junk. ata always succeeds and
+        # intersection falls back to it; circular raises only for the one
+        # genuinely unsolvable pair (back-to-back collinear: a1=180, a2=0 with
+        # these port positions); spline raises only for hairpin topologies.
         total = len(self.SWEEP) ** 2
         for strategy in ROUTING_STRATEGIES:
             n_returned = n_raise = n_geom = 0
@@ -821,12 +1080,75 @@ class TestRoutingStrategies:
                         n_raise += 1
             with subtests.test(strategy=strategy):
                 assert n_returned + n_raise == total
-                if strategy == "ata":
+                if strategy in ("ata", "intersection"):
+                    # ata solves everything; intersection falls back to ata.
                     assert n_raise == 0 and n_geom == total
                 elif strategy == "circular":
                     assert n_raise == 1 and n_geom == total - 1
-                else:
-                    assert n_geom > 0
+                else:  # spline: only the hairpin/back-to-back topologies raise
+                    assert n_raise == 3 and n_geom == total - 3
+
+    def test_routes_depart_and_arrive_at_ports(self, subtests):
+        # The realized polygons must contain a probe point just ahead of each
+        # port along its outward normal — the route leaves port1 through its
+        # face and plugs head-on into port2 — or the router must raise.
+        # Port-chain checks cannot see this: a bend cell whose polygons do
+        # not match its own ports (e.g. an euler floorplan beyond 180 deg,
+        # drawn ballooned or mirrored) or a wrong-topology fill (back-to-back
+        # "straight") lands the port chain perfectly while the drawn
+        # geometry is broken.
+        for strategy in ROUTING_STRATEGIES:
+            with subtests.test(strategy=strategy):
+                n_checked = 0
+                for sep in (80.0, 300.0):
+                    for a1 in self.SWEEP:
+                        for a2 in self.SWEEP:
+                            p1 = make_port(center=(-sep / 2, 0), orientation=a1, width=0.5)
+                            p2 = make_port(name="o2", center=(sep / 2, 0), orientation=a2, width=0.5)
+                            try:
+                                with warnings.catch_warnings():
+                                    warnings.simplefilter("ignore")
+                                    c = connect(p1, p2, method=strategy, radius=50)
+                            except (ValueError, NotImplementedError, RuntimeError):
+                                continue
+                            for port in (p1, p2):
+                                probe = np.array(port.center) + 0.75 * get_direction(port)
+                                assert _covers_point(c, LAYER, probe), (
+                                    strategy, sep, a1, a2, tuple(np.round(probe, 3)))
+                            n_checked += 1
+                assert n_checked >= 20  # the sweep must actually exercise routes
+
+    def test_realized_length_matches_solver(self, subtests):
+        # info["length"] of the realized route must track the arc/straight
+        # length the solver verified: an arc-floorplan euler is at most
+        # ~1.37x its arc (the ratio peaks at 180 deg), so a large overshoot
+        # means the bend factory left the floorplan (an euler use_eff bend
+        # beyond 180 deg balloons up to 16x) and an undershoot means a bend
+        # collapsed (a near-360 deg euler shrinks to microns).
+        for method in ("circular", "ata"):
+            with subtests.test(method=method):
+                for sep in (80.0, 300.0):
+                    p0, p1 = np.array([-sep / 2, 0.0]), np.array([sep / 2, 0.0])
+                    for a1 in self.SWEEP:
+                        for a2 in self.SWEEP:
+                            port1 = make_port(center=tuple(p0), orientation=a1, width=0.5)
+                            port2 = make_port(name="o2", center=tuple(p1), orientation=a2, width=0.5)
+                            if method == "circular":
+                                arcs = _solve_circular(p0, _unit(a1), p1, _unit(a2))
+                                if arcs is None:
+                                    continue
+                                solver_len = _segments_length(_circular_segments(arcs))
+                                c = connect_circular(port1, port2)
+                            else:
+                                res = _solve_ata(p0, _unit(a1), p1, _unit(a2), 100.0)
+                                if res is None:
+                                    continue
+                                solver_len = _segments_length(_ata_segments(res))
+                                c = connect_ata(port1, port2, radius=100)
+                            realized = float(c.info["length"])
+                            assert (0.99 * solver_len - 0.01 <= realized
+                                    <= 1.45 * solver_len + 0.01), (
+                                method, sep, a1, a2, solver_len, realized)
 
     def test_arc_routers_land_on_port2(self, subtests):
         # The placed route's o2 must coincide with port2 (within grid snap)
@@ -868,11 +1190,12 @@ class TestRoutingTestCells:
         return component.get_polygons().get(gf.get_layer(layer), [])
 
     def test_routing_test_tile(self, subtests):
-        with subtests.test("valid route: geometry, ports, no error marker"):
+        with subtests.test("valid route: geometry, ports, no failure/crossing box"):
             t = routing_test_tile(strategy="circular", angle1=0, angle2=90, separation=300)
             assert_valid_component(t)
             assert_has_ports(t, "o1", "o2")
-            assert not self._has_layer(t, ERROR_LAYER)
+            for flag in (EXPECTED_FAIL_LAYER, UNEXPECTED_FAIL_LAYER, CROSSING_LAYER):
+                assert not self._has_layer(t, flag)
 
         with subtests.test("exposes ports at the swept positions/orientation"):
             t = routing_test_tile(strategy="circular", angle1=0, angle2=90, separation=300)
@@ -884,16 +1207,55 @@ class TestRoutingTestCells:
             t = routing_test_tile(strategy="spline", angle1=0, angle2=180, separation=600)
             assert self._has_layer(t, PORT1_LAYER) and self._has_layer(t, PORT2_LAYER)
 
-        with subtests.test("unsupported combo draws an error marker, not a crash"):
-            # route0 raises NotImplementedError for collinear same-orientation ports.
-            t = routing_test_tile(strategy="route0", angle1=0, angle2=0, separation=300)
+        with subtests.test("expected failure draws an outline box and warns, not a crash"):
+            # circular's single documented unroutable pair: back-to-back
+            # collinear ports.
+            with pytest.warns(UserWarning, match="expected failure"):
+                t = routing_test_tile(strategy="circular", angle1=180, angle2=0, separation=300)
             assert_valid_component(t)
-            assert self._has_layer(t, ERROR_LAYER)
+            assert count_outline_boxes(t, EXPECTED_FAIL_LAYER) == 1
+            assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
+
+        with subtests.test("intersection tiles fall back to ata instead of failing"):
+            # Same-orientation ports: the single fillet cannot route them, but
+            # the ata fallback draws the loop — no failure box, real geometry.
+            t = routing_test_tile(strategy="intersection", angle1=0, angle2=0,
+                                  separation=300)
+            assert_valid_component(t)
+            assert not self._has_layer(t, EXPECTED_FAIL_LAYER)
+            assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
+
+        with subtests.test("self-crossing waveguide is boxed on CROSSING_LAYER and warned"):
+            # ata's loop-around for two north-facing ports at small separation
+            # winds >180 deg twice; the ribbon legitimately crosses itself.
+            with pytest.warns(UserWarning, match="crosses itself"):
+                t = routing_test_tile(strategy="ata", angle1=90, angle2=90, separation=80)
+            assert count_outline_boxes(t, CROSSING_LAYER) == 1
+            assert not self._has_layer(t, EXPECTED_FAIL_LAYER)
+            assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
 
         with subtests.test("every strategy builds a turning tile"):
             for strategy in ROUTING_STRATEGIES:
                 assert_valid_component(
                     routing_test_tile(strategy=strategy, angle1=0, angle2=90, separation=600))
+
+    def test_unexpected_failure_boxed_and_logged(self, monkeypatch, caplog):
+        # A failure outside the strategy's EXPECTED_FAILURES set must be boxed
+        # on UNEXPECTED_FAIL_LAYER and logged at error level (ata expects no
+        # failures at all, so any exception is unexpected).
+        import test.core.test_routing as tr
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(tr, "connect", boom)
+        with caplog.at_level(logging.ERROR):
+            t = routing_test_tile(strategy="ata", angle1=7.0, angle2=193.0,
+                                  separation=222.0)
+        assert count_outline_boxes(t, UNEXPECTED_FAIL_LAYER) == 1
+        assert not self._has_layer(t, EXPECTED_FAIL_LAYER)
+        assert any("UNEXPECTED failure" in r.message and "boom" in r.message
+                   for r in caplog.records)
 
     def test_routing_test_array(self, subtests):
         with subtests.test("geometry and bbox span the full nx*ny grid"):
@@ -912,29 +1274,40 @@ class TestRoutingTestCells:
             arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
             assert self._has_layer(arr, Layers.label)
 
-        with subtests.test("ata never errors; circular only back-to-back; route0 more"):
+        with subtests.test("expected failures: only circular's back-to-back pair on the grid"):
+            # ata solves everything and intersection falls back to ata, so
+            # both fully route the grid; circular has exactly one unsolvable
+            # pair: back-to-back collinear ports (a1=180, a2=0).
             arr = routing_test_array(strategy="ata", angles1=self.FULL, angles2=self.FULL)
-            assert len(self._layer_polys(arr, ERROR_LAYER)) == 0
-            # circular has exactly one unsolvable pair on this grid:
-            # back-to-back collinear ports (a1=180, a2=0).
+            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
+            arr = routing_test_array(strategy="intersection", angles1=self.FULL, angles2=self.FULL)
+            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
             arr = routing_test_array(strategy="circular", angles1=self.FULL, angles2=self.FULL)
-            assert len(self._layer_polys(arr, ERROR_LAYER)) == 1
-            arr0 = routing_test_array(strategy="route0", angles1=self.FULL, angles2=self.FULL)
-            n_err = len(self._layer_polys(arr0, ERROR_LAYER))
-            assert 0 < n_err < len(self.FULL) ** 2
+            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 1
+
+        with subtests.test("no strategy fails unexpectedly on the standard grid"):
+            for strategy in ROUTING_STRATEGIES:
+                arr = routing_test_array(strategy=strategy,
+                                         angles1=self.FULL, angles2=self.FULL)
+                assert count_outline_boxes(arr, UNEXPECTED_FAIL_LAYER) == 0, strategy
 
         with subtests.test("all strategies build an array"):
             for strategy in ROUTING_STRATEGIES:
                 assert_valid_component(
                     routing_test_array(strategy=strategy, angles1=self.SMALL, angles2=self.SMALL))
 
-    def test_spline_errors_decrease_with_separation(self):
-        # The fixed-radius spline can't fit tight turns; more room => fewer errors.
+    def test_spline_failures_are_only_hairpin_topologies(self):
+        # With the adaptive smoothing radius the spline no longer fails on
+        # tight-but-routable pairs (it used to error on most of this grid);
+        # the survivors are the scale-invariant hairpin/back-to-back
+        # topologies that a 4-point control polygon cannot express, so the
+        # count is small and does not grow when the ports get closer.
         def n_err(sep):
             arr = routing_test_array(strategy="spline", angles1=self.FULL,
                                      angles2=self.FULL, separation=sep)
-            return len(self._layer_polys(arr, ERROR_LAYER))
-        assert n_err(600) < n_err(200)
+            return count_outline_boxes(arr, EXPECTED_FAIL_LAYER)
+        n200, n600 = n_err(200), n_err(600)
+        assert 0 < n600 <= n200 <= 6
 
     def test_routing_test_cell(self, subtests):
         with subtests.test("meta cell has geometry"):
@@ -945,7 +1318,7 @@ class TestRoutingTestCells:
             assert (bb.right - bb.left) > (bb.top - bb.bottom)
 
         with subtests.test("subset of strategies builds"):
-            cell = routing_test_cell(strategies=("route0", "circular"),
+            cell = routing_test_cell(strategies=("intersection", "circular"),
                                      angles1=self.SMALL, angles2=self.SMALL)
             assert_valid_component(cell)
 
@@ -972,19 +1345,19 @@ class TestConnect:
                 bb.bottom - tol <= pt[1] <= bb.top + tol)
 
     def test_dispatch(self, subtests):
+        # Port 2 faces south (270) so the pair is routable by every method,
+        # including connect_intersection's single fillet bend (forward ray intersection).
         p1 = make_port(center=(-300, 0), orientation=0, width=0.5)
-        p2 = make_port(center=(300, 300), orientation=90, width=0.5)
+        p2 = make_port(center=(300, 300), orientation=270, width=0.5)
 
         with subtests.test("each method builds geometry with o1/o2 ports"):
             # radius=50: small enough for the spline's head-on arrival to fit.
-            for method in ("route0", "ata", "circular", "spline"):
+            for method in ("intersection", "ata", "circular", "spline"):
                 c = connect(p1, p2, method=method, radius=50)
                 assert_valid_component(c)
                 assert_has_ports(c, "o1", "o2")
 
         with subtests.test("smooth routers anchor at port1"):
-            # route0's single-bend fallback can bail to a marker for some
-            # geometries; the arc/spline routers always start at port1.
             for method in ("ata", "circular", "spline"):
                 assert self._covers(connect(p1, p2, method=method, radius=50).dbbox(),
                                     (-300, 0)), method
@@ -993,15 +1366,30 @@ class TestConnect:
             with pytest.raises(KeyError):
                 connect(p1, p2, method="nope")
 
+        with subtests.test("deprecated method alias 'route0' still dispatches"):
+            c = connect(p1, p2, method="route0", radius=50)
+            assert_valid_component(c)
+            assert_has_ports(c, "o1", "o2")
+
     def test_port_taper_to_bend_width(self, subtests):
         wide1 = make_port(center=(-300, 0), orientation=0, width=2.0)
         wide2 = make_port(center=(300, 300), orientation=90, width=2.0)
 
-        with subtests.test("tapering ports to the bend width adds geometry"):
+        with subtests.test("tapering ports to the bend width narrows the body"):
             plain = connect(wide1, wide2, method="circular", radius=100)
             tapered = connect(wide1, wide2, method="circular", radius=100,
                               bend_width=0.8, taper_length=80)
-            assert poly_count(tapered) > poly_count(plain)
+            assert poly_count(tapered) > 0
+
+            def area(comp):
+                return sum(p.area()
+                           for polys in comp.get_polygons().values()
+                           for p in polys)
+            # The 0.8 um body is much narrower than the plain 2.0 um route,
+            # so the taper-to-bend-width pipeline visibly took effect.
+            # (connect() flattens+merges its output, so polygon *counts* no
+            # longer distinguish the two.)
+            assert area(tapered) < 0.7 * area(plain)
 
         with subtests.test("no-op when ports already at the bend width"):
             same = connect(make_port(center=(-300, 0), orientation=0, width=0.8),
@@ -1010,11 +1398,11 @@ class TestConnect:
             assert_valid_component(same)
 
     def test_routing_width_widens_straight(self, subtests):
-        # On a long collinear span, routing_width widens the straight. route0 and
+        # On a long collinear span, routing_width widens the straight. connect_intersection and
         # ata both have a straight to widen.
         p1 = make_port(center=(-400, 0), orientation=0, width=2.0)
         p2 = make_port(center=(400, 0), orientation=180, width=2.0)
-        for method in ("route0", "ata"):
+        for method in ("intersection", "ata"):
             with subtests.test(method=method):
                 narrow = connect(p1, p2, method=method, bend_width=0.8, taper_length=80, radius=100)
                 wide = connect(p1, p2, method=method, bend_width=0.8, routing_width=3.0,
@@ -1090,11 +1478,11 @@ class TestConnect:
             assert_valid_component(c)
 
     def test_pathlength_accumulated(self, subtests):
-        with subtests.test("route0 accumulates length"):
+        with subtests.test("connect_intersection accumulates length"):
             pl = []
             connect(make_port(center=(-300, 0), orientation=0, width=0.8),
                     make_port(center=(300, 0), orientation=180, width=0.8),
-                    method="route0", pathlength_list=pl)
+                    method="intersection", pathlength_list=pl)
             assert len(pl) == 1 and pl[0] > 0
 
         with subtests.test("spline body length is counted, not just tapers"):

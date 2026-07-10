@@ -497,12 +497,14 @@ class TestInstalledMethods:
                 q = p.extend(50)
             np.testing.assert_allclose(q.center, (50, 0))
 
-        with subtests.test("route0 probe never draws into the bound component"):
-            # route0 (route_to's default) dry-probes a bend to find its
+        with subtests.test("connect_intersection probe never draws into the bound component"):
+            # connect_intersection (route_to's default) dry-probes a bend to find its
             # intersection; the probe must not land in the bound component.
+            # Port b faces south (270) so the pair is single-bend routable
+            # under the head-on arrival convention.
             c_bound, c_ref = gf.Component(), gf.Component()
             a = Port((0, 0), 0, width=0.5, layer=LAYER)
-            b = Port((340, 300), 90, width=0.5, layer=LAYER)
+            b = Port((340, 300), 270, width=0.5, layer=LAYER)
             a.bind(c_bound).route_to(b)
             route_to(a, b, add_to_component=c_ref)
             assert _poly_count(c_bound) == _poly_count(c_ref)

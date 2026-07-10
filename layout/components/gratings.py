@@ -2,7 +2,7 @@ import numpy as np
 import gdsfactory as gf
 from functools import partial
 
-from layout.core.routing import route0  # extend/bend_* are gf.Port methods
+from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 from layout.components.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers
 
@@ -80,7 +80,7 @@ def test_grating(
         delta = np.array(new) - np.array(old)
         g2.move(delta-separation)
         p = g1.ports["o1"].extend(length, add_to_component=c)
-        # route0(c, g1.ports["o1"], g2.ports["o1"])
+        # connect_intersection(c, g1.ports["o1"], g2.ports["o1"])
     else:
         d = c.add_ref(device())
         old = g1.center
@@ -110,7 +110,7 @@ def test_grating(
         p = dc.ports["lr"]
         # p = extend(p, distance=30, add_to_component=c)
 
-    route0(c, g2.ports["o1"], p, bend=bend)
+    connect_intersection(c, g2.ports["o1"], p, bend=bend)
 
     if label is None:
         label = str(g1.name) + "\n" + (str(d.name) if d else "")
