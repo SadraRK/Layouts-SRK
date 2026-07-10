@@ -143,12 +143,6 @@ def directional_coupler(
     P.movey((gap + width)/2)
 
     E = P.extrude(width=width, layer=layer)
-
-    # lr = c.add_ref(E)
-    # ur = c.add_ref(E).mirror_y()
-    # ul = c.add_ref(E).rotate(180)
-    # ll = c.add_ref(E).rotate(180).mirror_y()
-
     ur = c.add_ref(E)
     ul = c.add_ref(E).mirror_y()
     lr = c.add_ref(E).rotate(180)
@@ -158,11 +152,6 @@ def directional_coupler(
     c.add_port("o2", port=ll.ports["o2"])
     c.add_port("o3", port=ur.ports["o2"])
     c.add_port("o4", port=ul.ports["o2"])
-
-    # c.add_port("lr", port=ur.ports["o2"])
-    # c.add_port("ll", port=ll.ports["o2"])
-    # c.add_port("ur", port=ul.ports["o2"])
-    # c.add_port("ul", port=lr.ports["o2"])
 
     c.add_port("ur", port=ur.ports["o2"])
     c.add_port("ul", port=ll.ports["o2"])
@@ -180,11 +169,6 @@ def directional_coupler_straight(
 ) -> gf.Component:
     c = gf.Component()
     cross = c.add_ref(directional_coupler_spec())
-
-    # c.add_port(f"o1", port=bend_north(cross.ports[f"o1"], add_to_component=c))
-    # c.add_port(f"o2", port=bend_north(cross.ports[f"o2"], add_to_component=c))
-    # c.add_port(f"o3", port=bend_south(cross.ports[f"o3"], add_to_component=c))
-    # c.add_port(f"o4", port=bend_south(cross.ports[f"o4"], add_to_component=c))
 
     lr = cross.ports[f"lr"]
     ll = cross.ports[f"ll"]

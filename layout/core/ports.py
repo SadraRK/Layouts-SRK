@@ -68,6 +68,31 @@ from gdsfactory.typings import CrossSectionSpec
 
 from layout.core.layers import Layers
 
+# Default euler bend radius for drawing helpers (bend_towards and the
+# connect_intersection fallback derive their radius from this when the caller
+# gives none).
+_DEFAULT_BEND_RADIUS = 200.0
+
+
+def _split_angle(angle: float) -> "tuple[int, float]":
+    """Sub-bend count and per-bend angle keeping each |angle| <= 180 deg.
+
+    Euler arc-floorplan bends are only endpoint-faithful to 180 deg (beyond,
+    the ``use_eff`` scaling balloons the path, then mirrors it); equal
+    sub-arcs compose exactly, so a chain lands where the single arc
+    floorplan would.
+    """
+    n = max(1, int(np.ceil(abs(angle) / 180.0)))
+    return n, angle / n
+
+
+def _component_length(comp, fallback: float = 0.0) -> float:
+    """``comp.info.length`` as a float, or *fallback* when absent."""
+    try:
+        return float(comp.info.length)
+    except (AttributeError, TypeError, KeyError):
+        return float(fallback)
+
 
 def _layer_index(layer):
     """Resolve a (gdslayer, datatype) tuple to its integer layer index.
@@ -590,7 +615,7 @@ def bend_towards(
     if bend is None:
         bend = _bound_value(port, "bind_bend")
     if bend is None:
-        bend = partial(gf.components.bend_euler_all_angle, radius=200)
+        bend = partial(gf.components.bend_euler_all_angle, radius=_DEFAULT_BEND_RADIUS)
     if np.isscalar(bend):
         # Duck-typed: a bare number is a bend radius for the default euler.
         bend = partial(gf.components.bend_euler_all_angle, radius=float(bend))
@@ -613,12 +638,8 @@ def bend_towards(
     if direction_override and np.sign(angle) != np.sign(direction_override):
         angle -= 360 * np.sign(angle)
 
-    # Euler bends are only endpoint-faithful for |angle| <= 180 deg (beyond,
-    # the arc-floorplan scaling balloons the path and then mirrors it), so a
-    # long-way turn is realized as chained equal sub-bends — arcs compose
-    # exactly, so the chain lands where a single arc floorplan would.
-    n_sub = max(1, int(np.ceil(abs(angle) / 180.0)))
-    sub_angle = angle / n_sub
+    # A long-way turn is realized as chained equal sub-bends (see _split_angle).
+    n_sub, sub_angle = _split_angle(angle)
 
     if cross_section is None:
         extruded = gf.get_component(bend, angle=sub_angle, width=port.width, layer=port.layer)
@@ -628,11 +649,12 @@ def bend_towards(
         # factory's @gf.cell cache.
         extruded = gf.get_component(bend, angle=sub_angle, cross_section=gf.get_cross_section(cross_section))
 
-    # Arc length of the bend, used to accumulate route path length.
-    try:
-        distance_ = float(extruded.info.length) * n_sub
-    except (AttributeError, TypeError, KeyError):
-        distance_ = 0.0
+    # Arc length for pathlength accounting; a factory without info.length
+    # falls back to the arc formula when its baked radius is known.
+    radius_hint = getattr(bend, "keywords", {}).get("radius")
+    distance_ = n_sub * _component_length(
+        extruded,
+        abs(np.deg2rad(sub_angle)) * radius_hint if radius_hint else 0.0)
 
     add_to_component = _resolve_component(port, add_to_component)
     if add_to_component is None:
@@ -723,7 +745,7 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     or into *port*'s bound component when none is given; with neither, the
     route is solved but not placed (dry run for lengths/feasibility).
 
-    *method* is the connect strategy (``"intersection"`` | ``"ata"`` |
+    *method* is the connect strategy (``"intersection"`` | ``"ata"`` | ``"aaa"`` |
     ``"circular"`` | ``"spline"``); all further keyword arguments are
     forwarded to `connect` (``radius``, ``bend``, ``bend_width``,
     ``routing_width``, ``taper_length``, ``cross_section``,
