@@ -6,7 +6,7 @@ import gdsfactory as gf
 
 from layout.components.bragg import ramped_chirped_bragg, dispersive_element
 from layout.core.layers import Layers
-from test.helpers import assert_has_ports, assert_orientations, assert_valid_component
+from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
 
 class TestBragg:

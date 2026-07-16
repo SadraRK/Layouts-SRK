@@ -14,7 +14,7 @@ from layout.components.resonators import (
     TestDeepRT,
 )
 from layout.core.layers import Layers
-from test.helpers import assert_has_ports, assert_orientations, assert_valid_component
+from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
 _V_KW = dict(width1=1.2, width2=1.6, ring_x_len=100, taperlength=50, radius=50)
 

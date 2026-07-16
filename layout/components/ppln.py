@@ -4,6 +4,7 @@ PPLN-specific electrodes/waveguides.
 import numpy as np
 
 import gdsfactory as gf
+from gdsfactory import logger
 
 from layout.core.layers import Layers
 
@@ -103,6 +104,11 @@ def ppln_electrode(
     total_length = np.abs(range_x[1] - range_x[0])
     num_segments = int(np.ceil(total_length / max_length))
     segment_length = total_length / num_segments
+
+    logger.debug(
+        "ppln_electrode name={} num_segments={} segment_length={:.4f} total_length={:.4f}",
+        name, num_segments, segment_length, total_length)
+
     pad_pad = 2
     pad_size_window = (pad_size[0] - 2*pad_pad, pad_size[1] - 2*pad_pad)
 

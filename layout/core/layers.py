@@ -45,6 +45,37 @@ class Layers(object): #(LayerMap):
     apoleelectrode: Layer = (42, 0)
     apolewindow:    Layer = (43, 0)
 
+
+def layer(name):
+    """
+    Resolve a semantic layer name to its ``(gdslayer, gdspurpose)`` tuple.
+
+    This is the single source of truth for layer numbers (used by ``layout.pdk``
+    instead of duplicating numbers in tech files). A ``(int, int)`` tuple is
+    passed through unchanged, so callers may also supply an explicit layer.
+
+    Parameters
+    ----------
+    name : str OR tuple of int
+        A ``Layers`` attribute name (e.g. ``"wg"``) or a ``(layer, purpose)`` tuple.
+
+    Returns
+    -------
+    tuple of int
+
+    Raises
+    ------
+    KeyError
+        If ``name`` is not an attribute of :class:`Layers`.
+    """
+    if isinstance(name, tuple):
+        return name
+    try:
+        return getattr(Layers, name)
+    except AttributeError:
+        raise KeyError("Unknown layer name {!r}; not an attribute of Layers.".format(name))
+
+
 def generate_lyp(filename="layer_properties.lyp"):
     """
     Generates a KLayout .lyp file with layer colors and names

@@ -6,6 +6,13 @@ higher-level strategy behaviour over angle sweeps, and the visual-test cell
 builders (``routing_test_tile`` / ``routing_test_array`` / ``routing_test_cell``
 / ``write_routing_test_gds``) that render every strategy across a 2-D port
 orientation sweep for eyeballing in KLayout.
+
+The manhattan router is orientation-specific (only cardinal ports route, and
+the shape depends on port 2's quadrant), so it gets its own exotic sweeps:
+position x orientation grids (``TestManhattanSweeps``) and position-sweep
+visual arrays (``manhattan_test_array`` / ``manhattan_test_cell`` /
+``write_manhattan_test_gds``) that move port 2 around port 1 instead of
+spinning the port angles.
 """
 
 import logging
@@ -24,9 +31,11 @@ from layout.core.layers import Layers
 from layout.core.routing import (
     connect_intersection, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
     bend_by, get_intersection, get_direction, connect_spline, connect, connect_circular, connect_ata, connect_aaa,
+    connect_manhattan,
     _perp_ccw, _solve_circular, _solve_ata, _solve_aaa, _simulate_segments, _segments_length,
+    _cardinal, _solve_manhattan_waypoints, _waypoints_to_segments, _max_fillet_radius,
 )
-from test.helpers import poly_count, assert_valid_component, assert_has_ports
+from tests.helpers import poly_count, assert_valid_component, assert_has_ports
 
 LAYER = 1  # generic WG layer index
 
@@ -106,7 +115,7 @@ def _ata_segments(result):
 # across rows (y); routing_test_cell places one array per strategy side by side;
 # write_routing_test_gds writes the meta cell to a .gds.
 
-ROUTING_STRATEGIES = ("intersection", "spline", "circular", "ata", "aaa")
+ROUTING_STRATEGIES = ("intersection", "spline", "circular", "ata", "aaa", "manhattan")
 DEFAULT_ANGLES = (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
 
 # Marker layers, kept as tuples (not bare ints) to avoid the gdsfactory
@@ -124,7 +133,8 @@ CROSSING_LAYER = (5, 0)         # outline box: the drawn waveguide crosses itsel
 # single fillet cannot express (so only coincident ports fail); spline cannot
 # fillet true hairpin reversals; circular has exactly the back-to-back
 # collinear pair; aaa needs its tangent circles within 4r of each other;
-# ata solves everything.
+# ata solves everything; manhattan requires both orientations on the 90 deg
+# grid and enough room for a usable (width-scale) fillet.
 EXPECTED_FAILURES = {
     "intersection": (
         (ValueError, "coincident"),
@@ -138,6 +148,9 @@ EXPECTED_FAILURES = {
     "ata": (),
     "aaa": (
         (ValueError, "no three-arc solution|coincident"),
+    ),
+    "manhattan": (
+        (ValueError, "90 deg grid|coincident|too cramped"),
     ),
 }
 
@@ -209,6 +222,7 @@ def routing_test_tile(
     angle1=0.0,
     angle2=180.0,
     separation=200.0,
+    offset=None,
     width=0.5,
     width1=None,
     width2=None,
@@ -224,10 +238,14 @@ def routing_test_tile(
 
     Port 1 sits at ``(-separation/2, 0)`` facing *angle1* (width *width1* or
     *width*); port 2 at ``(+separation/2, 0)`` facing *angle2* (width *width2* or
-    *width*). *strategy* is the ``connect`` method; *bend_width* / *routing_width*
-    / *taper_length* exercise the three-width pipeline (unequal *width1*/*width2*
-    show the port/along-path tapering). Ports are drawn as arrow markers (port 1
-    on :data:`PORT1_LAYER`, port 2 on :data:`PORT2_LAYER`).
+    *width*).  *offset*, when given as ``(dx, dy)``, overrides *separation* and
+    places the ports at ``-offset/2`` and ``+offset/2`` instead — used by the
+    position sweeps (:func:`manhattan_test_array`), where the relative placement
+    rather than the orientation is the swept variable. *strategy* is the
+    ``connect`` method; *bend_width* / *routing_width* / *taper_length* exercise
+    the three-width pipeline (unequal *width1*/*width2* show the port/along-path
+    tapering). Ports are drawn as arrow markers (port 1 on :data:`PORT1_LAYER`,
+    port 2 on :data:`PORT2_LAYER`).
 
     Failures are classified against :data:`EXPECTED_FAILURES` and flagged with a
     hollow outline box around the tile: expected failures (topologies the
@@ -241,9 +259,10 @@ def routing_test_tile(
     layer_index = gf.get_layer(layer)
     w1 = width if width1 is None else width1
     w2 = width if width2 is None else width2
-    port1 = Port(name="o1", center=(-separation / 2, 0.0), width=w1,
+    dx, dy = (separation, 0.0) if offset is None else offset
+    port1 = Port(name="o1", center=(-dx / 2, -dy / 2), width=w1,
                  orientation=angle1, layer=layer_index)
-    port2 = Port(name="o2", center=(separation / 2, 0.0), width=w2,
+    port2 = Port(name="o2", center=(dx / 2, dy / 2), width=w2,
                  orientation=angle2, layer=layer_index)
 
     routed = None
@@ -269,13 +288,15 @@ def routing_test_tile(
     # Keep the box smaller than the sweep pitch (routing_test_array caps it),
     # or adjacent failing tiles' outlines would merge into one blob.
     if box_size is None:
-        box_size = separation + 4 * marker_size
+        box_size = max(abs(dx), abs(dy)) + 4 * marker_size
+    place = (f"sep={separation:g}" if offset is None
+             else f"off=({dx:g}, {dy:g})")
     if failure is not None:
         expected, reason = failure
         _draw_outline_box(c, box_size,
                           EXPECTED_FAIL_LAYER if expected else UNEXPECTED_FAIL_LAYER)
         msg = (f"routing_test_tile[{strategy}, a1={angle1:g}, a2={angle2:g}, "
-               f"sep={separation:g}]: "
+               f"{place}]: "
                f"{'expected' if expected else 'UNEXPECTED'} failure: {reason}")
         if expected:
             warnings.warn(msg, stacklevel=2)
@@ -285,7 +306,7 @@ def routing_test_tile(
         _draw_outline_box(c, box_size, CROSSING_LAYER)
         warnings.warn(
             f"routing_test_tile[{strategy}, a1={angle1:g}, a2={angle2:g}, "
-            f"sep={separation:g}]: waveguide crosses itself",
+            f"{place}]: waveguide crosses itself",
             stacklevel=2)
 
     _draw_port_arrow(c, port1, marker_size, PORT1_LAYER)
@@ -411,6 +432,113 @@ def write_routing_test_gds(filename="routing_test.gds", **kwargs):
     Extra keyword arguments are forwarded to :func:`routing_test_cell`.
     """
     c = routing_test_cell(**kwargs)
+    c.write_gds(filename)
+    return c
+
+
+# Manhattan position sweeps: the manhattan router is orientation-specific
+# (only cardinal ports route, and the shape depends on which quadrant port 2
+# occupies), so instead of sweeping angles at a fixed separation these arrays
+# sweep port 2's *position* around port 1 for each cardinal orientation pair
+# — near/far, all four quadrants, and the on-axis degeneracies.
+
+CARDINAL_ANGLES = (0.0, 90.0, 180.0, 270.0)
+MANHATTAN_OFFSETS = (-450.0, -150.0, 0.0, 150.0, 450.0)
+
+
+@gf.cell
+def manhattan_test_array(
+    angle1=0.0,
+    angle2=180.0,
+    offsets_x=MANHATTAN_OFFSETS,
+    offsets_y=MANHATTAN_OFFSETS,
+    pitch=1200.0,
+    width=0.5,
+    routing_radius=100.0,
+    marker_size=20.0,
+    layer=Layers.wg,
+    label_layer=Layers.label,
+    label_size=30.0,
+):
+    """Position-sweep grid of manhattan :func:`routing_test_tile` for one
+    orientation pair.
+
+    Columns (x) sweep port 2's x-offset from port 1 over *offsets_x*; rows
+    (y) sweep its y-offset over *offsets_y* — both orientations stay fixed at
+    *angle1*/*angle2*.  The ``(0, 0)`` tile (coincident ports) draws its
+    expected-failure box; everything else must route.  Column/row headers
+    label the offsets; the orientation pair is titled across the top.
+    """
+    c = gf.Component()
+    nx, ny = len(offsets_x), len(offsets_y)
+    box_size = 0.85 * pitch
+
+    for i, dx in enumerate(offsets_x):
+        for j, dy in enumerate(offsets_y):
+            tile = routing_test_tile(
+                strategy="manhattan", angle1=angle1, angle2=angle2,
+                offset=(dx, dy), width=width, routing_radius=routing_radius,
+                marker_size=marker_size, box_size=box_size, layer=layer)
+            c.add_ref(tile).move((i * pitch, j * pitch))
+
+    def text(s, pos, size, rotation=0.0):
+        ref = c.add_ref(gf.components.text(
+            text=s, size=size, layer=label_layer, justify="center"))
+        if rotation:
+            ref.rotate(rotation)
+        ref.move(pos)
+        return ref
+
+    for i, dx in enumerate(offsets_x):
+        text(f"{dx:g}", (i * pitch, -pitch * 0.55), label_size)
+    for j, dy in enumerate(offsets_y):
+        text(f"{dy:g}", (-pitch * 0.55, j * pitch), label_size)
+    text("port2 dx (um)", ((nx - 1) * pitch / 2, -pitch * 0.95), label_size)
+    text("port2 dy (um)", (-pitch * 0.95, (ny - 1) * pitch / 2), label_size, rotation=90)
+    cx = (nx - 1) * pitch / 2
+    text(f"manhattan {angle1:g} deg -> {angle2:g} deg",
+         (cx, (ny - 1) * pitch + pitch * 0.75), label_size * 2)
+    return c
+
+
+@gf.cell
+def manhattan_test_cell(
+    angles1=(0.0,),
+    angles2=CARDINAL_ANGLES,
+    offsets_x=MANHATTAN_OFFSETS,
+    offsets_y=MANHATTAN_OFFSETS,
+    pitch=1200.0,
+    column_gap=1200.0,
+    **kwargs,
+):
+    """Meta cell: one :func:`manhattan_test_array` per orientation pair.
+
+    Every pair from *angles1* x *angles2* gets its own position-sweep array,
+    laid out left to right with *column_gap* between them.  The default
+    keeps port 1 facing east (the solver canonicalizes port 1's frame, so
+    other port-1 orientations exercise only the frame rotation) and sweeps
+    all four port-2 orientations.
+    """
+    c = gf.Component()
+    x = 0.0
+    for a1 in angles1:
+        for a2 in angles2:
+            arr = manhattan_test_array(
+                angle1=a1, angle2=a2, offsets_x=offsets_x,
+                offsets_y=offsets_y, pitch=pitch, **kwargs)
+            ref = c.add_ref(arr)
+            bb = ref.dbbox()
+            ref.movex(x - bb.left)
+            x += (bb.right - bb.left) + column_gap
+    return c
+
+
+def write_manhattan_test_gds(filename="manhattan_test.gds", **kwargs):
+    """Build :func:`manhattan_test_cell` and write it to *filename*; return it.
+
+    Extra keyword arguments are forwarded to :func:`manhattan_test_cell`.
+    """
+    c = manhattan_test_cell(**kwargs)
     c.write_gds(filename)
     return c
 
@@ -1049,6 +1177,180 @@ class TestRouting:
                 with pytest.raises(ValueError, match="coincident"):
                     build()
 
+    def test_solve_manhattan_waypoints(self, subtests):
+        R, LEAD = 50.0, 50.0
+
+        def solve(p0, a1, p1, a2, radius=R, lead=LEAD):
+            return _solve_manhattan_waypoints(
+                np.array(p0, float), _cardinal(a1), np.array(p1, float),
+                _cardinal(a2), radius, lead)
+
+        def fitted_segments(wps, radius=R):
+            r_fit = _max_fillet_radius(wps)
+            return _waypoints_to_segments(wps, min(radius, 0.95 * r_fit))
+
+        with subtests.test("cardinal snapping"):
+            assert _cardinal(0) == 0 and _cardinal(90) == 1
+            assert _cardinal(180) == 2 and _cardinal(270) == 3
+            assert _cardinal(-90) == 3 and _cardinal(450.0005) == 1
+            assert _cardinal(45) is None and _cardinal(90.1) is None
+
+        with subtests.test("facing collinear is a bare straight"):
+            wps = solve((0, 0), 0, (300, 0), 180)
+            assert len(wps) == 2
+            np.testing.assert_allclose(wps[-1], (300, 0), atol=1e-9)
+
+        with subtests.test("legs axis-aligned, corners 90 deg, arcs +-90 at r"):
+            for a1 in (0, 90, 180, 270):
+                for a2 in (0, 90, 180, 270):
+                    for off in [(400, 150), (-200, 300), (60, -60), (0, 250),
+                                (-30, 0), (150, 30)]:
+                        wps = solve((0, 0), a1, off, a2)
+                        vecs = np.diff(wps, axis=0)
+                        assert (np.minimum(np.abs(vecs[:, 0]),
+                                           np.abs(vecs[:, 1])) < 1e-9).all(), \
+                            (a1, a2, off)
+                        for u, v in zip(vecs[:-1], vecs[1:]):
+                            assert abs(float(u @ v)) < 1e-9  # proper corner
+                        for seg in fitted_segments(wps):
+                            if seg[0] == "arc":
+                                assert abs(seg[1]) == pytest.approx(90.0)
+
+        with subtests.test("fidelity across an offset x orientation sweep"):
+            # The exotic sweep the angle grids above cannot express: the
+            # manhattan shape depends on port2's quadrant, so the *position*
+            # is swept — all four quadrants, on-axis lines, near and far —
+            # at every cardinal orientation pair.
+            offsets = (-300.0, -60.0, 0.0, 60.0, 300.0)
+            n_solved = 0
+            for a1 in (0, 90, 180, 270):
+                for a2 in (0, 90, 180, 270):
+                    for dx in offsets:
+                        for dy in offsets:
+                            if dx == 0 and dy == 0:
+                                continue
+                            p0, p1 = np.zeros(2), np.array([dx, dy])
+                            wps = solve(p0, a1, p1, a2)
+                            segs = fitted_segments(wps)
+                            _assert_solution_fidelity(p0, _unit(a1), p1,
+                                                      _unit(a2), segs)
+                            n_solved += 1
+            assert n_solved == 16 * 24  # every non-coincident pair solves
+
+        with subtests.test("quadrant rule: route stays on port2's side"):
+            # Perpendicular arrival with port2 straight above/below port1:
+            # the hook must not re-cross port1's axis, and mirrors with the
+            # target's half-plane.
+            up = solve((0, 0), 0, (0, 200), 270)     # port2 above, faces S
+            assert (up[1:, 1] >= -1e-9).all()
+            down = solve((0, 0), 0, (0, -200), 90)   # mirrored quadrant
+            assert (down[1:, 1] <= 1e-9).all()
+            np.testing.assert_allclose(up[:, 1], -down[:, 1], atol=1e-9)
+
+        with subtests.test("jog sits a lead from port1; port2 keeps the long straight"):
+            wps = solve((0, 0), 0, (800, 300), 180)
+            assert wps[1][0] == pytest.approx(LEAD)      # first turn at lead
+            assert wps[-1][0] - wps[-2][0] == pytest.approx(800 - LEAD)
+            staggered = solve((0, 0), 0, (800, 300), 180, lead=200)
+            assert staggered[1][0] == pytest.approx(200)
+
+    def test_connect_manhattan(self, subtests):
+        def ports(c0, o0, c1, o1, w0=0.5, w1=0.5):
+            return (make_port(center=c0, orientation=o0, width=w0),
+                    make_port(name="o2", center=c1, orientation=o1, width=w1))
+
+        with subtests.test("returns component with geometry"):
+            c = connect_manhattan(*ports((0, 0), 0, (300, 300), 270), radius=50)
+            assert isinstance(c, gf.Component) and len(c.get_polygons()) > 0
+
+        with subtests.test("lands on port2, arriving head-on"):
+            c = connect_manhattan(*ports((0, 0), 0, (300, 300), 270), radius=50)
+            np.testing.assert_allclose(c.ports["o2"].center, (300, 300), atol=0.005)
+            # geometry just ahead of the south-facing port: head-on arrival
+            assert _covers_point(c, LAYER, (300.0, 299.25))
+
+        with subtests.test("collinear facing draws a straight"):
+            c = connect_manhattan(*ports((0, 0), 0, (300, 0), 180), radius=50)
+            bb = c.dbbox()
+            assert bb.left <= 1.0 and bb.right >= 299.0
+            assert (bb.top - bb.bottom) < 2.0
+            assert c.info["length"] == pytest.approx(300, abs=0.01)
+
+        with subtests.test("off-grid orientation raises"):
+            for o0, o1 in ((45, 180), (0, 135)):
+                with pytest.raises(ValueError, match="90 deg grid"):
+                    connect_manhattan(*ports((0, 0), o0, (300, 0), o1), radius=50)
+
+        with subtests.test("coincident ports raise"):
+            with pytest.raises(ValueError, match="coincident"):
+                connect_manhattan(*ports((0, 0), 0, (0, 0), 90), radius=50)
+
+        with subtests.test("sub-width offset is too cramped and raises"):
+            # A 0.4 um jog cannot host a fillet wider than the 0.5 um guide.
+            with pytest.raises(ValueError, match="too cramped"):
+                connect_manhattan(*ports((0, 0), 0, (150, 0.4), 180), radius=50)
+
+        with subtests.test("tight offset shrinks the fillet and warns"):
+            with pytest.warns(UserWarning, match="reduced"):
+                c = connect_manhattan(*ports((0, 0), 0, (150, 20), 180), radius=50)
+            np.testing.assert_allclose(c.ports["o2"].center, (150, 20), atol=0.005)
+
+        with subtests.test("jogs near port1; the long straight lands on port2"):
+            c = connect_manhattan(*ports((0, 0), 0, (800, 300), 180), radius=100)
+            assert _covers_point(c, LAYER, (100.0, 150.0))      # jog at lead
+            assert not _covers_point(c, LAYER, (700.0, 150.0))  # not at port2
+
+        with subtests.test("lead= staggers the jog channel"):
+            c = connect_manhattan(*ports((0, 0), 0, (800, 300), 180),
+                                  radius=100, lead=300)
+            assert _covers_point(c, LAYER, (300.0, 150.0))
+            assert not _covers_point(c, LAYER, (100.0, 150.0))
+
+        with subtests.test("routing_width widens every long straight"):
+            c = connect_manhattan(*ports((0, 0), 0, (800, 0), 180), radius=50,
+                                  routing_width=3.0, taper_length=100)
+            # wide plateau in the middle, taper midpoints at both ends
+            assert _width_at(c, LAYER, x=400) == pytest.approx(3.0, abs=0.05)
+            assert _width_at(c, LAYER, x=50) == pytest.approx(1.75, abs=0.05)
+            assert _width_at(c, LAYER, x=750) == pytest.approx(1.75, abs=0.05)
+
+        with subtests.test("unequal widths taper along the path (warns)"):
+            with pytest.warns(UserWarning, match="taper"):
+                c = connect_manhattan(*ports((0, 0), 0, (400, 300), 270,
+                                             w0=0.5, w1=2.0), radius=50)
+            assert c.ports["o2"].width == pytest.approx(2.0)
+
+        with subtests.test("o2 continues the pathlength chain"):
+            start = extend(make_port(center=(0, 0), orientation=0, width=0.5), 50)
+            c = connect_manhattan(start, make_port(name="o2", center=(400, 300),
+                                                   orientation=270, width=0.5),
+                                  radius=50)
+            assert c.ports["o2"].pathlength == pytest.approx(50 + c.info["length"])
+
+        with subtests.test("electrical ports route (type mismatch tolerated)"):
+            e1 = Port(name="o1", center=(0, 0), width=10.0, orientation=0,
+                      layer=LAYER, port_type="electrical")
+            e2 = Port(name="o2", center=(300, 200), width=10.0, orientation=90,
+                      layer=LAYER, port_type="electrical")
+            assert poly_count(connect_manhattan(e1, e2, radius=50)) > 0
+
+        with subtests.test("accepts an arbitrary bend factory"):
+            default = connect_manhattan(*ports((0, 0), 0, (300, 300), 270), radius=50)
+            custom = connect_manhattan(
+                *ports((0, 0), 0, (300, 300), 270), radius=50,
+                bend=partial(gf.components.bend_circular,
+                             allow_min_radius_violation=True))
+            assert poly_count(default) > 0 and poly_count(custom) > 0
+
+        with subtests.test("connect() dispatches with the three-width pipeline"):
+            c = connect(make_port(center=(-400, 0), orientation=0, width=2.0),
+                        make_port(name="o2", center=(400, 0), orientation=180, width=2.0),
+                        method="manhattan", radius=100, bend_width=0.8,
+                        routing_width=3.0, taper_length=80.0)
+            for x, w in [(-399.9, 2.0), (-320.0, 0.8), (0, 3.0),
+                         (320.0, 0.8), (399.9, 2.0)]:
+                assert _width_at(c, LAYER, x=x) == pytest.approx(w, abs=0.05), x
+
 
 class TestRoutingStrategies:
     """Higher-level behaviour of the four strategies across port-pair sweeps."""
@@ -1238,7 +1540,8 @@ class TestRoutingStrategies:
         # or raises a known exception — never junk. ata always succeeds and
         # intersection falls back to it; circular raises only for the one
         # genuinely unsolvable pair (back-to-back collinear: a1=180, a2=0 with
-        # these port positions); spline raises only for hairpin topologies.
+        # these port positions); spline raises only for hairpin topologies;
+        # manhattan routes exactly the all-cardinal pairs.
         total = len(self.SWEEP) ** 2
         for strategy in ROUTING_STRATEGIES:
             n_returned = n_raise = n_geom = 0
@@ -1264,6 +1567,10 @@ class TestRoutingStrategies:
                 elif strategy == "spline":
                     # only the hairpin/back-to-back topologies raise
                     assert n_raise == 3 and n_geom == total - 3
+                elif strategy == "manhattan":
+                    # routes every all-cardinal pair; off-grid angles raise
+                    n_grid = sum(1 for a in self.SWEEP if a % 90 == 0) ** 2
+                    assert n_geom == n_grid and n_raise == total - n_grid
                 else:  # aaa: feasible only when tangent circles are within 4r
                     assert n_geom == n_returned
 
@@ -1366,6 +1673,100 @@ class TestRoutingStrategies:
                 assert worst < 0.005, f"worst endpoint miss {worst} um"
 
 
+class TestManhattanSweeps:
+    """connect_manhattan across position sweeps and pitch fans.
+
+    The manhattan router is orientation-specific: its shape depends on which
+    quadrant port 2 occupies relative to port 1, not just on the angle pair,
+    so the usual fixed-separation angle sweeps cannot exercise it.  These
+    sweeps move port 2 around port 1 — all four quadrants, the on-axis
+    degeneracies, cramped and roomy separations — at every cardinal
+    orientation pair, and check the pitch-fan consistency policy (parallel
+    routes with varying pitch must never cross).
+    """
+
+    CARDINALS = (0.0, 90.0, 180.0, 270.0)
+    OFFSETS = (-300.0, -60.0, 0.0, 60.0, 300.0)
+
+    @staticmethod
+    def _region(component, layer):
+        component.insert_vinsts()
+        region = kdb.Region()
+        for p in component.get_polygons().get(gf.get_layer(layer), []):
+            region.insert(p)
+        return region.merged()
+
+    def test_position_orientation_sweep(self, subtests):
+        # Every non-coincident cardinal pair must route, land on port2
+        # within grid snap, leave/arrive head-on through the port faces, and
+        # never self-cross — including the cramped 60 um cases, which shrink
+        # the fillet below the requested radius instead of failing.
+        for a1 in self.CARDINALS:
+            with subtests.test(angle1=a1):
+                n_checked = 0
+                for a2 in self.CARDINALS:
+                    for dx in self.OFFSETS:
+                        for dy in self.OFFSETS:
+                            if dx == 0 and dy == 0:
+                                continue
+                            p1 = make_port(center=(0, 0), orientation=a1, width=0.5)
+                            p2 = make_port(name="o2", center=(dx, dy),
+                                           orientation=a2, width=0.5)
+                            with warnings.catch_warnings():
+                                warnings.simplefilter("ignore")
+                                c = connect_manhattan(p1, p2, radius=50)
+                            case = (a1, a2, dx, dy)
+                            err = float(np.linalg.norm(
+                                np.array(c.ports["o2"].center) - np.array([dx, dy])))
+                            assert err < 0.005, case
+                            for port in (p1, p2):
+                                probe = (np.array(port.center)
+                                         + 0.75 * get_direction(port))
+                                assert _covers_point(c, LAYER, probe), case
+                            assert not _self_crossing(c, LAYER), case
+                            n_checked += 1
+                assert n_checked == len(self.CARDINALS) * 24
+
+    def test_pitch_fans_do_not_cross(self, subtests):
+        # The consistency policy: a fan of facing pairs whose pitch changes
+        # between start and end (expanding or contracting) must produce
+        # pairwise disjoint routes — same-side routes all jog at the same
+        # lead station and stay confined to their own corridor.
+        for pitch1, pitch2 in ((100.0, 150.0), (150.0, 100.0),
+                               (60.0, 100.0), (100.0, 60.0)):
+            with subtests.test(pitch1=pitch1, pitch2=pitch2):
+                regions = []
+                for i in (-2, -1, 1, 2):
+                    p1 = make_port(center=(0, i * pitch1), orientation=0, width=0.5)
+                    p2 = make_port(name="o2", center=(1000, i * pitch2),
+                                   orientation=180, width=0.5)
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        c = connect_manhattan(p1, p2, radius=100)
+                    regions.append(self._region(c, LAYER))
+                for i in range(len(regions)):
+                    for j in range(i + 1, len(regions)):
+                        overlap = regions[i] & regions[j]
+                        assert overlap.is_empty(), (i, j, overlap.area())
+
+    def test_quadrant_choice_is_mirror_symmetric(self):
+        # The two directions the first port can turn resolve by port2's
+        # half-plane: mirrored pairs must draw mirrored routes.
+        up = connect_manhattan(
+            make_port(center=(0, 0), orientation=0, width=0.5),
+            make_port(name="o2", center=(0, 300), orientation=270, width=0.5),
+            radius=50)
+        down = connect_manhattan(
+            make_port(center=(0, 0), orientation=0, width=0.5),
+            make_port(name="o2", center=(0, -300), orientation=90, width=0.5),
+            radius=50)
+        bb_up, bb_down = up.dbbox(), down.dbbox()
+        assert bb_up.top == pytest.approx(-bb_down.bottom, abs=0.01)
+        assert bb_up.bottom == pytest.approx(-bb_down.top, abs=0.01)
+        # the hook stays in port2's half-plane: it never dips below port1
+        assert bb_up.bottom > -1.0 and bb_down.top < 1.0
+
+
 class TestRoutingTestCells:
     """Visual-test cell builders: tile / array / meta cell + GDS writer."""
 
@@ -1435,7 +1836,7 @@ class TestRoutingTestCells:
         # A failure outside the strategy's EXPECTED_FAILURES set must be boxed
         # on UNEXPECTED_FAIL_LAYER and logged at error level (ata expects no
         # failures at all, so any exception is unexpected).
-        import test.core.test_routing as tr
+        import tests.core.test_routing as tr
 
         def boom(*args, **kwargs):
             raise RuntimeError("boom")
@@ -1526,6 +1927,45 @@ class TestRoutingTestCells:
 
         with subtests.test("gds round-trips back to a component"):
             assert isinstance(gf.import_gds(str(out)), gf.Component)
+
+    MANHATTAN_OFFS = (-300.0, 0.0, 300.0)
+
+    def test_manhattan_test_array(self, subtests):
+        with subtests.test("position-sweep grid builds with markers and headers"):
+            arr = manhattan_test_array(angle1=0, angle2=180,
+                                       offsets_x=self.MANHATTAN_OFFS,
+                                       offsets_y=self.MANHATTAN_OFFS, pitch=800.0)
+            assert_valid_component(arr)
+            assert self._has_layer(arr, Layers.label)
+            # one tile (one port-2 marker) per offset combination
+            assert len(self._layer_polys(arr, PORT2_LAYER)) == len(self.MANHATTAN_OFFS) ** 2
+
+        with subtests.test("only the coincident (0, 0) tile fails, expectedly"):
+            for a2 in CARDINAL_ANGLES:
+                arr = manhattan_test_array(angle1=0, angle2=a2,
+                                           offsets_x=self.MANHATTAN_OFFS,
+                                           offsets_y=self.MANHATTAN_OFFS, pitch=800.0)
+                assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 1, a2
+                assert count_outline_boxes(arr, UNEXPECTED_FAIL_LAYER) == 0, a2
+                assert count_outline_boxes(arr, CROSSING_LAYER) == 0, a2
+
+    def test_manhattan_test_cell_and_gds(self, tmp_path, subtests):
+        with subtests.test("meta cell lays orientation-pair arrays side by side"):
+            cell = manhattan_test_cell(angles2=(0.0, 180.0),
+                                       offsets_x=self.MANHATTAN_OFFS,
+                                       offsets_y=self.MANHATTAN_OFFS, pitch=800.0)
+            assert_valid_component(cell)
+            bb = cell.dbbox()
+            assert (bb.right - bb.left) > (bb.top - bb.bottom)
+
+        with subtests.test("writes a non-empty gds file"):
+            out = tmp_path / "manhattan_test.gds"
+            cell = write_manhattan_test_gds(str(out), angles2=(0.0, 180.0),
+                                            offsets_x=self.MANHATTAN_OFFS,
+                                            offsets_y=self.MANHATTAN_OFFS,
+                                            pitch=800.0)
+            assert_valid_component(cell)
+            assert out.exists() and out.stat().st_size > 0
 
 
 class TestConnect:

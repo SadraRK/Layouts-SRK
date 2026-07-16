@@ -1,10 +1,8 @@
-import logging
 from functools import partial
 import numpy as np
 
 import gdsfactory as gf
-
-logger = logging.getLogger(__name__)
+from gdsfactory import logger
 
 from layout.components.couplers import crossing, directional_coupler
 from layout.components.rf import coplanar
@@ -155,7 +153,7 @@ def am_pm_pm(
     x_pl.append(connect_intersection(c, X.ports["o2"], c1wg3))
     connect_intersection(c, X.ports["o4"], pm2.ports["wg3"])
 
-    logger.debug("crossing pl=%s sum=%s", x_pl, np.sum(x_pl))
+    logger.debug("crossing pl={} sum={}", x_pl, np.sum(x_pl))
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
@@ -197,7 +195,7 @@ def am_pm_pm(
         loopback = (p3.pathlength - pm2.ports["wg2"].pathlength
                     + connect_intersection(c, p3, pm1.ports["wg1"], routing_width=2))
 
-        logger.debug("loopback=%s", loopback)
+        logger.debug("loopback={}", loopback)
 
         # Bypass
         # bypass = p3.move_copy((-110, 0))

@@ -6,7 +6,7 @@ import gdsfactory as gf
 
 from layout.components.ppln import ppln_pins, ppln_electrode, ppln_electrode_2layer
 from layout.core.layers import Layers
-from test.helpers import assert_valid_component
+from tests.helpers import assert_valid_component
 
 
 def _flatten_polygons(component):

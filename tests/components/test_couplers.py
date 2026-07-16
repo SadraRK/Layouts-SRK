@@ -13,7 +13,7 @@ from layout.components.couplers import (
     y_junction,
 )
 from layout.core.ports import Port
-from test.helpers import assert_has_ports, assert_orientations, assert_valid_component
+from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
 
 def _bend_arc(orientation, towards):

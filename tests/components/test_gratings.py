@@ -7,7 +7,7 @@ import gdsfactory as gf
 from layout.components.gratings import grating
 from layout.components.gratings import test_grating as make_test_grating
 from layout.core.layers import Layers
-from test.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import assert_has_ports, assert_valid_component
 
 
 class TestGratings:

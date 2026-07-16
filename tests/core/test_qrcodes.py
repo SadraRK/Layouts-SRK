@@ -6,7 +6,7 @@ import pytest
 import gdsfactory as gf
 
 from layout.core.layers import Layers
-from test.helpers import assert_valid_component, load_module, poly_count
+from tests.helpers import assert_valid_component, load_module, poly_count
 
 _qrcodes = load_module("layout/core/qrcodes.py", "layout.core.qrcodes")
 pixel = _qrcodes.pixel

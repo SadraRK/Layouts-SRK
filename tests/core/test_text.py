@@ -7,7 +7,7 @@ sub-functionality expressed as subtests.
 import pytest
 import gdsfactory as gf
 
-from test.helpers import load_module, poly_count
+from tests.helpers import load_module, poly_count
 
 # Load text.py by absolute path for robustness against sys.path ordering.
 _text = load_module("layout/core/text.py", "layout.core.text")

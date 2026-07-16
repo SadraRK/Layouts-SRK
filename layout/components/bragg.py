@@ -4,6 +4,7 @@ Bragg gratings and related structures.
 import numpy as np
 
 import gdsfactory as gf
+from gdsfactory import logger
 
 from layout.components.couplers import directional_coupler
 from layout.core.layers import Layers
@@ -39,6 +40,10 @@ def ramped_chirped_bragg(
 
     # Step size should be linear
     step_size = (period_end - period_start) / num_periods
+
+    logger.debug(
+        "ramped_chirped_bragg num_periods={} ramp_periods={} period_avg={:.4f}",
+        num_periods, ramp_periods, period_avg)
 
     # Make the grating as one polygon
     i = np.arange(-ramp_periods, num_periods + ramp_periods)
@@ -131,6 +136,10 @@ def dispersive_element(
     bragg_length = b.ports["o2"].pathlength
     lower = p1.pathlength + to_bragg_lower + bragg_length
     upper = p2.pathlength + to_bragg_upper + bragg_length
+
+    logger.debug(
+        "dispersive_element lower={:.4f} upper={:.4f} bragg_length={:.4f}",
+        lower, upper, bragg_length)
 
     c.add_ports([
         p1.copy(pathlength=lower),

@@ -16,7 +16,7 @@ from layout.core.markers import (
     marker_ebl,
 )
 from layout.core.layers import Layers
-from test.helpers import assert_has_ports, assert_valid_component, poly_count
+from tests.helpers import assert_has_ports, assert_valid_component, poly_count
 
 LAYER1 = Layers.label        # (1, 0)
 LAYER2 = Layers.globalmarker  # (2, 0)

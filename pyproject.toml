@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "layout"
+version = "0.0.1"
+description = "Photonic GDS layout library, built on gdsfactory."
+requires-python = ">=3.11"
+dependencies = [
+    "gdsfactory==9.39.2",
+    "numpy",
+    "phidl",
+    "tqdm",
+    "matplotlib",
+    "h5py",
+    "slmsuite",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-subtests"]
+
+[tool.setuptools.packages.find]
+include = ["layout*"]
+
+[tool.setuptools.package-data]
+# Committed PDK data (tech.json, frozen component specs, pp element .h5) under layout/pdk/<tech>/.
+"layout.pdk" = ["*/*.json", "*/*.h5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,285 @@
+"""layout.pdk -- a file-based process design kit.
+
+Commits *unambiguous, frozen* PDK elements into the repo, keyed by layer-stack +
+wavelength technology folders directly under this package (e.g.
+``layout/pdk/ln600e300cSiO2w1550/``). A dir is a PDK iff it holds a ``tech.json``;
+files are flat inside it: ``tech.json``, ``<name>.json`` (a frozen layout
+component), ``<name>.h5`` (a photonicspipeline element).
+
+* **layout-native components** -- a ``@gf.cell`` factory (optionally customized
+  with ``functools.partial``) frozen to JSON with *every* parameter resolved, so
+  a later edit to a default cannot silently change committed geometry;
+  component-valued params are frozen recursively (:func:`save` / :func:`load` /
+  :func:`load_factory`). Leaves are encoded losslessly -- gdsfactory's
+  ``clean_value_json`` is not used, as it rounds floats to 3 digits.
+* **photonicspipeline elements** -- device layouts / focusing gratings designed in
+  ``photonicspipeline`` and written as ``.h5`` (:func:`load_element`).
+
+Files are the source of truth; :func:`build_pdk` / :func:`activate` optionally
+assemble a real ``gf.Pdk``. Technology metadata is a plain dict (:func:`load_tech`);
+layer names resolve through :func:`layout.core.layers.layer`. This module imports
+without gdsfactory -- only building a component pulls it in (lazily).
+"""
+
+import json
+import inspect
+import importlib
+import functools
+import sys
+from pathlib import Path
+
+import numpy as np
+
+
+def _logger():
+    from gdsfactory import logger  # lazy: this module must import without gdsfactory
+    return logger
+
+# Technology folders sit directly under this package (a dir is a PDK iff it has a tech.json).
+LIBRARY = Path(__file__).parent
+
+_TECH_SCHEMA = "layout.pdk.tech/1"
+_COMPONENT_SCHEMA = "layout.pdk.component/1"
+
+__all__ = [
+    "save", "load", "load_factory", "load_element",
+    "load_tech", "list_pdks", "build_pdk", "activate", "build_layer_stack",
+]
+
+
+def _check_schema(got, expected):
+    """Raise unless a file's ``__schema__`` tag is the one this loader expects."""
+    if got != expected:
+        raise ValueError("Wrong PDK schema: expected {!r}, got {!r}.".format(expected, got))
+
+
+# Technology discovery.
+
+def list_pdks():
+    """Sorted technology names (library subdirs containing a ``tech.json``)."""
+    if not LIBRARY.is_dir():
+        return []
+    return sorted(p.name for p in LIBRARY.iterdir() if (p / "tech.json").is_file())
+
+
+def load_tech(pdk_name):
+    """Read a technology's ``tech.json`` as a plain dict."""
+    path = LIBRARY / pdk_name / "tech.json"
+    if not path.exists():
+        raise FileNotFoundError(
+            "No PDK technology {!r} in {} (available: {}).".format(
+                pdk_name, LIBRARY, ", ".join(list_pdks()) or "none"
+            )
+        )
+    data = json.loads(path.read_text())
+    if "gdsfactory" in sys.modules:  # keep bare tech reads gdsfactory-free
+        _logger().debug("resolved tech pdk={} path={} keys={}",
+                        pdk_name, path, sorted(data.keys()))
+    _check_schema(data.get("__schema__", ""), _TECH_SCHEMA)
+    return data
+
+
+# Freezing and resolving layout components.
+
+def _encode(value):
+    """Losslessly encode a parameter value; a factory/partial becomes a nested spec."""
+    if isinstance(value, functools.partial) or (
+        callable(value) and hasattr(value, "__name__") and not isinstance(value, type)
+    ):
+        return _freeze(value)
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return float(value)
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, np.ndarray):
+        return [_encode(v) for v in value.tolist()]
+    if isinstance(value, (tuple, list)):
+        return [_encode(v) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _encode(v) for k, v in value.items()}
+    raise TypeError(
+        "Cannot losslessly freeze {!r} ({}); pass a JSON value, tuple, dict, or a component "
+        "spec (a name or functools.partial), not a built object.".format(value, type(value).__name__)
+    )
+
+
+def _freeze(spec):
+    """A function or ``functools.partial`` -> ``{function, module, settings}``, all params filled."""
+    overrides, func = {}, spec
+    while isinstance(func, functools.partial):
+        pinned = dict(zip(inspect.signature(func.func).parameters, func.args))
+        for key, value in {**pinned, **func.keywords}.items():
+            overrides.setdefault(key, value)                 # outer partial wins over inner
+        func = func.func
+    if not (callable(func) and hasattr(func, "__name__")):
+        raise TypeError("A PDK spec must be a function or functools.partial of one, got {!r}.".format(spec))
+
+    settings = {}
+    for name, param in inspect.signature(func).parameters.items():
+        if param.kind in (param.VAR_KEYWORD, param.VAR_POSITIONAL):
+            continue
+        if name in overrides:
+            settings[name] = _encode(overrides[name])
+        elif param.default is not param.empty:
+            settings[name] = _encode(param.default)
+        else:
+            raise ValueError(
+                "Cannot freeze {}.{}: '{}' has no default and was not provided.".format(
+                    func.__module__, func.__name__, name
+                )
+            )
+    for key, value in overrides.items():                     # extras passed via **kwargs
+        settings.setdefault(key, _encode(value))
+    return {"function": func.__name__, "module": func.__module__, "settings": settings}
+
+
+def _decode(value):
+    """Inverse of :func:`_encode`; JSON arrays -> tuples (gdsfactory layer/size params want tuples)."""
+    if isinstance(value, dict):
+        if "function" in value and "module" in value:
+            return _resolve(value)
+        return {k: _decode(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return tuple(_decode(v) for v in value)
+    return value
+
+
+def _resolve(spec):
+    """A ``{function, module, settings}`` dict -> callable/partial (import-based)."""
+    func = getattr(importlib.import_module(spec["module"]), spec["function"])
+    settings = {k: _decode(v) for k, v in spec.get("settings", {}).items()}
+    return functools.partial(func, **settings) if settings else func
+
+
+def _ensure_active_pdk():
+    """gdsfactory needs an active PDK to resolve layers; activate the generic one if none."""
+    from gdsfactory import pdk as gpdk
+    if getattr(gpdk, "_ACTIVE_PDK", None) is None:
+        import gdsfactory as gf
+        gf.gpdk.PDK.activate()
+
+
+def save(pdk_name, component_name, spec, *, overwrite=False):
+    """Freeze a ``@gf.cell`` factory (or a ``functools.partial`` of one) to ``<tech>/<name>.json``."""
+    tech = LIBRARY / pdk_name
+    if not tech.is_dir():
+        raise FileNotFoundError("No PDK technology {!r} in {}.".format(pdk_name, LIBRARY))
+    path = tech / (component_name + ".json")
+    if path.exists() and not overwrite:
+        raise FileExistsError("{} exists; pass overwrite=True to replace it.".format(path))
+    with open(path, "w") as f:
+        json.dump({"__schema__": _COMPONENT_SCHEMA, **_freeze(spec)}, f, indent=2, sort_keys=True)
+        f.write("\n")
+    _logger().info("saved pdk component {}/{} to {}", pdk_name, component_name, path)
+    return path
+
+
+def load_factory(pdk_name, component_name):
+    """Resolve a saved spec to a ``functools.partial`` factory (or bare function)."""
+    path = LIBRARY / pdk_name / (component_name + ".json")
+    if not path.exists():
+        raise FileNotFoundError("No PDK component {!r} in {}.".format(component_name, path.parent))
+    data = json.loads(path.read_text())
+    _logger().debug("resolved component spec pdk={} component={} path={} function={}",
+                    pdk_name, component_name, path, data.get("function"))
+    _check_schema(data.get("__schema__", ""), _COMPONENT_SCHEMA)
+    return _resolve(data)
+
+
+def load(pdk_name, component_name):
+    """Build and return the frozen component as a ``gf.Component``."""
+    _ensure_active_pdk()
+    component = load_factory(pdk_name, component_name)()
+    return component
+
+
+# Photonicspipeline elements (lazy: needs gdsfactory).
+
+def load_element(pdk_name, element_name):
+    """Load a photonicspipeline PDK element (``.h5``) into a ``gf.Component``.
+
+    See :func:`layout.components.photonicspipeline.load_element`.
+    """
+    from layout.components.photonicspipeline import load_element as _load
+    return _load(pdk_name, element_name)
+
+
+# Optional gf.Pdk assembly (lazy: needs gdsfactory).
+
+def build_layer_stack(stack):
+    """Build a gdsfactory ``LayerStack`` from a tech's physical ``stack`` knobs (LN film + SiO2 clad)."""
+    if not stack:
+        return None
+    from gdsfactory.technology import LayerStack, LayerLevel
+    from gdsfactory.technology.layer_stack import LogicalLayer
+    from layout.core.layers import layer as _layer
+
+    wg = LogicalLayer(layer=_layer("wg"))
+    return LayerStack(layers={
+        "film": LayerLevel(layer=wg, thickness=float(stack.get("film_thickness", 0.6)), zmin=0.0,
+                           material=stack.get("film_material", "LN"),
+                           sidewall_angle=float(stack.get("sidewall_angle", 0.0))),
+        "clad": LayerLevel(layer=wg, thickness=float(stack.get("cladding_thickness", 2.0)), zmin=0.0,
+                           material=stack.get("cladding_material", "SiO2"), mesh_order=10),
+    })
+
+
+def build_pdk(pdk_name):
+    """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
+    import gdsfactory as gf
+    from layout.core.layers import layer as _layer
+    from layout.components import photonicspipeline as _pp
+
+    tech = load_tech(pdk_name)
+    design = tech.get("design", {})
+
+    cross_sections = {}
+    sm_width = design.get("single_mode_width", {}).get("wg")
+    if sm_width is not None:
+        kwargs = {"width": float(sm_width), "layer": _layer("wg")}
+        radius = design.get("bend_radius", {}).get("min")
+        if radius is not None:
+            kwargs["radius"] = float(radius)
+        cross_sections["strip"] = functools.partial(gf.cross_section.strip, **kwargs)
+    _logger().debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
+
+    # Register frozen components (*.json, minus tech.json) and pp elements (*.h5) as cells,
+    # guarding the shared-name collision between the two.
+    folder = LIBRARY / pdk_name
+    cells = {}
+    n_components = 0
+    for path in folder.glob("*.json"):
+        if path.name != "tech.json":
+            cells[path.stem] = functools.partial(load, pdk_name, path.stem)
+            n_components += 1
+    n_elements = 0
+    for path in folder.glob("*.h5"):
+        if path.stem in cells:
+            raise ValueError("PDK {!r}: {!r} is both a component and an element.".format(pdk_name, path.stem))
+        cells[path.stem] = functools.partial(_pp.load_element, pdk_name, path.stem)
+        n_elements += 1
+    _logger().debug("resolved pdk cells for {}: {}", pdk_name, sorted(cells))
+    _logger().info("built pdk {!r}: {} components, {} elements, {} cross-sections from {}",
+                   pdk_name, n_components, n_elements, len(cross_sections), folder)
+
+    return gf.Pdk(
+        name=pdk_name,
+        base_pdks=[gf.gpdk.get_generic_pdk()],
+        layer_stack=build_layer_stack(tech.get("stack")),
+        cross_sections=cross_sections,
+        cells=cells,
+    )
+
+
+def activate(pdk_name):
+    """Build a technology's ``gf.Pdk`` and activate it. Returns the Pdk."""
+    pdk = build_pdk(pdk_name)
+    pdk.activate()
+    _logger().info("activated pdk {!r} ({} cells)", pdk_name, len(pdk.cells))
+    return pdk

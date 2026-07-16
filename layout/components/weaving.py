@@ -3,13 +3,11 @@ Woven modulator assemblies: Q-switches, recycling loops, and composite
 test/trap structures built from the coplanar modulators in
 `layout.components.modulators`.
 """
-import logging
 from functools import partial
 import numpy as np
 
 import gdsfactory as gf
-
-logger = logging.getLogger(__name__)
+from gdsfactory import logger
 
 from layout.components.couplers import directional_coupler
 from layout.components.modulators import am_bent, am_pm_pm
@@ -150,12 +148,12 @@ def q_switch(
     c.info["length"] = float(
         np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside)) / 2)
 
-    logger.debug("q_switch %s", c.name)
-    logger.debug("  pl_common=%s sum=%s", pl_common, np.sum(pl_common))
-    logger.debug("  pl_inside=%s sum=%s", pl_inside, np.sum(pl_inside))
-    logger.debug("  pl_outside=%s sum=%s", pl_outside, np.sum(pl_outside))
-    logger.debug("  dl=%s", np.sum(pl_outside) - np.sum(pl_inside))
-    logger.debug("  l=%s", np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside))/2)
+    logger.debug("q_switch {}", c.name)
+    logger.debug("  pl_common={} sum={}", pl_common, np.sum(pl_common))
+    logger.debug("  pl_inside={} sum={}", pl_inside, np.sum(pl_inside))
+    logger.debug("  pl_outside={} sum={}", pl_outside, np.sum(pl_outside))
+    logger.debug("  dl={}", np.sum(pl_outside) - np.sum(pl_inside))
+    logger.debug("  l={}", np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside))/2)
 
     return c
 
@@ -220,7 +218,7 @@ def recycler(
     connect_bend = partial(gf.components.bend_euler, radius=400)
     arm2.append(connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend))  # , radius=500
 
-    logger.debug("recycler dl=%s", np.sum(arm1) - np.sum(arm2))
+    logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
 
     c.add_port("ul", port=dc1.ports["ul"])
     c.add_port("ll", port=dc1.ports["ll"])
@@ -475,7 +473,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     # floating helper: reset the pathlength it accumulated.
     c.add_port("bypass", port=p_outside.extend(50).bend_south().copy(pathlength=0))
 
-    logger.debug("pm_pm_trap pl=%s sum=%s", pl, np.sum(pl))
+    logger.debug("pm_pm_trap pl={} sum={}", pl, np.sum(pl))
 
 
     # am1

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import gdsfactory as gf
 
-from test.helpers import assert_valid_component, load_module
+from tests.helpers import assert_valid_component, load_module
 
 chip = load_module("layout/core/chip.py", "layout.core.chip").chip
 

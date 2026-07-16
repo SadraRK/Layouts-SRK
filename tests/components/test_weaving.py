@@ -5,7 +5,7 @@ import gdsfactory as gf
 
 from layout.components.couplers import directional_coupler
 from layout.components.weaving import q_switch, recycler
-from test.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import assert_has_ports, assert_valid_component
 
 
 class TestWeaving:

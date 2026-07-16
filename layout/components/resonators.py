@@ -6,6 +6,7 @@ Resonator components. TODO: This is messy right now.
 import numpy as np
 from numpy import pi
 import gdsfactory as gf
+from gdsfactory import logger
 
 from layout.core.layers import Layers
 from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
@@ -140,6 +141,8 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
         loop_length += connect_intersection(c, pairs[0], pairs[1], taper_length=taperlength, routing_width=width2)
     # # Connect back to start
 
+    logger.debug("nonuniform_ring_racetrack_v4 loop_length={:.4f}", loop_length)
+
     bb = c.bbox()  # Force bounding box calculation for correct port placement
     xmin, ymin, xmax, ymax = bb.p1.x, bb.p1.y, bb.p2.x, bb.p2.y
 
@@ -246,6 +249,10 @@ def racetrack(
     path_diff = NL_Matchpath - init_ring_path_length
     ring_x_len1 = init_ring_x_len1 + path_diff / 2 - 171
 
+    logger.debug(
+        "racetrack ring_x_len1={:.4f} coupler_angle={:.4f} target={:.4f}",
+        ring_x_len1, coupler_angle, NL_Matchpath)
+
     # Create nonuniform racetrack ring
     ring1 = nonuniform_ring_racetrack_v4(
         width1=width_ring,
@@ -309,6 +316,10 @@ def TestDeepRT():
             init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taperlength1
             path_diff = NL_Matchpath - init_ring_path_length
             ring_x_len1 = init_ring_x_len1 + path_diff / 2
+
+            logger.debug(
+                "TestDeepRT ring_x_len1={:.4f} coupler_angle={:.4f} target={:.4f}",
+                ring_x_len1, coupler_angle, NL_Matchpath)
 
             # Create nonuniform racetrack ring
             ring2 = nonuniform_ring_racetrack_v4(

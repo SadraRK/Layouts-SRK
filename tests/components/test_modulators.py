@@ -9,7 +9,7 @@ from layout.components.modulators import (
     pm_pm,
 )
 from layout.components.weaving import recycler
-from test.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import assert_has_ports, assert_valid_component
 
 
 def _phantom_layers():

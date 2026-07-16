@@ -1,7 +1,0 @@
-gdsfactory==9.39.2
-numpy
-phidl
-tqdm
-matplotlib
-pytest
-pytest-subtests

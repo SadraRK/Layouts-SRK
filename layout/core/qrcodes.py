@@ -1,6 +1,7 @@
 import base64
 
 import gdsfactory as gf
+from gdsfactory import logger
 
 import numpy as np
 import tqdm
@@ -244,6 +245,7 @@ def qrcode_array(
     XX = XXX.flatten()
     YY = YYY.flatten()
 
+    placed = 0
     for xx, yy in tqdm.tqdm(zip(XX, YY), total=len(XX), desc="Placing QR codes"):
         coordinate = (
             xx * array_pitch[0] + array_offset[0],
@@ -258,5 +260,11 @@ def qrcode_array(
                 layer=layer,
                 scale=scale,
             )
+            placed += 1
+
+    extent = (array_shape[0] * array_pitch[0], array_shape[1] * array_pitch[1])
+    logger.info(
+        "Placed {} QR codes on a {} grid spanning {} um", placed, array_shape, extent
+    )
 
     return c

@@ -2,7 +2,7 @@
 
 import pytest
 
-from test.helpers import load_module
+from tests.helpers import load_module
 
 _mod = load_module("layout/core/layers.py", "layout.core.layers")
 Layers = _mod.Layers
