@@ -413,7 +413,7 @@ def ring_point(
                 radius=radius,
                 width=metal,
                 angle_resolution=2.5,
-                layer=Layers.gold1,
+                layer=Layers.metal1,
             ))
         else:
             metal_width = .5
@@ -421,13 +421,13 @@ def ring_point(
                 radius=radius+(metal-metal_width)/2,
                 width=metal_width,
                 angle_resolution=2.5,
-                layer=Layers.gold1,
+                layer=Layers.metal1,
             ))
             c.add_ref(gf.components.ring(
                 radius=radius-(metal-metal_width)/2,
                 width=metal_width,
                 angle_resolution=2.5,
-                layer=Layers.gold1,
+                layer=Layers.metal1,
             ))
 
 

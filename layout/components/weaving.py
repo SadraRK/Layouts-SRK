@@ -392,7 +392,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # Heater connections
     nicr_base = 100
-    pad1 = gf.components.pad(size=(400, 150), layer=Layers.gold1)
+    pad1 = gf.components.pad(size=(400, 150), layer=Layers.metal1)
     pad2 = gf.components.pad(size=(nicr_base, nicr_base), layer=Layers.nicr)
     pad3 = gf.components.pad(size=(70, 6), layer=Layers.nicr)
     for i in [0, 1, 2]:
@@ -429,7 +429,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                 (center[0], center[1]+heater_width/2),
                 (center[0], center[1] - 200),
             ])
-        c.add_ref(path.extrude(width=heater_width, layer=Layers.gold1))
+        c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
         center = np.array(p_heater_bends[i].center, dtype=float)
         center[0] += nicr_base/2
@@ -455,7 +455,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                 mid,
                 target
             ])
-        c.add_ref(path.extrude(width=heater_width, layer=Layers.gold1))
+        c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
 
 

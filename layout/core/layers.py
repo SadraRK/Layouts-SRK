@@ -3,16 +3,13 @@ Layer information
 """
 from gdsfactory.typings import Layer
 from gdsfactory.technology.layer_views import LayerViews, LayerView
+from gdsfactory.technology.layer_map import LayerMap
 
-class Layers(object): #(LayerMap):
+class Layers(LayerMap):
     """
     Defines all the layers from our processes
-
-    Each layer is defined as (gdslayer, gdspurpose)
-
-    TODO: For now the layer only has numbers, later I
-    will add in the color and descriptions
     """
+    outline:        Layer = (0, 0)
     label:          Layer = (1, 0)
     globalmarker:   Layer = (2, 0)
     patternmarker:  Layer = (3, 0)
@@ -29,17 +26,17 @@ class Layers(object): #(LayerMap):
     mc2:            Layer = (16, 0)
     shield:         Layer = (17, 0)
 
-    gold1:          Layer = (20, 0)
-    gold2:          Layer = (21, 0)
+    metal1:         Layer = (20, 0)
+    metal2:         Layer = (21, 0)
     nicr:           Layer = (22, 0)
-    goldremove:     Layer = (23, 0)
+    metal_remove:   Layer = (23, 0)
 
     polemarker:     Layer = (31, 0)
     poleelectrode:  Layer = (32, 0)
     polewindow:     Layer = (33, 0)
     poleetchwindow: Layer = (34, 0)
 
-    poleelectrodetop:  Layer = (35, 0)
+    poleelectrodetop:   Layer = (35, 0)
 
     apolemarker:    Layer = (41, 0)
     apoleelectrode: Layer = (42, 0)
@@ -133,10 +130,10 @@ def generate_lyp(filename="layer_properties.lyp"):
     add_layer(layer_views, "mc2", Layers.mc2, "SkyBlue", "mode converter")
     add_layer(layer_views, "shield", Layers.shield, "CornflowerBlue", "shield")
     # Metal layers
-    add_layer(layer_views, "gold1", Layers.gold1, "gold", "Gold electrode")
-    add_layer(layer_views, "gold2", Layers.gold2, "goldenrod", "2nd Gold electrode")
+    add_layer(layer_views, "metal1", Layers.metal1, "gold", "Gold electrode")
+    add_layer(layer_views, "metal2", Layers.metal2, "goldenrod", "2nd Gold electrode")
     add_layer(layer_views, "nicr", Layers.nicr, "#667FCC", "heater")
-    add_layer(layer_views, "goldremove", Layers.goldremove, "khaki", "Gold removal")
+    add_layer(layer_views, "metal_remove", Layers.metal_remove, "khaki", "Gold removal")
     # Poling Layers
     add_layer(layer_views, "polemarker", Layers.polemarker, "Cornsilk", "polemarker")
     add_layer(layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode")
