@@ -73,6 +73,27 @@ def _width_at(component, layer, *, x=None, y=None):
     return (b.top - b.bottom) * dbu if x is not None else (b.right - b.left) * dbu
 
 
+def _taper_span(component, layer, lo, hi, w_lo, w_hi, *, axis="x", step=0.5):
+    """Length (um) of the linear width transition between plateaus *w_lo* and
+    *w_hi*, measured on the polygons between the 10% and 90% width crossings
+    and rescaled to the full transition.
+
+    Slices ``_width_at`` along *axis* from *lo* to *hi* (which must bracket the
+    taper with a little plateau on each side).  A plateau midpoint pins only
+    the taper's *center*; this measures its *length*, so a taper that silently
+    ignores ``taper_length`` is caught even when its midpoint lands right.
+    Returns 0.0 when no slice falls inside the transition band.
+    """
+    s = np.arange(lo, hi, step)
+    w = np.array([_width_at(component, layer, **{axis: v}) for v in s])
+    d = w_hi - w_lo  # signed: t10/t90 track the ramp direction
+    t10, t90 = w_lo + 0.1 * d, w_lo + 0.9 * d
+    inside = (min(t10, t90) < w) & (w < max(t10, t90))
+    if not inside.any():
+        return 0.0
+    return (s[inside][-1] - s[inside][0]) / 0.8
+
+
 def _covers_point(component, layer, point):
     """True if any polygon on *layer* contains *point* (um).
 
@@ -971,6 +992,32 @@ class TestRouting:
                     assert res is not None, (a1, a2)
                     _assert_solution_fidelity(p0, _unit(a1), p1, _unit(a2),
                                               _ata_segments(res))
+
+    def test_solvers_no_unexpected_none(self):
+        # Dense random fuzz (positions + orientations) over the pure geometry
+        # solvers, beyond the lattice the fidelity sweeps above walk: ata must
+        # return a CSC path for every non-coincident pair, and circular may
+        # return None *only* for the documented degenerate biarcs (facing or
+        # back-to-back collinear).  A None a random pose hits but the 8x8 grid
+        # steps over would be a silent routing gap.
+        rng = np.random.default_rng(0)
+        n, bad_ata, bad_circ = 2000, 0, 0
+        for _ in range(n):
+            p0, p1 = rng.uniform(-500, 500, 2), rng.uniform(-500, 500, 2)
+            D = p1 - p0
+            dist = np.hypot(*D)
+            if dist < 5.0:
+                continue
+            d0, d1 = _unit(rng.uniform(0, 360)), _unit(rng.uniform(0, 360))
+            if _solve_ata(p0, d0, p1, d1, 50.0) is None:
+                bad_ata += 1
+            if _solve_circular(p0, d0, p1, d1) is None:
+                antiparallel = np.dot(d0 + d1, d0 + d1) < 1e-6
+                facing = antiparallel and 1.0 - np.dot(D / dist, d0) < 1e-6
+                back2back = antiparallel and 1.0 + np.dot(D / dist, d0) < 1e-6
+                bad_circ += not (facing or back2back)
+        assert bad_ata == 0, f"{bad_ata}/{n} ata configs returned None"
+        assert bad_circ == 0, f"{bad_circ}/{n} circular configs returned unexpected None"
 
     def test_solve_aaa(self, subtests):
         def solve(d0, d1, p0=(-40.0, 0.0), p1=(40.0, 0.0), r=100.0):
@@ -2161,6 +2208,63 @@ class TestConnect:
             expected = 2 * 80 * (2.0 + 0.8) / 2 + (float(c.info["length"]) - 160) * 0.8
             assert area == pytest.approx(expected, rel=0.02)
 
+    def test_taper_lengths(self, subtests):
+        # The straight-taper features draw each width transition exactly
+        # *taper_length* long.  test_width_policy_profile pins plateau
+        # positions and taper midpoints (the width *profile*); this measures
+        # the taper *length* on the polygons (via the 10%->90% crossings), so
+        # a taper drawn at a wrong length with a right-placed midpoint fails.
+        T_TOL = 3.0  # um: the 10/90-crossing rescale + 0.5 um slice step
+
+        with subtests.test("three-width collinear: port + routing tapers are taper_length"):
+            # ports 2.0 -> taper(80) -> bend 0.8 -> taper(80) -> routing 3.0,
+            # mirrored back down.  Checked for both straight-body strategies.
+            for method in ("intersection", "ata"):
+                c = connect(make_port(center=(-400, 0), orientation=0, width=2.0),
+                            make_port(name="o2", center=(400, 0), orientation=180, width=2.0),
+                            method=method, radius=100, bend_width=0.8,
+                            routing_width=3.0, taper_length=80.0)
+                for x, w in [(-399.9, 2.0), (-320, 0.8), (0, 3.0), (320, 0.8), (399.9, 2.0)]:
+                    assert _width_at(c, LAYER, x=x) == pytest.approx(w, abs=0.05), (method, x)
+                assert _taper_span(c, LAYER, -401, -318, 2.0, 0.8) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, -322, -238, 0.8, 3.0) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, 238, 322, 3.0, 0.8) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, 318, 401, 0.8, 2.0) == pytest.approx(80, abs=T_TOL), method
+
+        with subtests.test("unequal ports: the common-width taper is taper_length"):
+            c = connect(make_port(center=(-400, 0), orientation=0, width=1.0),
+                        make_port(name="o2", center=(400, 0), orientation=180, width=3.0),
+                        method="ata", radius=100, taper_length=100.0)
+            assert _taper_span(c, LAYER, 295, 401, 1.0, 3.0) == pytest.approx(100, abs=T_TOL)
+
+        with subtests.test("direct collinear unequal widths: one taper_length taper at the thin port"):
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(-200, 0), orientation=0, width=0.5),
+                                 make_port(name="o2", center=(200, 0), orientation=180, width=2.0),
+                                 taper_length=100)
+            assert _taper_span(c, LAYER, -201, -95, 0.5, 2.0) == pytest.approx(100, abs=T_TOL)
+
+        with subtests.test("intersection corner routing_width: both legs widen, tapers taper_length"):
+            # L-shaped route (port1 east, port2 south): routing_width widens
+            # each straight leg to 3.0 and tapers back to the 0.8 bend width
+            # before the fillet, up-taper on leg1 and down-taper into port2.
+            c = connect(make_port(center=(-400, 0), orientation=0, width=0.8),
+                        make_port(name="o2", center=(400, 300), orientation=270, width=0.8),
+                        method="intersection", radius=100, routing_width=3.0,
+                        taper_length=80.0)
+            assert _width_at(c, LAYER, x=0) == pytest.approx(3.0, abs=0.05)      # leg1 widened
+            assert _width_at(c, LAYER, x=305) == pytest.approx(0.8, abs=0.05)    # back down before the bend
+            assert _width_at(c, LAYER, y=200) == pytest.approx(3.0, abs=0.05)    # leg2 widened
+            assert _taper_span(c, LAYER, -401, -318, 0.8, 3.0) == pytest.approx(80, abs=T_TOL)
+            assert _taper_span(c, LAYER, 218, 301, 3.0, 0.8, axis="y") == pytest.approx(80, abs=T_TOL)
+
+        with subtests.test("intersection corner: taper at the thin port is taper_length"):
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=2.0),
+                                 make_port(name="o2", center=(400, 300), orientation=270, width=0.5),
+                                 taper_length=100, bend=100.0)
+            assert _taper_span(c, LAYER, 195, 301, 2.0, 0.5, axis="y") == pytest.approx(100, abs=T_TOL)
+
     def test_routing_width_warns_for_circular_and_spline(self, subtests):
         # circular (abutting arcs) and spline have no straight to widen.
         for method in ("circular", "spline"):
@@ -2187,6 +2291,13 @@ class TestConnect:
                     c = fn()
                 assert_valid_component(c)
                 assert c.ports["o2"].width == pytest.approx(3.0)
+        with subtests.test("spline collinear tapers to the mean at mid-path"):
+            # The along-path taper is linear in width, so the collinear
+            # midpoint sits at the mean of the two port widths (1.0, 3.0).
+            with pytest.warns(UserWarning, match="taper"):
+                c = connect_spline(make_port(center=(-400, 0), orientation=0, width=1.0),
+                                   make_port(name="o2", center=(400, 0), orientation=180, width=3.0))
+            assert _width_at(c, LAYER, x=0) == pytest.approx(2.0, abs=0.05)
 
     def test_unequal_widths_straight_taper_default(self, subtests):
         # connect() defaults to a straight taper down to the smaller width before
