@@ -88,7 +88,7 @@ fin.add_ref(
     qrcode_array(
         array_offset=(0, 0),
         array_pitch=(600*6, 350*2),
-        array_size=(3, 6),
+        array_shape=(3, 6),
         pattern_name="DUV_v1",
         layer=Layers.label,
     )
