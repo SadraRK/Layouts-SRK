@@ -126,16 +126,33 @@ def stub(
 
     return c
 
-pad_pitch = 1860
+# Alp group standard
+ALP_PAD_PITCH = 1860
+
+# def resonator_straight(
+#     length=7500,
+#     crosssection_spec=None,
+#     phononic_shield_spec=phononic_shield,
+# ):
+#     pass
+
+# def resonator_180(
+#     radius=200,
+#     crosssection_spec=None,
+#     phononic_shield_spec=phononic_shield,
+# ):
+#     pass
 
 
 @gf.cell
 def resonator(
     wire_width=.2,
-    length=8000,
+    transition_length=50,
     stub_spec=stub,
     phononic_shield_spec=phononic_shield,
-    transition_length=50,
+    phononic_shield_bend_spec=phononic_shield,
+    length=7500,
+    radius=100,
 ):
     c = gf.Component()
 
@@ -152,7 +169,7 @@ def resonator(
 
     phononics = s.ports["p1"]
     phononic_length = (wire.center[0] - phononics.center[0])
-    c.add_ref(phononic_shield(phononic_length)).move(phononics.center)
+    c.add_ref(phononic_shield_spec(phononic_length)).move(phononics.center)
 
     g1 = s.ports["g1"]
     g1 = g1.extend((wire.center[0] - g1.center[0]), add_to_component=c)
@@ -160,8 +177,10 @@ def resonator(
     g2 = s.ports["g2"]
     g2 = g2.extend((wire.center[0] - g2.center[0]), add_to_component=c)
 
+
+
+
     # Actual resonator
-    c.add_ref(phononic_shield(length)).move(wire.center)
 
     g1 = s.ports["g1"]
 
@@ -174,13 +193,26 @@ def resonator(
     w1 = gf.Section(width=wg_width, offset=5.5/2, layer=Layers.wg)
     w2 = gf.Section(width=wg_width, offset=-5.5/2, layer=Layers.wg)
 
-    # segments = coplanar_segmented_electrode()
-
     cs = gf.CrossSection(
         sections=(s0, s1, s2, w1, w2),
     )
 
-    wire.extend(length, add_to_component=c, cross_section=cs)
+
+    N = 5
+
+    for i in range(N):
+        first_length = 200 if i == 0 else 0
+        c.add_ref(phononic_shield_spec(length+first_length)).rotate(wire.orientation).move(wire.center)
+        wire = wire.extend(length+first_length, add_to_component=c, cross_section=cs)
+
+        if i != N-1:
+            ang = 90 * (-1)**i
+            wire2 = wire.flipped().translated(0, 2*radius)
+            path = connect(wire, wire2.flipped(), method="circular", add_to_component=False)
+            c.add_ref(phononic_shield_bend_spec(path))
+            c.add_ref(gf.path.extrude(path, cross_section=cs))
+            wire = wire2
+
 
 
 
@@ -230,7 +262,7 @@ def resonator_coupled(
     # Hook up to coplanar pads
     pads_ = partial(pads_spec, coplanar_spec=feed_crosssection)
     for i, j in zip([-1, 1], [2,1]):
-        ref = c.add_ref(pads_()).move((0, i*pad_pitch/2))
+        ref = c.add_ref(pads_()).move((0, i*ALP_PAD_PITCH/2))
 
         connect(ref.ports["rf1"], s.ports[f"e{j}"], method="intersection", radius=400, cross_section=feed_crosssection, taper_length=None, add_to_component=c)
 

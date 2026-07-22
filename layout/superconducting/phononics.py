@@ -6,7 +6,7 @@ import numpy as np
 from functools import partial
 
 import gdsfactory as gf
-from gdsfactory.cross_section import CrossSectionSpec
+from gdsfactory.cross_section import CrossSectionSpec, ComponentAlongPath, CrossSection, Section
 
 from layout.core.layers import Layers
 
@@ -60,9 +60,11 @@ def phononic_shield(
 ):
     c = gf.Component()
 
+    if side != "both":
+        raise ValueError("Side must be 'both'. Other options are not yet implemented.")
+
     tether = tether_spec()
     tether_length = tether.ports["a2"].center[0] - tether.ports["a1"].center[0]
-    tether
 
     if path is None:
         path_is_linear = True
@@ -71,13 +73,41 @@ def phononic_shield(
         path_is_linear = True
         path_length = path
     else:
-        raise ValueError("Path must be None or a number.")
+        # raise ValueError("Path must be None or a number.")
+        path_is_linear = False
 
-    subtract_from = gf.components.rectangle(size=(pitch, tether_length), centered=False, layer=Layers.wg_doubleetch)
+    if path_is_linear:
+        subtract_from = gf.components.rectangle(size=(pitch, tether_length), centered=False, layer=Layers.wg_doubleetch)
 
-    subtract_with = gf.Component(c.name + "_subtract_with")
-    subtract_with.add_ref(tether).rotate(90).move((0, 0))
-    subtract_with.add_ref(tether).rotate(90).move((pitch, 0))
+        subtract_with = gf.Component(c.name + "_subtract_with")
+        subtract_with.add_ref(tether).rotate(90).move((0, 0))
+        subtract_with.add_ref(tether).rotate(90).move((pitch, 0))
+    else:
+        offset = (gap + tether_length) / 2
+        layer = Layers.wg_doubleetch
+        s0 = gf.Section(width=1, offset=0, layer=layer, port_names=("o1", "o2"))
+        s1 = gf.Section(width=tether_length, offset=offset, layer=layer, port_names=("o1", "o2"))
+        s2 = gf.Section(width=tether_length, offset=-offset, layer=layer)
+
+        cs_from = gf.CrossSection(
+            sections=(s1, s2),
+        )
+        subtract_from = gf.path.extrude(path, cross_section=cs_from)
+
+        # Round pitch to give an integer number of tethers along the path.
+        # 1e-5 is hack to make sure last tether is placed.
+        pathlength = path.length()
+        pitch_ = pathlength / np.floor(pathlength / pitch) - 1e-5
+
+        tethers = gf.Component(c.name + "_tethers")
+        tethers.add_ref(tether).rotate(90).move((0, gap/2))     # TODO: sides
+        tethers.add_ref(tether).rotate(-90).move((0, -gap/2))
+
+        cs_with = gf.CrossSection(
+            sections=(s0,),
+            components_along_path=(ComponentAlongPath(component=tethers, spacing=pitch_),),
+        )
+        subtract_with = gf.path.extrude(path, cross_section=cs_with)
 
     # Create tethers along the path
 
@@ -106,5 +136,8 @@ def phononic_shield(
 
         for i in range(int(path_length/pitch)):
             c.add_ref(unit_cell).move((i*pitch, 0))
+    else:
+        c.add_ref(void)
+        # c.add_ref(subtract_with)
 
     return c
