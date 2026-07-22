@@ -103,10 +103,10 @@ class TestResonators:
             assert (large.top - large.bottom) > (small.top - small.bottom)
 
         with subtests.test("metal=0 has no gold"):
-            assert tuple(Layers.gold1) not in {tuple(l) for l in ring_point(radius=80, metal=0).layers}
+            assert tuple(Layers.metal1) not in {tuple(l) for l in ring_point(radius=80, metal=0).layers}
 
         with subtests.test("metal>0 adds gold"):
-            assert tuple(Layers.gold1) in {tuple(l) for l in ring_point(radius=80, metal=10).layers}
+            assert tuple(Layers.metal1) in {tuple(l) for l in ring_point(radius=80, metal=10).layers}
 
     def test_TestDeepRT(self, subtests):
         with subtests.test("builds via v4 (v5 never existed)"):
