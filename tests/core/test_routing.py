@@ -1984,7 +1984,8 @@ class TestConnect:
 
         with subtests.test("each method builds geometry with o1/o2 ports"):
             # radius=50: small enough for the spline's head-on arrival to fit.
-            for method in ("intersection", "ata", "circular", "spline"):
+            for method in ("intersection", "ata", "circular", "spline",
+                           "manhattan", "linear"):
                 c = connect(p1, p2, method=method, radius=50)
                 assert_valid_component(c)
                 assert_has_ports(c, "o1", "o2")
@@ -2002,12 +2003,49 @@ class TestConnect:
             with pytest.raises(ValueError, match="bend_width"):
                 connect(p1, p2, method="ata", bend_width=0.0, radius=100)
 
-        with subtests.test("cross_section is warned about + ignored for intersection/spline"):
-            for method in ("intersection", "spline"):
-                with pytest.warns(UserWarning, match="cross_section"):
-                    c = connect(p1, p2, method=method, radius=50,
-                                cross_section="strip")
-                assert_valid_component(c)
+        with subtests.test("cross_section honored (no warn, draws cladding) for every method"):
+            def layers(c):
+                return set(c.get_polygons().keys())
+
+            def wg_bbox(c):
+                # Core-WG-layer (port layer) bounds; a flipped/backwards segment
+                # shifts these by hundreds of um.
+                pts = [pt for polys in c.get_polygons().get(gf.get_layer(LAYER), [])
+                       for pt in polys.each_point_hull()]
+                return (min(p.x for p in pts), min(p.y for p in pts),
+                        max(p.x for p in pts), max(p.y for p in pts))
+
+            for method in ("intersection", "spline", "linear", "ata",
+                           "circular", "manhattan"):
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    rib = connect(p1, p2, method=method, radius=50, cross_section="rib")
+                plain = connect(p1, p2, method=method, radius=50)
+                assert not any("only supported" in str(x.message) for x in w), method
+                assert_valid_component(rib)
+                # 'rib' adds a slab layer the bare port-layer route does not draw.
+                assert layers(rib) - layers(plain), method
+                # cross-section must not move/flip any segment: the core WG
+                # footprint tracks the plain route (nm units; 5 um tolerance).
+                assert np.allclose(wg_bbox(rib), wg_bbox(plain), atol=5000), method
+
+        with subtests.test("add_to_component=False returns the centerline gf.Path"):
+            for method in ("intersection", "ata", "circular", "spline",
+                           "manhattan", "linear"):
+                path = connect(p1, p2, method=method, radius=50, add_to_component=False)
+                assert isinstance(path, gf.Path), method
+                assert float(path.length()) > 0, method
+                # the path length matches the drawn route.
+                comp = connect(p1, p2, method=method, radius=50)
+                assert abs(float(path.length()) - float(comp.info["length"])) < 1.0, method
+
+        with subtests.test("width params are ignored (with a warning) for a path return"):
+            for kw in ({"cross_section": "rib"}, {"bend_width": 0.8},
+                       {"routing_width": 2.0}):
+                with pytest.warns(UserWarning, match="ignored for a path return"):
+                    path = connect(p1, p2, method="ata", radius=50,
+                                   add_to_component=False, **kw)
+                assert isinstance(path, gf.Path)
 
         with subtests.test("deprecated method alias 'route0' still dispatches"):
             c = connect(p1, p2, method="route0", radius=50)
