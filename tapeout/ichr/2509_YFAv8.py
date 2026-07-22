@@ -408,9 +408,9 @@ def YFAv8(version="qswitch", multi=False):
 
     # Logos
     for x in [-1, 0, 1]:
-        c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, 0))
+        c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, 0))
         if version != "recycling" and x == -1:
-            c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, -2925))
+            c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, -2925))
 
 
     if version == "recycling" and multi:

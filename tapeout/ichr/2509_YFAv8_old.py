@@ -86,7 +86,7 @@ def YFAv8(version="recycling"):
 
     # Logos
     for x in [-1, 0, 1]:
-        c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, pad_pitch/2))
+        c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, pad_pitch/2))
 
     return c
 
