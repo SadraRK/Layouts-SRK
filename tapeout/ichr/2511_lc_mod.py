@@ -69,7 +69,7 @@ def lc_electrodes(
         for x in segment_centers:
             r = gf.components.rectangle(
                 size=(s_length if y == 1 else segment_pitch, width),
-                layer=Layers.gold1,
+                layer=Layers.metal1,
             )
             rect = c.add_ref(r)
             rect.x = x
@@ -98,13 +98,13 @@ def lc_electrodes(
                     # Thicken wire and add
                     cross_section = gf.cross_section.strip(
                         width=bus_width,
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                     )
                     wire = gf.path.extrude(path, cross_section)
 
                     c.add_ref(wire)
 
-                    c.add_port(gf.Port("e" + str(i), orientation=90, center=fin, width=bus_width, layer=Layers.gold1))
+                    c.add_port(gf.Port("e" + str(i), orientation=90, center=fin, width=bus_width, layer=Layers.metal1))
             else:
                 for i, x in enumerate(wire_centers):
                     dx = x_fin - x
@@ -121,13 +121,13 @@ def lc_electrodes(
                     # Thicken wire and add
                     cross_section = gf.cross_section.strip(
                         width=bus_width,
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                     )
                     wire = gf.path.extrude(path, cross_section)
 
                     c.add_ref(wire)
 
-                    c.add_port(gf.Port("e" + str(i), orientation=0, center=fin, width=bus_width, layer=Layers.gold1))
+                    c.add_port(gf.Port("e" + str(i), orientation=0, center=fin, width=bus_width, layer=Layers.metal1))
 
 
         # Make bent tapers out at ends.
@@ -136,7 +136,7 @@ def lc_electrodes(
                 angle=20,
                 cross_section=gf.cross_section.strip(
                     width=width,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                 ),
                 radius=150 - width,
             )
@@ -237,14 +237,14 @@ for fname in fnames:
 
                 cross_section = gf.cross_section.strip(
                     width=12,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                 )
                 wire = gf.path.extrude(path, cross_section)
                 c.add_ref(wire)
 
                 marker = gf.components.rectangle(
                     size=(pad_pitch-40, 2*pad_pitch),
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                     centered=True,
                 )
                 c.add_ref(marker).move(pad)
@@ -264,7 +264,7 @@ for fname in fnames:
                 path = gf.path.Path(path)
                 cross_section = gf.cross_section.strip(
                     width=40,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                 )
                 c.add_ref(gf.path.extrude(path, cross_section))
 
@@ -322,14 +322,14 @@ for fname in fnames:
 
                 cross_section = gf.cross_section.strip(
                     width=12,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                 )
                 wire = gf.path.extrude(path, cross_section)
                 c.add_ref(wire)
 
                 marker = gf.components.rectangle(
                     size=(pad_pitch-40, 2*pad_pitch),
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                     centered=True,
                 )
                 c.add_ref(marker).move(pad)
@@ -350,7 +350,7 @@ for fname in fnames:
                     path = gf.path.Path(path)
                     cross_section = gf.cross_section.strip(
                         width=25,
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                     )
                     c.add_ref(gf.path.extrude(path, cross_section))
 
@@ -401,14 +401,14 @@ for fname in fnames:
 
                     cross_section = gf.cross_section.strip(
                         width=12,
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                     )
                     wire = gf.path.extrude(path, cross_section)
                     c.add_ref(wire)
 
                     marker = gf.components.rectangle(
                         size=(pad_pitch-40, 2*pad_pitch),
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                         centered=True,
                     )
                     c.add_ref(marker).move(pad)
@@ -436,14 +436,14 @@ for fname in fnames:
 
                     cross_section = gf.cross_section.strip(
                         width=12,
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                     )
                     wire = gf.path.extrude(path, cross_section)
                     c.add_ref(wire)
 
                     marker = gf.components.rectangle(
                         size=(pad_pitch-40, 2*pad_pitch),
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                         centered=True,
                     )
                     c.add_ref(marker).move(pad)
@@ -456,7 +456,7 @@ for fname in fnames:
                 c.add_ref(
                     gf.components.rectangle(
                         size=(50, (225 if i == 5 else 100)),
-                        layer=Layers.gold1,
+                        layer=Layers.metal1,
                         centered=False,
                     )
                 ).move((x - l/2 + 100, y+10))
@@ -467,7 +467,7 @@ for fname in fnames:
                 path = gf.path.Path(path)
                 cross_section = gf.cross_section.strip(
                     width=50,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                 )
                 c.add_ref(gf.path.extrude(path, cross_section))
 
@@ -484,31 +484,31 @@ for fname in fnames:
         path = gf.path.Path(path)
         cross_section = gf.cross_section.strip(
             width=380,
-            layer=Layers.gold1,
+            layer=Layers.metal1,
         )
         c.add_ref(gf.path.extrude(path, cross_section))
 
         c.add_ref(
-            get_cal(width=500, layer=Layers.gold1)
+            get_cal(width=500, layer=Layers.metal1)
         ).move((1.5e3, -.5e3))
 
         add_coordinate_qrcode(
             c,
             (.5e3, -.5e3),
             pattern_name=fname + "_lc",
-            layer=Layers.gold1,
+            layer=Layers.metal1,
             scale=10,
         )
     elif fname == "YFAv4_240923_AsymAMPMPMDC_WG27cm_v1":
         c.add_ref(
-            get_cal(width=500, layer=Layers.gold1)
+            get_cal(width=500, layer=Layers.metal1)
         ).move((-12.5e3, 700))
 
         add_coordinate_qrcode(
             c,
             (-13.5e3, 700),
             pattern_name=fname + "_lc",
-            layer=Layers.gold1,
+            layer=Layers.metal1,
             scale=10,
         )
     else:
@@ -523,19 +523,19 @@ for fname in fnames:
         path = gf.path.Path(path)
         cross_section = gf.cross_section.strip(
             width=400,
-            layer=Layers.gold1,
+            layer=Layers.metal1,
         )
         c.add_ref(gf.path.extrude(path, cross_section))
 
         c.add_ref(
-            get_cal(width=500, layer=Layers.gold1)
+            get_cal(width=500, layer=Layers.metal1)
         ).move((-5.5e3, -1.5e3))
 
         add_coordinate_qrcode(
             c,
             (-4e3, -1.5e3),
             pattern_name=fname + "_lc",
-            layer=Layers.gold1,
+            layer=Layers.metal1,
             scale=10,
         )
 
@@ -543,7 +543,7 @@ for fname in fnames:
         #     c,
         #     (-4e3, -2e3),
         #     pattern_name=fname + "_lc",
-        #     layer=Layers.gold1,
+        #     layer=Layers.metal1,
         #     scale=5,
         # )
 
@@ -554,7 +554,7 @@ for fname in fnames:
                 yy = -1.5e3 - y*200
                 wire = gf.components.rectangle(
                     size=(l+100, y),
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                     centered=True,
                 )
                 c.add_ref(wire).move((xx, yy))
@@ -567,7 +567,7 @@ for fname in fnames:
 
                 pad = gf.components.rectangle(
                     size=(400, 180),
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                     centered=True,
                 )
                 for s in [-1, 1]:
@@ -613,14 +613,14 @@ for port in elec.ports.values():
 
     cross_section = gf.cross_section.strip(
         width=12,
-        layer=Layers.gold1,
+        layer=Layers.metal1,
     )
     wire = gf.path.extrude(path, cross_section)
     c.add_ref(wire)
 
     marker = gf.components.rectangle(
         size=(2*pad_pitch, pad_pitch-40),
-        layer=Layers.gold1,
+        layer=Layers.metal1,
         centered=True,
     )
     c.add_ref(marker).move(pad)
@@ -631,7 +631,7 @@ for port in elec.ports.values():
 c.add_ref(
     gf.components.rectangle(
         size=(400, 3.75e3/2),
-        layer=Layers.gold1,
+        layer=Layers.metal1,
         centered=True,
     )
 ).move((-2.5e3, -3.75e3/4-10))
@@ -647,13 +647,13 @@ if False:
 
         r1 = gf.components.rectangle(
             size=(s, s),
-            layer=Layers.gold1,
+            layer=Layers.metal1,
             centered=True,
         )
 
         c1 = gf.components.rectangle(
             size=(10, 150),
-            layer=Layers.gold1,
+            layer=Layers.metal1,
             centered=True,
         )
 
@@ -661,7 +661,7 @@ if False:
         rect2 = c.add_ref(r1).move((0, 60))
         connect = c.add_ref(c1)
 
-        c.add_label(text=label, position=(0,0), layer=(Layers.gold1[0], 2))
+        c.add_label(text=label, position=(0,0), layer=(Layers.metal1[0], 2))
 
         return c
 
@@ -681,7 +681,7 @@ if False:
                     c,
                     (x*1e3, y*1e3),
                     pattern_name=fname,
-                    layer=Layers.gold1,
+                    layer=Layers.metal1,
                     scale=5,
                 )
 

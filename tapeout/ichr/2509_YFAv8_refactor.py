@@ -1,0 +1,506 @@
+import numpy as np
+from functools import partial
+
+import sys, os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+
+from layout.core.markers import marker_ebl
+from layout.core.routing import route0, connect  # extend/bend_*/flipped are gf.Port methods
+from layout.core.ports import Port  # factory: Port(center, orientation, ...), resolves layer tuples
+from layout.core.logos import get_cal, get_mj
+from layout.core.layers import Layers
+from layout.core.qrcodes import qrcode, add_coordinate_qrcode
+
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
+from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
+from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
+from layout.components.resonators import racetrack, ring_point
+from layout.components.gratings import grating, test_grating
+
+import gdsfactory as gf
+
+name = __file__.split("/")[-1].split(".")[0]
+print(name)
+
+if True:
+#     pad_pitch = .5e3
+#     chip_shape = (3e4+1e3, 9e3)
+
+#     pm_length = 10e3
+#     am_length = 5e3
+#     q_switch_length = .5e3
+# else:
+    pad_pitch = 1.35e3
+    chip_shape = (3e4+1e3, 9e3)
+
+    pm_length = 3e4
+    am_length = 1.2e4 + 765/2.
+    am_length2 = 2.5e4
+    q_switch_length = 750 - (3060.2269213590835 - 2106)/2
+    q_switch_length_full = 1.5e3 - (4560.226921359084 - 4213)/2
+    q_switch_angles = list(np.arange(-3, 3.1, 2) + 27)
+
+    sm_width = .8
+    routing_width = 2
+    ec_width = 3
+    ec_length = 1e3
+    ec_spacing = 50
+
+fin = gf.Component(name)
+
+# @gf.cell
+def YFAv8(version="qswitch", multi=False):
+    c = gf.Component(name=name + "_" + version + ("_multi" if multi else ""))
+
+    yshift = 2e3 if (version == "recycling") else 0
+
+    # Chip outline
+    c.add_ref(gf.c.rectangle(size=(chip_shape[0], chip_shape[1]-yshift), centered=True, layer=(0,0))).move((0,-yshift/2))
+    # c.add_ref(gf.c.rectangle(size=(5e3,3e3), centered=True, layer=(0,0))).move((2.2e3-3e4/2,-2e3))
+
+    # Edge couplers
+    ec_gap = ec_spacing - ec_width
+    ec_cs = gf.cross_section.strip(width=ec_width, layer=Layers.wg)
+
+    ec_bottom0 = Port(
+        name="bottom", center=(-pm_length/2+2500 + 600, ec_length/2-chip_shape[1]/2),
+        orientation=-90, width=ec_width, layer=Layers.wg
+    )
+    ec_top0 = Port(
+        name="top", center=(-pm_length/2+600, chip_shape[1]/2-ec_length/2 - yshift),
+        orientation=90, width=ec_width, layer=Layers.wg
+    )
+
+    straight_array = partial(gf.components.straight_array, spacing=ec_gap, length=ec_length, cross_section=ec_cs)
+    ec_bottom = c.add_ref(straight_array(n=6)).connect("o2", ec_bottom0)
+    ec_top = c.add_ref(straight_array(n=3)).connect("o2", ec_top0)
+
+    pm_coplanar_spec = partial(coplanar, length=pm_length, waveguide_width=routing_width if multi else sm_width)
+
+    # Main devices
+    if version == "base":
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling_length=0, reverse=False))
+        # timelens.move((0, pad_pitch))
+    elif version == "recycling":
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, reverse=False))
+        # timelens.move((0, pad_pitch))
+    elif version in ["trap", "qswitch", "qswitch_full"]:
+        # timelens = c.add_ref(pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, reverse=True)).mirror_x(x=0)
+        timelens = c.add_ref(
+            pm_pm_trap(
+                coupler_spec=directional_coupler_straight,
+                crossing_spec=crossing_tapered,
+                coplanar_spec=pm_coplanar_spec,
+                am_length=am_length,
+                pad_pitch=pad_pitch,
+                reverse=True
+            )
+        ).mirror_x(x=0)
+    # elif version == "q-switch":
+    #     timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
+
+    if version in ["qswitch", "qswitch_full"]:
+        q_switch_length_this = q_switch_length if version == "qswitch" else q_switch_length_full
+        qsw = c.add_ref(
+            q_switch(
+                coplanar_spec=coplanar,
+                length=q_switch_length_this,
+            )
+        ).move((-(pm_length-q_switch_length_this)/2, 1.5*pad_pitch))
+
+
+        c.add_label(
+            "q_switch delay_angle: 27°",
+            qsw.center,
+        )
+
+        p_in = qsw.ports["in"].bend_north(add_to_component=c)
+
+        p_out = qsw.ports["out"].bind(c).bend_south().extend(200).bend_east()
+
+        p_out_target = timelens.ports["IN"].bend_north(add_to_component=c)
+        route0(c, p_out, p_out_target, taper_length=200, routing_width=routing_width)
+
+        # am1 = c.add_ref(
+        #     am(
+        #         coplanar_spec=partial(coplanar, length=am_length, sides=[1])
+        #     )
+        # ).move(((pm_length-am_length)/2, 1.5*pad_pitch))
+
+    if version == "trap":
+        p_out_target = timelens.ports["IN"].bind(c).bend_north().extend(200).bend_west()
+        route0(
+            c,
+            p_out_target,
+            ec_top.ports["o1"].extend(200, new_width=sm_width, add_to_component=c),
+            # taper_length=200,
+            routing_width=routing_width
+        )
+
+    if version == "qswitch":
+        p_in = p_in.bend_west(add_to_component=c)
+        route0(
+            c,
+            p_in,
+            ec_top.ports["o1"].extend(200, new_width=sm_width, add_to_component=c),
+            # taper_length=200,
+            routing_width=routing_width
+        )
+        # route0(
+        #     c,
+        #     p_in, extend(ec_top.ports["o2"], taper_length=200, new_width=sm_width, add_to_component=c),
+        #     # taper_length=200,
+        #     routing_width=routing_width
+        # )
+
+    if version == "qswitch_full":
+        am2 = c.add_ref(
+            am_bent(
+                coupler_spec2=recycler,
+                coplanar_spec=partial(coplanar, length=am_length2, sides=[1], waveguide_width=sm_width)
+            )
+        ).move(((pm_length-am_length2)/2, 2.5*pad_pitch))
+
+        # 50 ohm termination
+        p = am2.ports["rf2"]
+        p = p.extend(pm_length/2 + p.center[0], add_to_component=c, cross_section=p.cross_section)
+        c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
+
+        # Optical in
+        p_ul = am2.ports["ul"].bend_to(240, add_to_component=c)
+        p_ll = am2.ports["ll"].bend_to(240, add_to_component=c)
+
+        p_ul_target = ec_top.ports["o1"].bind(c).extend(200, new_width=sm_width).bend_east()
+        p_ll_target = ec_top.ports["o2"].bind(c).extend(200, new_width=sm_width).extend(10).bend_east()
+
+        route0(c, p_ul, p_ul_target, routing_width=routing_width)
+        route0(c, p_ll, p_ll_target, routing_width=routing_width)
+
+        # Optical out
+        p_ur = am2.ports["ur"].bend_south(add_to_component=c)
+        p_lr = am2.ports["lr"].bend_south(add_to_component=c)
+
+        p_in_target = Port(
+            name="qsw_in_target",
+            center=(3000-880-(pm_length)/2, 2.2*pad_pitch-10),
+            orientation=180,
+            width=p_in.width,
+            layer=p_in.layer,
+        )
+        route0(c, p_in, p_in_target)
+        route0(c, p_in_target.flipped(), p_lr, routing_width=routing_width)
+
+        p_bypass_target = Port(
+            name="qsw_in_target",
+            center=(-(pm_length)/2, 2.2*pad_pitch),
+            orientation=0,
+            width=p_in.width,
+            layer=p_in.layer,
+        )
+        route0(c, p_ur, p_bypass_target)
+
+    # Handle dispersive element
+    bragg_x = 0
+    if version == "recycling":
+        bragg_x = timelens.ports["o2"].center[0]-200
+        bragg_mir = False
+    else:
+        # bragg_x = timelens.ports["o2"].center[0]+200
+        bragg_x = timelens.ports["bypass"].center[0]
+        bragg_mir = True
+
+    period_span = .016 # 30 nm bandwidth
+    if version != "recycling":
+        period_span *= 5
+
+    bragg = c.add_ref(
+        dispersive_element(bragg=partial(ramped_chirped_bragg, period_span=period_span))
+    )
+
+    if bragg_mir:
+        bragg.mirror_x(x=0)
+    dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
+    bragg.move(bragg.ports["o1"].center, (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
+    # bragg.o2 and timelens.OUT both face the same way — route0 (single bend)
+    # can't; the arc-tangent-arc router handles same-orientation ports.
+    connect(bragg.ports["o2"], timelens.ports["OUT"], method="ata", radius=200,
+            taper_length=200, routing_width=routing_width, add_to_component=c)
+
+        # route0(c, bragg.ports["o1"], c1.ports["wg2"])
+
+    # Handle nonlinear element
+    if bragg_mir:
+        pad = 40
+        size = (26e3,500)
+        shift_y = 0
+        shift_x = 2e3
+        c.add_ref(gf.c.rectangle(size=size, centered=True, layer=Layers.via)).move((shift_x,shift_y-2.5*pad_pitch))
+        c.add_ref(gf.c.rectangle(size=(size[0]+pad,size[1]+pad), centered=True, layer=Layers.wg_doubleetch)).move((shift_x,shift_y-2.5*pad_pitch))
+
+        p = Port(
+            name="nonlinear", center=(shift_x-size[0]/2-200, shift_y-2.5*pad_pitch),
+            orientation=180, width=1.6, layer=(10,0)
+        )
+        route0(c, bragg.ports["o1"], p.flipped(), taper_length=200)
+    else:
+        resonator = c.add_ref(
+            racetrack()
+        )
+        resonator_target = Port(
+            name="target",
+            orientation=270,
+            center=(bragg_x, -2.5*pad_pitch),
+            layer=Layers.wg,
+            width=.8
+        )
+        resonator.move(resonator.ports["out1"].center, resonator_target.center)
+        route0(c, bragg.ports["o1"], resonator.ports["in1"], taper_length=200)
+
+    # supercontinuum = c.add_ref(
+    #     gf.components.spiral_racetrack(
+    #         cross_section=gf.cross_section.strip(width=1.6, layer=Layers.wg),
+    #         spacings=tuple(20 * np.ones(5)),
+    #         min_radius=200,
+    #         straight_length=3e4-6500
+    #     )
+    # ).move((-1e4+300, -1.5*pad_pitch))
+
+    # Device connections
+    # route0(c, timelens.ports["o2"].rotate(180), bragg.ports["o2"])
+    # route0(c, supercontinuum.ports["o2"], bragg.ports["o1"])
+
+    # Edge coupler connections
+    taper_length=200
+    route0(
+        c,
+        ec_bottom.ports["o5"].extend(taper_length, sm_width, add_to_component=c),
+        bragg.ports["o4" if bragg_mir else "o3"],
+        taper_length=taper_length
+    )
+    route0(
+        c,
+        ec_bottom.ports["o4"].extend(taper_length, sm_width, add_to_component=c),
+        bragg.ports["o3" if bragg_mir else "o4"],
+        taper_length=taper_length
+    )
+
+    if bragg_mir:
+        route0(c, ec_bottom.ports["o6"], p, taper_length=200)
+    else:
+        p = resonator.ports["out1"].bind(c).extend(200).bend_east()
+        route0(c, p, ec_bottom.ports["o3"], taper_length=200)
+        # route0(c, ec_bottom.ports["o1"], supercontinuum.ports["o1"], taper_length=taper_length)
+
+    if version == "recycling":
+        route0(c, ec_bottom.ports["o6"].extend(taper_length, sm_width, add_to_component=c), timelens.ports["o3"], taper_length=taper_length)
+        route0(c, ec_top.ports["o2"], timelens.ports["o0"], taper_length=taper_length)
+        route0(c, ec_top.ports["o1"], timelens.ports["o1"], taper_length=taper_length)
+
+    if version != "recycling":
+        ang = q_switch_angles.pop()
+        test_pulsed = c.add_ref(
+            am_bent_qswitch_test(
+                q_switch_spec=partial(q_switch, length=q_switch_length_full, delay_angle=ang),
+                coplanar_spec=partial(coplanar, waveguide_width=sm_width),
+                pad_pitch=pad_pitch
+            )
+        ).move((-pm_length/2, -2.25e3))
+
+        c.add_label(
+            "q_switch delay_angle: %.1f°" % ang,
+            test_pulsed.center,
+        )
+    else:
+        test_pulsed = None
+
+    # Bypass ports
+    if True: #version != "recycling":
+        for i in (range(2) if version != "recycling" else [1]):
+            port_in = Port(
+                name=f"bypass_in_{i+1}",
+                center=(-pm_length/2, 2.2*pad_pitch + i*10 + (-1750 if version == "recycling" else 0)),
+                orientation=180,
+                width=sm_width,
+                layer=Layers.wg,
+            )
+            port_mid = Port(
+                name=f"bypass_mid_{i+1}",
+                center=(-pm_length/2 + 230 - 600 - i*10 + (150 if version == "recycling" else 0), 0),
+                orientation=-90,
+                width=sm_width,
+                layer=Layers.wg,
+            )
+            port_out = Port(
+                name=f"bypass_out_{i+1}",
+                center=(-pm_length/2, -pad_pitch - i*10 + (-2500 + 75 if version == "recycling" else 0)),
+                orientation=0,
+                width=sm_width,
+                layer=Layers.wg,
+            )
+
+            route0(c, port_in, port_mid.flipped())
+            route0(c, port_mid, port_out.flipped())
+
+            taper_length=200
+
+            if version == "recycling":
+                route0(c, ec_top.ports["o3"].extend(taper_length, sm_width, add_to_component=c), port_in.flipped())
+                route0(c, ec_bottom.ports["o2"], port_out)
+            else:
+                if i == 1:
+                    route0(
+                        c,
+                        port_out,
+                        test_pulsed.ports["i1"].bend_north(add_to_component=c),
+                        taper_length=taper_length
+                    )
+
+                    route0(
+                        c,
+                        ec_bottom.ports["o1"].extend(taper_length, sm_width, add_to_component=c),
+                        test_pulsed.ports["o2"],
+                        taper_length=taper_length
+                    )
+
+                    port_out = test_pulsed.ports["o1"]
+
+                route0(
+                    c,
+                    ec_bottom.ports[f"o{3-i}"].extend(taper_length, sm_width, add_to_component=c),
+                    port_out,
+                    taper_length=taper_length
+                )
+
+                if i == 1:
+                    route0(
+                        c,
+                        ec_top.ports["o3"].extend(taper_length, sm_width, add_to_component=c),
+                        port_in.flipped(),
+                        taper_length=taper_length
+                    )
+                if i == 0 and version == "trap":
+                    route0(
+                        c,
+                        ec_top.ports["o2"].extend(taper_length, sm_width, add_to_component=c),
+                        port_in.flipped(),
+                        taper_length=taper_length
+                    )
+
+
+    # Logos
+    for x in [-1, 0, 1]:
+        c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, 0))
+        if version != "recycling" and x == -1:
+            c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, -2925))
+
+
+    if version == "recycling" and multi:
+        c.add_ref(get_mj(layer=Layers.wg)).move((15e3, -4000))
+
+    return c
+
+@gf.cell
+def grating_tests():
+    c = gf.Component()
+
+    N = 12
+
+    xx = np.arange(-(N/2-.5), (N/2-.5)+1) * pad_pitch*0.5
+    yy = np.arange(-pad_pitch*1.25, pad_pitch*1.25+1, pad_pitch*0.5)
+
+    metal_options = [0, -3.7, 5]
+    gap_options = np.arange(.6, 1.2, 0.1)
+
+    for i in range(6):
+        for j, y in enumerate(yy):
+            x = xx[i]
+            dev = c.add_ref(
+                test_grating(
+                    device=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
+                    reduce_etaloning=i // 3,
+                    label=f"grating\nreduce_etaloning={i // 3}\n\nring\nmetal={metal_options[i % 3]}\ngap={gap_options[j]:.2f}"
+                )
+            )
+            dev.move((x, y))
+
+    bias = np.arange(-2.5, 3, 1) * .05
+
+    for i in range(6):
+        for j, y in enumerate(yy):
+            x = xx[i+6]
+            dev = c.add_ref(
+                test_grating(
+                    grating=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
+                    device=ring_point,
+                    reduce_etaloning=False,
+                    label=f"grating\nbias_period={bias[i]:.2f}\nbias_gap={bias[j]:.2f}"
+                )
+            )
+            dev.move((x, y))
+
+    return c
+
+def qrcode_array(subname="default", shift=(0, 0)):
+    c = gf.Component(name="qr_" + subname)
+
+    dx = 5e3
+    dy = pad_pitch*2
+
+    # for x in np.arange(-2.5, 3, 2):
+    #     for y in np.arange(-1, 2, 2):
+    for x in np.arange(-2.5, 3, 2.5):
+        for y in np.arange(-1, 2, 2):
+            add_coordinate_qrcode(
+                c,
+                (x*dx + shift[0], y*dy + shift[1]),
+                pattern_name=subname,
+                layer=Layers.label,
+            )
+
+    return c
+
+# fin.add_ref(
+#     marker_ebl()
+# )
+chips = [
+    fin.add_ref(YFAv8(version="trap", multi=True)),
+    fin.add_ref(YFAv8(version="trap")),
+    fin.add_ref(YFAv8(version="qswitch_full", multi=True)),
+    fin.add_ref(YFAv8(version="qswitch_full")),
+    fin.add_ref(YFAv8(version="recycling", multi=True)),
+    fin.add_ref(YFAv8(version="recycling")),
+]
+
+for i, chip in enumerate(chips):
+    # x = (i // 3) - .5
+    # y = (i % 3) - 1
+    x = (i % 2) - .5
+    y = (i // 2) - 1
+
+    yshift = - (2e3 if y == 1 else 0)
+
+    chip_shift = (x*(chip_shape[0] + 1e3), y*chip_shape[1] + 1e3)
+
+    chip.move(chip_shift)
+
+    fin.add_ref(
+        marker_ebl(chip_shape=(chip_shape[0], chip_shape[1] + yshift))
+    ).move(np.array(chip_shift) + (0, yshift/2))
+
+    fin.add_ref(
+        qrcode_array(
+            array_offset=tuple(np.array(chip_shift) + (0, yshift/4)),
+            pattern_name=chip.name
+        )
+    )
+
+    if i == 0:
+        fin.add_ref(
+            grating_tests()
+        ).move(chip_shift)
+
+    # break
+
+fin.show()
+fin.write_gds(name + ".gds", precision=1e-10)

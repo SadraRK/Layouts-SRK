@@ -1,3 +1,3 @@
 # Layout
 
-Yu group layout library using `gdsfactory`.
+Layout library using `gdsfactory`.
