@@ -234,7 +234,6 @@ def build_pdk(pdk_name):
     """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
     import gdsfactory as gf
     from layout.core.layers import layer as _layer
-    from layout.components import photonicspipeline as _pp
 
     tech = load_tech(pdk_name)
     design = tech.get("design", {})
@@ -262,7 +261,7 @@ def build_pdk(pdk_name):
     for path in folder.glob("*.h5"):
         if path.stem in cells:
             raise ValueError("PDK {!r}: {!r} is both a component and an element.".format(pdk_name, path.stem))
-        cells[path.stem] = functools.partial(_pp.load_element, pdk_name, path.stem)
+        cells[path.stem] = functools.partial(load_element, pdk_name, path.stem)
         n_elements += 1
     _logger().debug("resolved pdk cells for {}: {}", pdk_name, sorted(cells))
     _logger().info("built pdk {!r}: {} components, {} elements, {} cross-sections from {}",

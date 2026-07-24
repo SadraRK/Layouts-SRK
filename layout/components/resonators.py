@@ -33,7 +33,7 @@ NLRT_gap = 1.05
 # Helper functions converted from PHIDL to gdsfactory
 
 @gf.cell
-def path(path_w: float = 1, path_len: float = 10, layer=Layers.wg, orientation: int = 0):
+def path(width: float = 1, length: float = 10, layer=Layers.wg, orientation: int = 0):
     """
     Creates a rectangular waveguide path with ports.
     Converted from Chunho's PHIDL path function.
@@ -41,26 +41,26 @@ def path(path_w: float = 1, path_len: float = 10, layer=Layers.wg, orientation: 
     c = gf.Component()
 
     # Create rectangle
-    c.add_polygon([(0, 0), (path_len, 0), (path_len, path_w), (0, path_w)], layer=layer)
+    c.add_polygon([(0, 0), (length, 0), (length, width), (0, width)], layer=layer)
 
     if orientation == 90:
-        c.add_port(name='d', center=[0, path_w/2], width=path_w, orientation=180, layer=layer)
-        c.add_port(name='u', center=[path_len, path_w/2], width=path_w, orientation=0, layer=layer)
-        c.add_port(name='l', center=[path_len/2, path_w], width=path_len, orientation=90, layer=layer)
-        c.add_port(name='r', center=[path_len/2, 0], width=path_len, orientation=-90, layer=layer)
+        c.add_port(name='d', center=[0, width/2], width=width, orientation=180, layer=layer)
+        c.add_port(name='u', center=[length, width/2], width=width, orientation=0, layer=layer)
+        c.add_port(name='l', center=[length/2, width], width=length, orientation=90, layer=layer)
+        c.add_port(name='r', center=[length/2, 0], width=length, orientation=-90, layer=layer)
         c.rotate(angle=90, center=[0, 0])
         ends = ('d', 'u')
     else:
-        c.add_port(name='l', center=[0, path_w/2], width=path_w, orientation=180, layer=layer)
-        c.add_port(name='r', center=[path_len, path_w/2], width=path_w, orientation=0, layer=layer)
-        c.add_port(name='u', center=[path_len/2, path_w], width=path_len, orientation=90, layer=layer)
-        c.add_port(name='d', center=[path_len/2, 0], width=path_len, orientation=-90, layer=layer)
+        c.add_port(name='l', center=[0, width/2], width=width, orientation=180, layer=layer)
+        c.add_port(name='r', center=[length, width/2], width=width, orientation=0, layer=layer)
+        c.add_port(name='u', center=[length/2, width], width=length, orientation=90, layer=layer)
+        c.add_port(name='d', center=[length/2, 0], width=length, orientation=-90, layer=layer)
         ends = ('l', 'r')
 
     # The two end ports terminate the strip; the transverse ports are
     # placement helpers and stay at pathlength 0.
     for name in ends:
-        c.ports[name].info["pathlength"] = float(path_len)
+        c.ports[name].info["pathlength"] = float(length)
 
     return c
 
@@ -116,7 +116,7 @@ def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, ga
 
 @gf.cell
 def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
-                                 taperlength: float = 200, radius: float = 88, layer=Layers.ring,
+                                 taper_length: float = 200, radius: float = 88, layer=Layers.ring,
                                  use_eff: bool = True, p: float = 1):
     """
     Creates a non-uniform racetrack ring with tapered sections (version 4).
@@ -131,14 +131,14 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
 
     dy = (bend1.ysize - width1) / 2
 
-    bend1.rotate(180).move((-ring_x_len/2 - taperlength, dy))
-    bend2.move((ring_x_len/2 + taperlength, -dy))
+    bend1.rotate(180).move((-ring_x_len/2 - taper_length, dy))
+    bend2.move((ring_x_len/2 + taper_length, -dy))
 
     c.flatten()
 
     loop_length = 2 * float(bend.info.length)
     for pairs in [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]:
-        loop_length += connect_intersection(c, pairs[0], pairs[1], taper_length=taperlength, routing_width=width2)
+        loop_length += connect_intersection(c, pairs[0], pairs[1], taper_length=taper_length, routing_width=width2)
     # # Connect back to start
 
     logger.debug("nonuniform_ring_racetrack_v4 loop_length={:.4f}", loop_length)
@@ -163,7 +163,7 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
 
 @gf.cell
 def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
-                                 taperlength: float = 200, radius: float = 88, layer=Layers.ring,
+                                 taper_length: float = 200, radius: float = 88, layer=Layers.ring,
                                  use_eff: bool = True, p: float = 1):
     """
     Creates a non-uniform racetrack ring with tapered sections (version 3).
@@ -187,10 +187,10 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
     bend2 = c.add_ref(bend)
 
     # Tapered sections
-    taper1 = c.add_ref(gf.components.taper(length=taperlength, width1=width1, width2=width2, layer=layer))
-    taper2 = c.add_ref(gf.components.taper(length=taperlength, width1=width2, width2=width1, layer=layer))
-    taper3 = c.add_ref(gf.components.taper(length=taperlength, width1=width1, width2=width2, layer=layer))
-    taper4 = c.add_ref(gf.components.taper(length=taperlength, width1=width2, width2=width1, layer=layer))
+    taper1 = c.add_ref(gf.components.taper(length=taper_length, width1=width1, width2=width2, layer=layer))
+    taper2 = c.add_ref(gf.components.taper(length=taper_length, width1=width2, width2=width1, layer=layer))
+    taper3 = c.add_ref(gf.components.taper(length=taper_length, width1=width1, width2=width2, layer=layer))
+    taper4 = c.add_ref(gf.components.taper(length=taper_length, width1=width2, width2=width1, layer=layer))
 
     # Position components to form racetrack
     # This is a simplified layout - the original is more complex
@@ -215,7 +215,7 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
     # Exact drawn round-trip length: two straights, two 180-deg bends, four
     # tapers.  The ports above are floating placement helpers (pathlength 0),
     # so the loop length lives on the component instead.
-    c.info["length"] = float(2 * ring_x_len + 2 * bend.info.length + 4 * taperlength)
+    c.info["length"] = float(2 * ring_x_len + 2 * bend.info.length + 4 * taper_length)
 
     return c
 
@@ -258,7 +258,7 @@ def racetrack(
         width1=width_ring,
         width2=width_arm,
         ring_x_len=ring_x_len1,
-        taperlength=taper_length,
+        taper_length=taper_length,
         radius=RT_radius,
         layer=Layers.ring,
         use_eff=True,
@@ -326,7 +326,7 @@ def TestDeepRT():
                 width1=NLRT_wg_ring3,
                 width2=NLRT_wg_ring4,
                 ring_x_len=ring_x_len1,
-                taperlength=taperlength1,
+                taper_length=taperlength1,
                 radius=RT_radius,
                 layer=Layers.ring,
                 use_eff=True,

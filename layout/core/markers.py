@@ -59,7 +59,7 @@ def marker_cross_array(marker_x = 4500, marker_y = 3300, arm_length = 150, arm_w
     return c
 
 @gf.cell
-def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(2, 0)):
+def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=Layers.label, layer2=Layers.globalmarker):
     """
     Creates lithography calipers
 
@@ -97,7 +97,7 @@ def caliperarm(angle=0, num_notches = 10, notch_width=1, layer1=(1, 0), layer2=(
     return c
 
 @gf.cell
-def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
+def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=Layers.label, layer2=Layers.globalmarker):
     """
     Creates a caliper marker
     It has lithography calipers and a few other markers
@@ -150,7 +150,7 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=15, layer1=(1, 0), la
     return c
 
 @gf.cell
-def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1=(1, 0), layer2=(2, 0)):
+def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=15, layer1=Layers.label, layer2=Layers.globalmarker):
     """Four `calipermarker` copies at the chip corners (+-chip_shape/2)."""
     c = gf.Component()
     _place_at_corners(
@@ -164,7 +164,7 @@ def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, nu
     return c
 
 @gf.cell
-def recframe(arm_width = 2,square_size=50, layer1=(2, 0)):
+def recframe(arm_width = 2,square_size=50, layer1=Layers.globalmarker):
     D1 = gf.Component()
     D1 << gf.components.rectangle(size = (square_size, square_size), layer=layer1)
 

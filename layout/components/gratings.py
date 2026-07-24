@@ -31,20 +31,20 @@ def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
 
 @gf.cell
 def grating_loopback(
-    grating=grating,
-    device = None,
+    grating_spec=grating,
+    device_spec = None,
     reduce_etaloning: bool = True,
     separation = (-50, 50),
     label: "str | None" = None,
 ):
-    """Grating-to-grating loopback test structure, optionally through *device*.
+    """Grating-to-grating loopback test structure, optionally through *device_spec*.
 
     With ``reduce_etaloning`` a short tap coupler with radiating tapers is
     inserted so reflections do not etalon between the gratings.
     """
     c = gf.Component()
 
-    gra = grating()
+    gra = grating_spec()
 
     g1 = c.add_ref(gra).rotate(-90)
     g2 = c.add_ref(gra).rotate(180)
@@ -57,7 +57,7 @@ def grating_loopback(
 
     separation = np.array(separation, dtype=float)
 
-    if device is None:
+    if device_spec is None:
         length = 160 if reduce_etaloning else 30
         old = g1.center
         g1.move(g1.ports["o1"].center, (0, -length/2))
@@ -67,7 +67,7 @@ def grating_loopback(
         p = g1.ports["o1"].extend(length, add_to_component=c)
         # connect_intersection(c, g1.ports["o1"], g2.ports["o1"])
     else:
-        d = c.add_ref(device())
+        d = c.add_ref(device_spec())
         old = g1.center
         g1.connect("o1", d.ports["o2"])
         new = g1.center

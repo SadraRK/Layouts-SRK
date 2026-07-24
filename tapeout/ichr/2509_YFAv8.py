@@ -170,7 +170,7 @@ def YFAv8(version="qswitch", multi=False):
         # 50 ohm termination
         p = am2.ports["rf2"]
         p = extend(p, pm_length/2 + p.center[0], add_to_component=c, cross_section=p.cross_section)
-        c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
+        c.add_ref(coplanar_pads()).connect("rf1", p)
 
         # Optical in
         p_ul = am2.ports["ul"]
@@ -234,7 +234,7 @@ def YFAv8(version="qswitch", multi=False):
         period_span *= 5
 
     bragg = c.add_ref(
-        dispersive_element(bragg=partial(ramped_chirped_bragg, period_span=period_span))
+        dispersive_element(bragg_spec=partial(ramped_chirped_bragg, period_span=period_span))
     )
 
     if bragg_mir:
@@ -435,7 +435,7 @@ def grating_tests():
             x = xx[i]
             dev = c.add_ref(
                 test_grating(
-                    device=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
+                    device_spec=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
                     reduce_etaloning=i // 3,
                     label=f"grating\nreduce_etaloning={i // 3}\n\nring\nmetal={metal_options[i % 3]}\ngap={gap_options[j]:.2f}"
                 )
@@ -449,8 +449,8 @@ def grating_tests():
             x = xx[i+6]
             dev = c.add_ref(
                 test_grating(
-                    grating=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
-                    device=ring_point,
+                    grating_spec=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
+                    device_spec=ring_point,
                     reduce_etaloning=False,
                     label=f"grating\nbias_period={bias[i]:.2f}\nbias_gap={bias[j]:.2f}"
                 )

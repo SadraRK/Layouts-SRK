@@ -249,6 +249,12 @@ def get_intersection(port1, port2):
     return port1.center + t1 * np.array([np.cos(theta1), np.sin(theta1)])
 
 
+def _one_target(caller: str, other, x, y) -> None:
+    """Require exactly one of the ``other`` / ``x=`` / ``y=`` target forms."""
+    if (other is not None) + (x is not None) + (y is not None) != 1:
+        raise ValueError(f"{caller}: give exactly one of other=, x=, y=")
+
+
 def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     """Measure from *port* to a target: another port/point, or an axis line.
 
@@ -269,9 +275,7 @@ def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     ``ValueError`` if the port runs parallel to it).  Feed the result to
     `extend` — or use `extend_to` — to walk a port up to a target.
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("measure: give exactly one of other=, x=, y=")
+    _one_target("measure", other, x, y)
 
     p = np.asarray(port.center, dtype=float)
     if not along:
@@ -392,9 +396,7 @@ def mirrored(port, other=None, *, x=None, y=None) -> _GfPort:
     participle also because kfactory already uses ``port.mirror`` for the
     boolean mirror flag, which must not be shadowed.)
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("mirrored: give exactly one of other=, x=, y=")
+    _one_target("mirrored", other, x, y)
 
     if x is not None:
         anchor = np.array([float(x), 0.0])

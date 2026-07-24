@@ -1451,8 +1451,8 @@ def _ata_prefers_aaa(p0, d0, p1, d1, radius, segments) -> bool:
 def connect_ata(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
     routing_width: "float | None" = None,
@@ -1525,8 +1525,8 @@ def connect_ata(
 def connect_aaa(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
 ) -> gf.Component:
@@ -1617,8 +1617,8 @@ def _manhattan_segments(port1, port2, radius, lead) -> list:
 def connect_manhattan(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
     routing_width: "float | None" = None,
@@ -1769,6 +1769,7 @@ def connect(
     radius: "float | None" = None,
     cross_section: "CrossSectionSpec | None" = None,
     add_to_component: "gf.Component | Literal[False] | None" = None,
+    **kwargs,
 ) -> "gf.Component | gf.Path":
     """Unified router: connect two ports with up to three waveguide widths.
 
@@ -1811,6 +1812,11 @@ def connect(
         A ``gf.Component`` references the finished route into it; ``None``
         (default) returns a fresh component; ``False`` returns the route
         centerline as a ``gf.Path`` (width params ignored, with a warning).
+    **kwargs
+        Router-specific options forwarded to the selected router: ``lead``
+        (manhattan), ``smoothing`` (spline), ``min_radius`` (circular).  An
+        option the chosen router does not accept raises (``intersection``
+        forwards extras to ``bend_towards``).
 
     Returns
     -------
@@ -1838,7 +1844,8 @@ def connect(
                 "(add_to_component=False yields a width-free centerline)",
                 stacklevel=2)
         return _centerline(method, port1, port2,
-                           radius=100.0 if radius is None else radius, bend=bend)
+                           radius=100.0 if radius is None else radius, bend=bend,
+                           **kwargs)
     if taper_length is None and (bend_width is not None or routing_width is not None):
         raise ValueError(
             "connect: taper_length=None (taper along the curve) cannot be "
@@ -1902,8 +1909,11 @@ def connect(
         pl.append(connect_intersection(
             c, p1, p2, routing_width=routing_width,
             taper_length=100.0 if taper_length is None else taper_length,
-            bend=partial(bend, radius=radius), cross_section=bend_cs))
+            bend=partial(bend, radius=radius), cross_section=bend_cs, **kwargs))
     elif method == "linear":
+        if kwargs:
+            raise TypeError(
+                f"connect: method='linear' takes no router options, got {sorted(kwargs)}")
         _draw_straight(c, p1, p2, bend_cs)
         pl.append(float(np.linalg.norm(np.array(p2.center, float)
                                        - np.array(p1.center, float))))
@@ -1911,19 +1921,19 @@ def connect(
         if method == "ata":
             sub = connect_ata(p1, p2, radius=radius, cross_section=bend_cs,
                               bend=bend, routing_width=routing_width,
-                              taper_length=taper_length)
+                              taper_length=taper_length, **kwargs)
         elif method == "manhattan":
             sub = connect_manhattan(
                 p1, p2, radius=radius, cross_section=bend_cs, bend=bend,
-                routing_width=routing_width, taper_length=taper_length)
+                routing_width=routing_width, taper_length=taper_length, **kwargs)
         elif method == "aaa":
             sub = connect_aaa(p1, p2, radius=radius, cross_section=bend_cs,
-                              bend=bend)
+                              bend=bend, **kwargs)
         elif method == "circular":
             sub = connect_circular(p1, p2, cross_section=bend_cs, bend=bend,
-                                   radius=circular_expectation)
+                                   radius=circular_expectation, **kwargs)
         else:
-            sub = connect_spline(p1, p2, radius=radius, cross_section=bend_cs)
+            sub = connect_spline(p1, p2, radius=radius, cross_section=bend_cs, **kwargs)
         c.add_ref(sub)
         pl.append(float(sub.info["length"]))
 

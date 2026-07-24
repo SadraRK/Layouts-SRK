@@ -53,10 +53,10 @@ def crossing(
 
 @gf.cell
 def crossing_bent(
-    crossing=crossing,
+    crossing_spec=crossing,
 ):
     c = gf.Component()
-    cross = c.add_ref_off_grid(crossing()).drotate(45)
+    cross = c.add_ref_off_grid(crossing_spec()).drotate(45)
 
     # All four fan-out bends turn 45 deg at the same radius, so they share
     # one arc length; measure it once off the first bend.
@@ -139,12 +139,12 @@ def directional_coupler(
 
 @gf.cell
 def directional_coupler_straight(
-    directional_coupler_spec=directional_coupler,
+    coupler_spec=directional_coupler,
     dy=None,
     angle_out=0,
 ) -> gf.Component:
     c = gf.Component()
-    cross = c.add_ref(directional_coupler_spec())
+    cross = c.add_ref(coupler_spec())
 
     lr = cross.ports["lr"]
     ll = cross.ports["ll"]

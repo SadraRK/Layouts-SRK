@@ -11,7 +11,7 @@ from layout.components.rf import (
     coplanar,
 )
 from layout.core.layers import Layers
-from tests.helpers import assert_has_ports, assert_valid_component, poly_count
+from tests.helpers import assert_has_ports, assert_valid_component
 
 
 class TestRf:
@@ -23,20 +23,20 @@ class TestRf:
             assert isinstance(xs, gf.CrossSection) and len(xs.sections) == 3
 
         with subtests.test("signal section width"):
-            assert get_rf_cross_section(rf_width=60).sections[0].width == pytest.approx(60)
+            assert get_rf_cross_section(width=60).sections[0].width == pytest.approx(60)
 
         with subtests.test("ground plane offset"):
-            rf_width, rf_gap, rf_ground = 50, 17.7, 100
-            xs = get_rf_cross_section(rf_width=rf_width, rf_gap=rf_gap, rf_ground=rf_ground)
-            expected = rf_width / 2 + rf_gap + rf_ground / 2
+            width, gap, ground = 50, 17.7, 100
+            xs = get_rf_cross_section(width=width, gap=gap, ground=ground)
+            expected = width / 2 + gap + ground / 2
             assert abs(xs.sections[1].offset) == pytest.approx(expected)
             assert abs(xs.sections[2].offset) == pytest.approx(expected)
 
-        with subtests.test("larger rf_width gives larger signal section"):
-            assert get_rf_cross_section(rf_width=80).sections[0].width > get_rf_cross_section(rf_width=30).sections[0].width
+        with subtests.test("larger width gives larger signal section"):
+            assert get_rf_cross_section(width=80).sections[0].width > get_rf_cross_section(width=30).sections[0].width
 
         with subtests.test("ground planes symmetric"):
-            xs = get_rf_cross_section(rf_width=50, rf_gap=20, rf_ground=100)
+            xs = get_rf_cross_section(width=50, gap=20, ground=100)
             assert xs.sections[1].offset == pytest.approx(-xs.sections[2].offset)
 
     def test_coplanar_waveguide(self, subtests):
@@ -83,12 +83,6 @@ class TestRf:
             c = coplanar_pads()
             assert_valid_component(c)
             assert_has_ports(c, "rf1")
-
-        with subtests.test("no amp fewer instances"):
-            assert len(coplanar_pads(rf_amp=None).insts) < len(coplanar_pads(rf_amp=(100, 100)).insts)
-
-        with subtests.test("with amp more geometry"):
-            assert poly_count(coplanar_pads(rf_amp=(100, 100))) > poly_count(coplanar_pads(rf_amp=None))
 
     def test_coplanar(self, subtests):
         with subtests.test("returns component with geometry"):

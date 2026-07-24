@@ -307,7 +307,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     p = rf.bind(c, bend=rf_bend, cross_section=rf.cross_section).extend(15e3).bend_by(45)
     p = p.extend(np.sqrt(2) * (pad_pitch*2 - p.center[1] - (1 - np.sqrt(2)/2)*rf_radius)).bend_by(-45)
     p = p.extend(pm_length/2 - p.center[0])
-    c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
+    c.add_ref(coplanar_pads()).connect("rf1", p)
 
     dy = np.abs(am1.ports["wg1"].center[1] - am1.ports["wg2"].center[1])
 

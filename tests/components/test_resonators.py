@@ -16,7 +16,7 @@ from layout.components.resonators import (
 from layout.core.layers import Layers
 from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
-_V_KW = dict(width1=1.2, width2=1.6, ring_x_len=100, taperlength=50, radius=50)
+_V_KW = dict(width1=1.2, width2=1.6, ring_x_len=100, taper_length=50, radius=50)
 
 
 def _area(bb):
@@ -28,19 +28,19 @@ class TestResonators:
 
     def test_path(self, subtests):
         with subtests.test("returns component with geometry"):
-            assert_valid_component(path(path_w=1, path_len=10))
+            assert_valid_component(path(width=1, length=10))
 
         with subtests.test("horizontal has l/r ports with orientations"):
-            c = path(path_w=1, path_len=20, orientation=0)
+            c = path(width=1, length=20, orientation=0)
             assert_has_ports(c, "l", "r")
             assert_orientations(c, {"l": 180, "r": 0})
 
         with subtests.test("horizontal bbox matches dimensions"):
-            bb = path(path_w=2, path_len=20, orientation=0).dbbox()
+            bb = path(width=2, length=20, orientation=0).dbbox()
             assert abs((bb.right - bb.left) - 20) < 1 and abs((bb.top - bb.bottom) - 2) < 1
 
         with subtests.test("vertical has all ports"):
-            assert_has_ports(path(path_w=1, path_len=10, orientation=90), "l", "r", "u", "d")
+            assert_has_ports(path(width=1, length=10, orientation=90), "l", "r", "u", "d")
 
     def test_coupler_pulley(self, subtests):
         with subtests.test("returns component with geometry"):
@@ -61,8 +61,8 @@ class TestResonators:
             assert len(c.get_polygons()) > 0 and len(c.ports) > 0
 
         with subtests.test("longer ring wider bbox"):
-            short = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=50, taperlength=30, radius=40).dbbox()
-            long = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=200, taperlength=30, radius=40).dbbox()
+            short = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=50, taper_length=30, radius=40).dbbox()
+            long = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=200, taper_length=30, radius=40).dbbox()
             assert (long.right - long.left) > (short.right - short.left)
 
     def test_nonuniform_ring_racetrack_v3(self, subtests):
@@ -114,13 +114,13 @@ class TestResonators:
 
     def test_pathlengths(self, subtests):
         with subtests.test("path end ports report the strip length; helpers stay 0"):
-            c = path(path_w=1, path_len=20, orientation=0)
+            c = path(width=1, length=20, orientation=0)
             assert c.ports["l"].pathlength == pytest.approx(20)
             assert c.ports["r"].pathlength == pytest.approx(20)
             assert c.ports["u"].pathlength == 0 and c.ports["d"].pathlength == 0
 
         with subtests.test("vertical path stamps its end ports (d/u)"):
-            c = path(path_w=1, path_len=20, orientation=90)
+            c = path(width=1, length=20, orientation=90)
             assert c.ports["d"].pathlength == pytest.approx(20)
             assert c.ports["u"].pathlength == pytest.approx(20)
             assert c.ports["l"].pathlength == 0 and c.ports["r"].pathlength == 0
@@ -137,7 +137,7 @@ class TestResonators:
             bend = gf.components.bend_euler_all_angle(
                 radius=_V_KW["radius"], angle=180, p=1,
                 width=_V_KW["width1"], layer=Layers.ring)
-            expected = (2 * (_V_KW["ring_x_len"] + 2 * _V_KW["taperlength"])
+            expected = (2 * (_V_KW["ring_x_len"] + 2 * _V_KW["taper_length"])
                         + 2 * bend.info.length)
             assert c.info["length"] == pytest.approx(expected, rel=1e-3)
             for port in c.ports:
@@ -149,7 +149,7 @@ class TestResonators:
                 radius=_V_KW["radius"], angle=180, p=1,
                 width=_V_KW["width1"], layer=Layers.ring)
             expected = (2 * _V_KW["ring_x_len"] + 2 * bend.info.length
-                        + 4 * _V_KW["taperlength"])
+                        + 4 * _V_KW["taper_length"])
             assert c.info["length"] == pytest.approx(expected, rel=1e-3)
 
         with subtests.test("ring_point bus ports report the bus length"):

@@ -23,6 +23,8 @@ from kfactory import kdb
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
+from layout.core.layers import Layers
+
 _WIDTH_RATIO = 0.8   # character width / height
 _THICK_RATIO = _WIDTH_RATIO / 5   # stroke thickness / height
 _SCRIPT_SCALE = 0.5   # sub/superscript size relative to full glyph height
@@ -566,7 +568,7 @@ def text(
     size: float = 10.0,
     position: Coordinate = (0, 0),
     justify: str = "left",
-    layer: LayerSpec = "WG",
+    layer: LayerSpec = Layers.label,
 ) -> Component:
     """Custom geometric text component matching the pGDS font.
 

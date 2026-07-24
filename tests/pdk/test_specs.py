@@ -86,10 +86,10 @@ def test_recursive_component_valued_spec(tmp_lib):
 
     pdk.save(
         tmp_lib, "disp",
-        functools.partial(dispersive_element, coupler=functools.partial(directional_coupler, width=0.9)),
+        functools.partial(dispersive_element, coupler_spec=functools.partial(directional_coupler, width=0.9)),
     )
     data = json.loads((pdk.LIBRARY / tmp_lib / "disp.json").read_text())
-    coupler_spec = data["settings"]["coupler"]
+    coupler_spec = data["settings"]["coupler_spec"]
     assert coupler_spec["function"] == "directional_coupler"
     assert coupler_spec["settings"]["width"] == 0.9              # nested, frozen recursively
 
