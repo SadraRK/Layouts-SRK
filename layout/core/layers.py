@@ -68,9 +68,12 @@ def layer(name):
     if isinstance(name, tuple):
         return name
     try:
-        return getattr(Layers, name)
+        member = getattr(Layers, name)
     except AttributeError:
         raise KeyError("Unknown layer name {!r}; not an attribute of Layers.".format(name))
+    # A tuple, never the member: its int is a klayout layer *index*, and activating a PDK
+    # re-registers the layout's layers, after which gdsfactory drops shapes drawn on it.
+    return (int(member.layer), int(member.datatype))
 
 
 def generate_lyp(filename="layer_properties.lyp"):
