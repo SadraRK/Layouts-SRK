@@ -1,17 +1,12 @@
 """
 Superconducting components.
 """
-from gdsfactory.functions import path_length
 import numpy as np
-from functools import partial
 
 import gdsfactory as gf
-from gdsfactory.cross_section import CrossSectionSpec, ComponentAlongPath, CrossSection, Section
+from gdsfactory.cross_section import ComponentAlongPath
 
 from layout.core.layers import Layers
-
-
-from layout.components.rf import get_rf_cross_section, coplanar_pads
 
 @gf.cell
 def phononic_tether(

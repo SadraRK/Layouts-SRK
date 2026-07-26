@@ -177,8 +177,10 @@ def recycler(
     delay_bend = partial(gf.components.bend_circular, radius=100)
     delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend)
     delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend)
+    # Both entry bends sit on the long (delay) arm — the short arm is only
+    # the dc1.o4 -> dc2.o1 connect below.
     arm1.append(delay1.pathlength - dc1.ports["o3"].pathlength)
-    arm2.append(delay2.pathlength - dc2.ports["o2"].pathlength)
+    arm1.append(delay2.pathlength - dc2.ports["o2"].pathlength)
 
     delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
 

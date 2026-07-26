@@ -222,7 +222,6 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
 
 
 #Eulercurve Racetrack Resonator
-step=50
 
 @gf.cell
 def racetrack(
@@ -363,7 +362,8 @@ def TestDeepRT():
             #Text
             gap_body1 = 10  # Default electrode gap
             text0 = f'gap {round(wgcp, 4)} Elecgap {round(gap_body1, 4)}'
-            text1 = f'WGW {round(RT_wg_ring3, 4)} & TaperRingW {round(RT_wg_ring4, 4)}'
+            # Label the widths the ring is actually drawn with (NLRT_*).
+            text1 = f'WGW {round(NLRT_wg_ring3, 4)} & TaperRingW {round(NLRT_wg_ring4, 4)}'
             text2 = f'Tlength {round(ring_path1, 1)}'
 
             label_ring0 = c.add_ref(gf.components.text(text0, size=7, justify='center', layer=Layers.label))
@@ -390,7 +390,7 @@ def ring_point(
     metal : float = 0,
     bus_length : float = 150,
 ):
-    c = gf.Component(f"ring_point_gap={gap}_radius={radius}_metal={metal}_width_bus={width_bus}_width_ring={width_ring}")
+    c = gf.Component()
 
     # ring = c.add_ref(gf.components.ring_single(
     #     radius=radius,

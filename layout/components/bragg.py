@@ -33,7 +33,6 @@ def ramped_chirped_bragg(
     period_avg = (period_start + period_end)/2
 
     fin_length = period_avg * duty_cycle
-    fin_width = base_width + 2*perturbation
 
     num_periods = int(length / period_avg)
     ramp_periods = int(ramp_length / period_avg)

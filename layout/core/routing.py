@@ -97,7 +97,9 @@ def _classify_collinear(p1, d1, p2, d2, caller, stacklevel=3):
     a1 = float(dhat @ d1)
     a2 = float(dhat @ d2)
     if a1 > _COLLINEAR_TOL_COS and a2 < -_COLLINEAR_TOL_COS:
-        kink_sin = abs(dhat[0] * d1[1] - dhat[1] * d1[0])
+        # Either port may carry the residual kink; report the worse one.
+        kink_sin = max(abs(dhat[0] * d1[1] - dhat[1] * d1[0]),
+                       abs(dhat[0] * d2[1] - dhat[1] * d2[0]))
         if kink_sin > _COLLINEAR_WARN_SIN:
             warnings.warn(
                 f"{caller}: ports are anti-parallel but laterally offset; the "
@@ -1683,19 +1685,20 @@ def connect_manhattan(
     return c
 
 
-def _taper_to_width(port, target_width, taper_length, component):
+def _taper_to_width(port, target_width, taper_length, component, cross_section=None):
     """Taper *port* to *target_width* over *taper_length*, returning the inner port.
 
     No-op when *target_width* is ``None`` or already equal; otherwise draws
-    the taper into *component* via `extend`.
+    the taper into *component* via `extend` (with *cross_section*, so the
+    entry tapers match the route body).
     """
     if target_width is None or np.isclose(target_width, port.width):
         return port
     return extend(port, distance=taper_length, new_width=target_width,
-                  add_to_component=component)
+                  add_to_component=component, cross_section=cross_section)
 
 
-def _taper_to_common_width(port1, port2, taper_length, component):
+def _taper_to_common_width(port1, port2, taper_length, component, cross_section=None):
     """Bring two unequal-width ports to the smaller width with a straight taper.
 
     The wider port is tapered down over *taper_length* so the route between
@@ -1706,22 +1709,23 @@ def _taper_to_common_width(port1, port2, taper_length, component):
     if taper_length is None or np.isclose(port1.width, port2.width):
         return port1, port2
     w = min(port1.width, port2.width)
-    return (_taper_to_width(port1, w, taper_length, component),
-            _taper_to_width(port2, w, taper_length, component))
+    return (_taper_to_width(port1, w, taper_length, component, cross_section),
+            _taper_to_width(port2, w, taper_length, component, cross_section))
 
 
 def _centerline(method, port1, port2, *, radius, bend=bend_default,
-                lead=None) -> gf.Path:
+                lead=None, smoothing=gf.path.smooth, min_radius=0.0) -> gf.Path:
     """Route centerline as a `gf.Path` (width/layer-free).
 
     Shares the routers' pure solvers so the path matches the drawn route;
-    backs `connect(..., add_to_component=False)`.
+    backs `connect(..., add_to_component=False)`.  Accepts the same router
+    options `connect` forwards (``lead``, ``smoothing``, ``min_radius``).
     """
     if method == "linear":
         return gf.path.Path([tuple(float(x) for x in port1.center),
                              tuple(float(x) for x in port2.center)])
     if method == "spline":
-        return _spline_path(port1, port2, radius=radius)
+        return _spline_path(port1, port2, radius=radius, smoothing=smoothing)
 
     p0, d0 = np.array(port1.center, float), get_direction(port1)
     p1, d1 = np.array(port2.center, float), get_direction(port2)
@@ -1733,7 +1737,7 @@ def _centerline(method, port1, port2, *, radius, bend=bend_default,
         method = "ata"  # same fallback the drawn route takes
 
     if method == "circular":
-        arcs = _solve_circular(p0, d0, p1, d1, 0.0)
+        arcs = _solve_circular(p0, d0, p1, d1, min_radius)
         segments = _arcs_to_segments(arcs or [], 0.0 if arcs else _no_solution(
             "connect_circular", port1, port2, "two-equal-arc solution"))
     elif method == "aaa":
@@ -1877,10 +1881,10 @@ def connect(
                 "overlap",
                 stacklevel=2,
             )
-    p1 = _taper_to_width(port1, bend_width, taper_length, c)
-    p2 = _taper_to_width(port2, bend_width, taper_length, c)
+    p1 = _taper_to_width(port1, bend_width, taper_length, c, cross_section)
+    p2 = _taper_to_width(port2, bend_width, taper_length, c, cross_section)
     if bend_width is None:
-        p1, p2 = _taper_to_common_width(p1, p2, taper_length, c)
+        p1, p2 = _taper_to_common_width(p1, p2, taper_length, c, cross_section)
     # Straight-taper lengths, read off the port pathlength accounting
     # (no-op tapers contribute zero).
     pl.append(get_pathlength(p1) - get_pathlength(port1))

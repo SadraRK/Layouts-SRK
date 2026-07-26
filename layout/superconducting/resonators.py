@@ -1,7 +1,6 @@
 """
 Superconducting components.
 """
-import numpy as np
 from functools import partial
 
 import gdsfactory as gf
@@ -12,10 +11,10 @@ from layout.core.routing import connect
 from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
 
-from layout.components.rf import get_rf_cross_section, coplanar_pads
+from layout.components.rf import coplanar_pads
 
-from layout.superconducting.microwave import feed_crosssection, resonator_crosssection
-from layout.superconducting.phononics import phononic_tether, phononic_shield
+from layout.superconducting.microwave import feed_crosssection
+from layout.superconducting.phononics import phononic_shield
 
 
 @gf.cell
@@ -45,7 +44,7 @@ def stub(
     # Feedline ports
     feedline_length = phononic_width + 2 * ground_pad
     e1 = c.add_port(name="e1", port_type="electrical", cross_section=crosssection_spec, orientation=90, center=(0, feedline_length/2))
-    e2 = c.add_port(name="e2", port_type="electrical", cross_section=crosssection_spec, orientation=-90, center=(0, -feedline_length/2))
+    c.add_port(name="e2", port_type="electrical", cross_section=crosssection_spec, orientation=-90, center=(0, -feedline_length/2))
 
     # Feedline signal
     feedline_signal_width = crosssection_spec.width
@@ -206,7 +205,6 @@ def resonator(
         wire = wire.extend(length+first_length, add_to_component=c, cross_section=cs)
 
         if i != N-1:
-            ang = 90 * (-1)**i
             wire2 = wire.flipped().translated(0, 2*radius)
             path = connect(wire, wire2.flipped(), method="circular", add_to_component=False)
             c.add_ref(phononic_shield_bend_spec(path))

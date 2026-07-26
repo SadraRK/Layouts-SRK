@@ -6,6 +6,8 @@ from layout import pdk
 from layout.pdk import load_tech, list_pdks
 from layout.core import layers
 
+from .conftest import TECH
+
 
 def test_load_tech_returns_dict(tmp_lib):
     tech = load_tech(tmp_lib)
@@ -44,10 +46,23 @@ def test_load_tech_rejects_wrong_schema(tmp_path, monkeypatch):
 
 
 def test_committed_library_technology_loads():
-    # The example technology committed to the repo must parse and validate.
-    assert "ln600e300cSiO2w1550" in list_pdks()
-    tech = load_tech("ln600e300cSiO2w1550")
+    # A committed technology must parse, and it is named by its nested path.
+    name = "ln600/etch300/cladSiO2/w1550"
+    assert name in list_pdks()
+    tech = load_tech(name)
     assert tech["wavelength"] == 1.55
+    assert tech["name"] == name
+
+
+def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
+    nested = tmp_path / "ln600" / "etch300" / "cladAir" / "w1300"
+    nested.mkdir(parents=True)
+    (nested / "tech.json").write_text(json.dumps(dict(TECH, name="ln600/etch300/cladAir/w1300")))
+    (tmp_path / "ln600" / "etch300" / "notatech").mkdir()      # no tech.json -> not a PDK
+    assert list_pdks() == ["ln600/etch300/cladAir/w1300"]
+    assert load_tech("ln600/etch300/cladAir/w1300")["wavelength"] == 1.55
 
 
 def test_build_layer_stack(tmp_lib):

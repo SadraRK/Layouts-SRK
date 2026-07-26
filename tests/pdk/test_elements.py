@@ -72,13 +72,12 @@ def test_grating_wavelength_mismatch_raises(tmp_lib):
         meta["__schema__"] = b"pp.pdk.element/1"
         meta["kind"] = b"focusing_grating"
         meta["wavelength"] = 0.78                    # tech is 1.55 -> mismatch
-        f["fill_length"] = 0.0
         f["teeth"] = np.array([[0.3, 0.2]], dtype=float)
         f["neff_slab"] = 2.0
         f["focus_distance"] = 10.0
         f["wg_width"] = 0.4
         f["NA"] = 0.12
         f["adiabat"] = 30.0
-        f["layer_name"] = b"grating"
+        f["layer_name"] = b"wg"
     with pytest.raises(ValueError):
         ppl.load_element(tmp_lib, "gr")

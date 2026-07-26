@@ -1,5 +1,3 @@
-import base64
-
 import gdsfactory as gf
 from gdsfactory import logger
 
@@ -11,7 +9,6 @@ from layout.core.layers import Layers
 
 
 # Global counter for QR codes, used to generate unique data strings.
-global qr_counter
 qr_counter = np.int16(0)
 
 
@@ -62,7 +59,7 @@ def qrcode(
         Layer to draw the pixels on.
     pixel_type : str OR None
         ``"square"`` or ``"lines"`` (see `pixel`); ``None`` picks a default
-        by *layer* (``"square"`` for layers without one).
+        by *layer* (``"lines"`` for layers without one).
     """
     import qrcode as qr
 
@@ -81,7 +78,7 @@ def qrcode(
     # The "??" placeholder carries the matrix dimension inside the data.
     N = 0
     stamped = data
-    for i in range(3):  # Do at most 3 iterations.
+    for _ in range(3):  # Do at most 3 iterations.
         q = qr.QRCode(border=0, error_correction=qr.constants.ERROR_CORRECT_H)
         q.add_data(stamped)
         matrix = q.get_matrix()
@@ -89,11 +86,8 @@ def qrcode(
             break
         N = len(matrix)
         stamped = data.replace("??", f"{N:02d}")
-
-    if i == 2:
-        logger.warning(
-            "qrcode: data string length did not converge."
-        )
+    else:
+        logger.warning("qrcode: data string length did not converge.")
 
     c = gf.Component()
     N = float(len(matrix))

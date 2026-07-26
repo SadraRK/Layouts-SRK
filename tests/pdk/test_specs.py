@@ -70,28 +70,40 @@ def test_bragg_roundtrip_matches_direct_build(tmp_lib):
     pytest.importorskip("gdsfactory")
     from layout.components.bragg import ramped_chirped_bragg
 
+    from layout.core.layers import layer
+
     pdk.save(tmp_lib, "b", functools.partial(ramped_chirped_bragg, base_width=1.0))
     loaded = pdk.load(tmp_lib, "b")
-    direct = ramped_chirped_bragg(base_width=1.0)
+    # The freeze resolves `layer` to the (10, 0) tuple, since a Layers member's int is a
+    # volatile kcl index. gdsfactory names that cell "L10_0" where the enum names it "Lwg",
+    # so the reference build has to pin the same canonical form.
+    direct = ramped_chirped_bragg(base_width=1.0, layer=layer("wg"))
 
     # Full-settings freeze reproduces the identical gdsfactory cell (name encodes settings).
     assert loaded.name == direct.name
-    assert set(loaded.ports.keys()) == set(direct.ports.keys())
+    assert {p.name for p in loaded.ports} == {p.name for p in direct.ports}
 
 
 def test_recursive_component_valued_spec(tmp_lib):
     pytest.importorskip("gdsfactory")
-    from layout.components.bragg import dispersive_element
+    from layout.components.bragg import dispersive_element, ramped_chirped_bragg
     from layout.components.couplers import directional_coupler
 
+    # Both nested specs must agree on the waveguide width: dispersive_element connects the
+    # coupler straight to the Bragg, and a mismatch is a (correct) PortWidthMismatchError.
     pdk.save(
         tmp_lib, "disp",
-        functools.partial(dispersive_element, coupler_spec=functools.partial(directional_coupler, width=0.9)),
+        functools.partial(
+            dispersive_element,
+            coupler_spec=functools.partial(directional_coupler, width=0.9),
+            bragg_spec=functools.partial(ramped_chirped_bragg, base_width=0.9),
+        ),
     )
     data = json.loads((pdk.LIBRARY / tmp_lib / "disp.json").read_text())
     coupler_spec = data["settings"]["coupler_spec"]
     assert coupler_spec["function"] == "directional_coupler"
     assert coupler_spec["settings"]["width"] == 0.9              # nested, frozen recursively
+    assert data["settings"]["bragg_spec"]["settings"]["base_width"] == 0.9
 
     loaded = pdk.load(tmp_lib, "disp")
     assert loaded is not None

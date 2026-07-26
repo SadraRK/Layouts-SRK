@@ -48,15 +48,18 @@ def test_load_committed_components():
     from layout import pdk
 
     bragg = pdk.load("tests", "bragg_default")
-    assert {"o1", "o2"} <= set(bragg.ports)
+    assert {"o1", "o2"} <= {p.name for p in bragg.ports}
 
     # dc_short was frozen from partial(directional_coupler, length=40.0).
     dc = pdk.load("tests", "dc_short")
     assert dc is not None
-    # The frozen full-settings round-trip reproduces the identical cell.
+    # The frozen full-settings round-trip reproduces the identical cell. `layer` is frozen as
+    # the (10, 0) tuple rather than the Layers member, whose int is a volatile kcl index, and
+    # gdsfactory names the two forms differently -- so the reference pins the same one.
     from functools import partial
     from layout.components.couplers import directional_coupler
-    assert dc.name == partial(directional_coupler, length=40.0)().name
+    from layout.core.layers import layer
+    assert dc.name == partial(directional_coupler, length=40.0, layer=layer("wg"))().name
 
 
 def test_load_committed_elements():
@@ -64,7 +67,7 @@ def test_load_committed_elements():
     from layout import pdk
 
     taper = pdk.load_element("tests", "taper")
-    assert set(taper.ports) == {"o1", "o2"}
+    assert {p.name for p in taper.ports} == {"o1", "o2"}
     assert taper.ports["o2"].width == pytest.approx(2.0)     # taper widens 1 -> 2 um
 
     grating = pdk.load_element("tests", "grating_1550")

@@ -22,7 +22,9 @@ def _flatten_polygons_by_layer(component):
 
 
 def _has_layer(component, layer):
-    return len(_flatten_polygons_by_layer(component).get(layer, [])) > 0
+    # tuple(): gf-9.45 Layers.* are LayerEnums, which do not compare equal to
+    # the (layer, datatype) tuple keys of get_polygons(by="tuple").
+    return len(_flatten_polygons_by_layer(component).get(tuple(layer), [])) > 0
 
 
 def _bbox(component):
@@ -55,7 +57,7 @@ class TestPpln:
 
         with subtests.test("custom layer"):
             c = ppln_pins(**base, layer=Layers.poleelectrodetop)
-            assert len(_flatten_polygons_by_layer(c).get(Layers.poleelectrodetop, [])) > 0
+            assert _has_layer(c, Layers.poleelectrodetop)
 
     def test_ppln_electrode(self, subtests):
         # ppln_electrode is NOT @gf.cell-decorated, so each call needs a unique name.
@@ -102,10 +104,10 @@ class TestPpln:
             c = ppln_electrode(period=4, range_x=rng, layer=Layers.poleelectrodetop,
                                window_layer=Layers.poleetchwindow, name="pads_follow")
             by_layer = _flatten_polygons_by_layer(c)
-            assert len(by_layer.get(Layers.poleelectrodetop, [])) > 0
-            assert len(by_layer.get(Layers.poleetchwindow, [])) > 0
-            assert len(by_layer.get(Layers.poleelectrode, [])) == 0
-            assert len(by_layer.get(Layers.polewindow, [])) == 0
+            assert len(by_layer.get(tuple(Layers.poleelectrodetop), [])) > 0
+            assert len(by_layer.get(tuple(Layers.poleetchwindow), [])) > 0
+            assert len(by_layer.get(tuple(Layers.poleelectrode), [])) == 0
+            assert len(by_layer.get(tuple(Layers.polewindow), [])) == 0
 
         with subtests.test("pi phase shift offsets x content by half a period"):
             period = 4
