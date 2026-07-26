@@ -628,7 +628,6 @@ def bend_towards(
 
     # Honor a forced turn direction by taking the long way around to the
     # same final orientation (e.g. a +90 left turn becomes a -270 right turn).
-    if direction_override and np.sign(angle) != np.sign(direction_override):
     if direction_override and np.sign(angle) == np.sign(direction_override):
         angle -= 360 * np.sign(angle)
 

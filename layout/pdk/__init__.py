@@ -1,10 +1,11 @@
 """layout.pdk -- a file-based process design kit.
 
 Commits *unambiguous, frozen* PDK elements into the repo, keyed by layer-stack +
-wavelength technology folders directly under this package (e.g.
-``layout/pdk/ln600e300cSiO2w1550/``). A dir is a PDK iff it holds a ``tech.json``;
-files are flat inside it: ``tech.json``, ``<name>.json`` (a frozen layout
-component), ``<name>.h5`` (a photonicspipeline element).
+wavelength technology folders under this package. A dir is a PDK iff it holds a
+``tech.json``, and those dirs may nest, so a stack reads as a path (e.g.
+``layout/pdk/ln600/etch300/cladSiO2/w1550/``, named
+``"ln600/etch300/cladSiO2/w1550"``). Files are flat inside the leaf: ``tech.json``,
+``<name>.json`` (a frozen layout component), ``<name>.h5`` (a pp element).
 
 * **layout-native components** -- a ``@gf.cell`` factory (optionally customized
   with ``functools.partial``) frozen to JSON with *every* parameter resolved, so
@@ -13,7 +14,9 @@ component), ``<name>.h5`` (a photonicspipeline element).
   :func:`load_factory`). Leaves are encoded losslessly -- gdsfactory's
   ``clean_value_json`` is not used, as it rounds floats to 3 digits.
 * **photonicspipeline elements** -- device layouts / focusing gratings designed in
-  ``photonicspipeline`` and written as ``.h5`` (:func:`load_element`).
+  ``photonicspipeline`` and written as ``.h5`` (:func:`load_element`). Writers must
+  store every parameter the renderer reads, for the same reason: a renderer default
+  that is not in the file will silently restyle committed geometry when it changes.
 
 Files are the source of truth; :func:`build_pdk` / :func:`activate` optionally
 assemble a real ``gf.Pdk``. Technology metadata is a plain dict (:func:`load_tech`);
@@ -56,10 +59,14 @@ def _check_schema(got, expected):
 # Technology discovery.
 
 def list_pdks():
-    """Sorted technology names (library subdirs containing a ``tech.json``)."""
+    """Sorted technology names: ``/``-joined paths of every subtree holding a ``tech.json``.
+
+    Technologies may nest, so a stack can be browsed as
+    ``ln600/etch300/cladSiO2/w1550``; the joined path is the name everywhere else.
+    """
     if not LIBRARY.is_dir():
         return []
-    return sorted(p.name for p in LIBRARY.iterdir() if (p / "tech.json").is_file())
+    return sorted(p.parent.relative_to(LIBRARY).as_posix() for p in LIBRARY.rglob("tech.json"))
 
 
 def load_tech(pdk_name):
@@ -89,6 +96,10 @@ def _encode(value):
         return _freeze(value)
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
+    if isinstance(value, int) and hasattr(value, "layer") and hasattr(value, "datatype"):
+        return [int(value.layer), int(value.datatype)]   # a LayerEnum: its int is a kcl index,
+                                                         # stale the moment a PDK activates
+
     if value is None or isinstance(value, str):
         return value
     if isinstance(value, np.integer):
@@ -268,7 +279,7 @@ def build_pdk(pdk_name):
                    pdk_name, n_components, n_elements, len(cross_sections), folder)
 
     return gf.Pdk(
-        name=pdk_name,
+        name=pdk_name.replace("/", "_"),                  # a nested tech name is a path, not a cell name
         base_pdks=[gf.gpdk.get_generic_pdk()],
         layer_stack=build_layer_stack(tech.get("stack")),
         cross_sections=cross_sections,

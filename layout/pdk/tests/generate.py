@@ -48,7 +48,7 @@ def make_grating_element(path):
     ])
     FocusingGrating(
         teeth=teeth, neff_slab=2.0, focus_distance=10.0, wavelength=1.55,
-        wg_width=0.8, fill_length=2.0,
+        wg_width=0.8, layer="wg",
     ).save(str(path), name="grating_1550", description="focusing grating coupler (fixture)")
     print("wrote", path)
 
