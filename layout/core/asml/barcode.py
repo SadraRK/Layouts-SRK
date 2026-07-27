@@ -9,6 +9,8 @@ from __future__ import annotations
 import gdsfactory as gf
 from gdsfactory.typings import LayerSpec
 
+from layout.core.text import text
+
 # Barcode specs from ASML300 manual (micrometers)
 WB = 450.0     # wide bar width
 WS = 450.0     # wide space width
@@ -70,7 +72,7 @@ _WIDTHS = {"wb": WB, "ws": WS, "nb": NB, "ns": NS}
 
 @gf.cell
 def asml_barcode(
-    text: str = "barcode1",
+    label: str = "barcode1",
     layer: LayerSpec = (1, 1),
 ) -> gf.Component:
     """ASML reticle Alpha-39 (Code 39) barcode.
@@ -79,15 +81,15 @@ def asml_barcode(
     label placed 700 um below the barcode bottom edge.
 
     Args:
-        text: Text to encode, max 12 characters. Supported: a-z, 0-9, - . $ / + % and space.
+        label: Text to encode, max 12 characters. Supported: a-z, 0-9, - . $ / + % and space.
         layer: GDS layer for barcode bars and text label.
     """
     b = gf.Component()
 
-    if len(text) > 12:
+    if len(label) > 12:
         raise ValueError("ASML barcode text must be at most 12 characters")
 
-    label = "".join(ch if ch in _BARCODES else "." for ch in text.lower())
+    label = "".join(ch if ch in _BARCODES else "." for ch in label.lower())
     label = label[:12]
 
     symbols = (
@@ -114,7 +116,9 @@ def asml_barcode(
     text_x = W_QZ2 + code_spacing * 1.5
     text_y = -(H / 2 + 700.0 + text_size / 2)
 
-    b.add_ref(gf.components.text(text=label, size=text_size, layer=layer)).move((text_x, text_y))
+    # text = gf.components.text
+
+    b.add_ref(text(text=label, size=text_size, layer=layer)).move((text_x, text_y))
 
     return b
 

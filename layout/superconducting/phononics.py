@@ -1,17 +1,13 @@
 """
 Superconducting components.
 """
-from gdsfactory.functions import path_length
 import numpy as np
 from functools import partial
 
 import gdsfactory as gf
-from gdsfactory.cross_section import CrossSectionSpec, ComponentAlongPath, CrossSection, Section
+from gdsfactory.cross_section import ComponentAlongPath
 
 from layout.core.layers import Layers
-
-
-from layout.components.rf import get_rf_cross_section, coplanar_pads
 
 @gf.cell
 def phononic_tether(
@@ -49,6 +45,12 @@ def phononic_tether(
 
     return c
 
+def get_phononic_tether_length(
+    tether_spec=phononic_tether,
+) -> float:
+    tether = tether_spec()
+    return tether.ports["a2"].center[0] - tether.ports["a1"].center[0]
+
 
 @gf.cell
 def phononic_shield(
@@ -64,7 +66,7 @@ def phononic_shield(
         raise ValueError("Side must be 'both'. Other options are not yet implemented.")
 
     tether = tether_spec()
-    tether_length = tether.ports["a2"].center[0] - tether.ports["a1"].center[0]
+    tether_length = get_phononic_tether_length(tether_spec=tether_spec)
 
     if path is None:
         path_is_linear = True
@@ -77,11 +79,13 @@ def phononic_shield(
         path_is_linear = False
 
     if path_is_linear:
-        subtract_from = gf.components.rectangle(size=(pitch, tether_length), centered=False, layer=Layers.wg_doubleetch)
+        pitch_ = path_length / np.floor(path_length / pitch) - 1e-5
+
+        subtract_from = gf.components.rectangle(size=(pitch_, tether_length), centered=False, layer=Layers.wg_doubleetch)
 
         subtract_with = gf.Component(c.name + "_subtract_with")
         subtract_with.add_ref(tether).rotate(90).move((0, 0))
-        subtract_with.add_ref(tether).rotate(90).move((pitch, 0))
+        subtract_with.add_ref(tether).rotate(90).move((pitch_, 0))
     else:
         offset = (gap + tether_length) / 2
         layer = Layers.wg_doubleetch
@@ -96,8 +100,8 @@ def phononic_shield(
 
         # Round pitch to give an integer number of tethers along the path.
         # 1e-5 is hack to make sure last tether is placed.
-        pathlength = path.length()
-        pitch_ = pathlength / np.floor(pathlength / pitch) - 1e-5
+        path_length = path.length()
+        pitch_ = path_length / np.floor(path_length / pitch) - 1e-5
 
         tethers = gf.Component(c.name + "_tethers")
         tethers.add_ref(tether).rotate(90).move((0, gap/2))     # TODO: sides
@@ -134,10 +138,55 @@ def phononic_shield(
             unit_cell.add_ref(void).move((0, gap/2)).mirror_y()
             # c.add_ref(subtract_with).move((0, gap/2)).mirror_y()
 
-        for i in range(int(path_length/pitch)):
-            c.add_ref(unit_cell).move((i*pitch, 0))
+        for i in range(int(path_length/pitch_)):
+            c.add_ref(unit_cell).move((i*pitch_, 0))
     else:
         c.add_ref(void)
         # c.add_ref(subtract_with)
+
+    return c
+
+@gf.cell
+def phononic_cap(
+    tether_spec=phononic_tether,
+    gap=15.,
+    inset=-0.5,
+    outset=1,
+    offset=2,
+):
+    tether_length = get_phononic_tether_length(tether_spec=tether_spec)
+
+    c = gf.Component()
+
+    inset = -0.5
+
+    c.add_polygon(
+        [
+            (outset+offset, -tether_length-gap/2),
+            (inset, -tether_length-gap/2),
+            (inset, -gap/2),
+            (outset, -gap/2),
+            (outset, gap/2),
+            (inset, gap/2),
+            (inset, tether_length+gap/2),
+            (outset+offset, tether_length+gap/2),
+        ],
+        layer=Layers.wg_doubleetch
+    )
+
+    return c
+
+
+@gf.cell
+def phononic_test(
+    length=1000,
+    phononic_shield_spec=phononic_shield,
+):
+    c = gf.Component()
+
+    c.add_ref(phononic_shield_spec(length)).move((-length/2, 0))
+
+    c.add_ref(phononic_cap()).rotate(180).move((-length/2, 0))
+    c.add_ref(phononic_cap()).move((length/2, 0))
 
     return c

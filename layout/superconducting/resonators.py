@@ -11,11 +11,12 @@ from layout.core.layers import Layers
 from layout.core.routing import connect
 from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
+from layout.core.qrcodes import qrcode_array
 
 from layout.components.rf import get_rf_cross_section, coplanar_pads
 
-from layout.superconducting.microwave import feed_crosssection, resonator_crosssection
-from layout.superconducting.phononics import phononic_tether, phononic_shield
+from layout.superconducting.microwave import feed_crosssection
+from layout.superconducting.phononics import phononic_tether, phononic_shield, phononic_cap
 
 
 @gf.cell
@@ -127,7 +128,7 @@ def stub(
     return c
 
 # Alp group standard
-ALP_PAD_PITCH = 1860
+ALP_PAD_PITCH = 2000 #1860
 
 # def resonator_straight(
 #     length=7500,
@@ -151,7 +152,7 @@ def resonator(
     stub_spec=stub,
     phononic_shield_spec=phononic_shield,
     phononic_shield_bend_spec=phononic_shield,
-    length=7500,
+    length=6000,
     radius=100,
 ):
     c = gf.Component()
@@ -198,7 +199,7 @@ def resonator(
     )
 
 
-    N = 5
+    N = 9
 
     for i in range(N):
         first_length = 200 if i == 0 else 0
@@ -212,6 +213,8 @@ def resonator(
             c.add_ref(phononic_shield_bend_spec(path))
             c.add_ref(gf.path.extrude(path, cross_section=cs))
             wire = wire2
+
+    c.add_ref(phononic_cap()).rotate(wire.orientation).move(wire.center)
 
 
 
@@ -254,10 +257,10 @@ def resonator_coupled(
 ):
     c = gf.Component()
 
-    c.add_ref(gf.components.rectangle(size=(2000, 4000), centered=True, layer=Layers.outline))
-    c.add_ref(gf.components.rectangle(size=(10000, 2000), centered=True, layer=Layers.outline)).move((4000, 1000))
+    # c.add_ref(gf.components.rectangle(size=(2000, 4000), centered=True, layer=Layers.outline))
+    # c.add_ref(gf.components.rectangle(size=(10000, 2000), centered=True, layer=Layers.outline)).move((4000, 1000))
 
-    s = c.add_ref(resonator_spec()).move((500, 150))
+    s = c.add_ref(resonator_spec()).move((500, 200))
 
     # Hook up to coplanar pads
     pads_ = partial(pads_spec, coplanar_spec=feed_crosssection)
@@ -266,5 +269,29 @@ def resonator_coupled(
 
         connect(ref.ports["rf1"], s.ports[f"e{j}"], method="intersection", radius=400, cross_section=feed_crosssection, taper_length=None, add_to_component=c)
 
+
+    return c
+
+
+
+@gf.cell
+def resonator_pair(
+    resonator_coupled_spec1=resonator_coupled,
+    resonator_coupled_spec2=resonator_coupled,
+):
+    c = gf.Component()
+
+    # c.add_ref(gf.components.rectangle(size=(2000, 4000), centered=True, layer=Layers.outline))
+    c.add_ref(gf.components.rectangle(size=(10000, 4000), centered=True, layer=Layers.outline))
+
+    c.add_ref(resonator_coupled_spec1()).move((-4000, 0))
+    c.add_ref(resonator_coupled_spec2()).rotate(180).move((4000, 0))
+
+    c.add_ref(qrcode_array(
+        array_shape=(3,2),
+        array_pitch=(2000, 1000),
+        array_offset=(0, 1000),
+        pattern_name="2607_duv_harq",
+    ))
 
     return c

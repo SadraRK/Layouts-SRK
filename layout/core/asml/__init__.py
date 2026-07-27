@@ -1,12 +1,16 @@
 """
 Making ASML masks.
 """
+import warnings
+import numpy as np
 from pathlib import Path
 
 import gdsfactory as gf
 import kfactory as kf
 
 from layout.core.asml.barcode import asml_barcode
+from layout.core.text import text
+from layout.core.layers import Layers
 
 template = Path(__file__).parent / "2025_ucb_asml_template_external.gds"
 
@@ -19,7 +23,32 @@ CRESCENT_POSITION_RETICLE = (
     +ASML_SHAPE_RETICLE[0] / 2 + CRESCENT_POSITION_PATTERN_TOPLEFT[1] * 4
 )
 
-def save_asml_mask(component, filename, name="ASML", compile=False):
+@gf.cell
+def asml_metadata(component, name, layer=Layers.waveguide):
+    # Get components size and warn if:
+    #   (1) it isn't an integer multiple of 1 mm
+    #   (2) it isn't centered at the origin
+    bbox = component.bbox
+    width = bbox[2] - bbox[0]
+    height = bbox[3] - bbox[1]
+    if np.isclose(width, np.round(width/1000)*1000) and np.isclose(height, np.round(height/1000)*1000):
+        pass
+    else:
+        warnings.warn(f"Component {component.name} has size ({width}, {height}) which is not an integer multiple of 1 mm. This may cause issues with ASML mask generation.")
+
+    string = name + "\nlayer=" + str(layer) + "\nwidth=" + str(width) + "\nheight=" + str(height)
+    c = gf.Component(string.replace(" ", "_").replace("\n", "_"))
+
+    c.add_ref(component)
+    c.add_label(
+        text=string,
+        position=(0, 0),
+        layer=layer
+    )
+
+    return c
+
+def save_asml_mask(component, filename, name="ASML", compile=False, ignore_layers=[Layers.outline]):
     """
     Save a component as an ASML mask GDS file.
     """
@@ -34,7 +63,7 @@ def save_asml_mask(component, filename, name="ASML", compile=False):
         mask.rotate(-90)
         mask.flatten(merge=False)
         mask.remap_layers({
-            l : layer for l in mask.layers
+            l : layer for l in mask.layers if l not in ignore_layers
         })
         mask.transform(kf.kdb.DCplxTrans(4.0, 0.0, False, 0.0, 0.0))
 
@@ -55,13 +84,15 @@ def save_asml_mask(component, filename, name="ASML", compile=False):
     big_text_y = RETICLE_Y - 4000*4
     big_text_h = 6000
 
-    text = fid.add_ref(gf.components.text(text=name[:4], size=big_text_h, layer=layer, justify="center"))
-    text.rotate(RETICLE_ROT)
-    text.move((-big_text_x, big_text_y))
+    # text = gf.components.text
 
-    text = fid.add_ref(gf.components.text(text=name[5:], size=big_text_h, layer=layer, justify="center"))
-    text.rotate(RETICLE_ROT)
-    text.move((-big_text_x, -big_text_y))
+    text_ = fid.add_ref(text(text=name[:4], size=big_text_h, layer=layer, justify="center"))
+    text_.rotate(RETICLE_ROT)
+    text_.move((-big_text_x, big_text_y))
+
+    text_ = fid.add_ref(text(text=name[5:], size=big_text_h, layer=layer, justify="center"))
+    text_.rotate(RETICLE_ROT)
+    text_.move((-big_text_x, -big_text_y))
 
     # Add a warning ring around the ASML defect
     fid.add_ref(gf.components.ring(radius=700*4, width=10, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)
