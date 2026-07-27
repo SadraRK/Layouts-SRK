@@ -33,10 +33,13 @@ def ramped_chirped_bragg(
     period_avg = (period_start + period_end)/2
 
     fin_length = period_avg * duty_cycle
-    fin_width = base_width + 2*perturbation
 
     num_periods = int(length / period_avg)
     ramp_periods = int(ramp_length / period_avg)
+    if ramp_periods < 1:
+        raise ValueError(
+            f"ramped_chirped_bragg: ramp_length={ramp_length:g} um is shorter than one period "
+            f"({period_avg:.4f} um); the apodisation ramp has no periods to span.")
 
     # Step size should be linear
     step_size = (period_end - period_start) / num_periods
@@ -86,13 +89,13 @@ def ramped_chirped_bragg(
 
 @gf.cell
 def dispersive_element(
-    bragg=ramped_chirped_bragg,
-    coupler=directional_coupler,
+    bragg_spec=ramped_chirped_bragg,
+    coupler_spec=directional_coupler,
     outcoupling="testing",
 ):
     c = gf.Component()
 
-    coup = c.add_ref(coupler(bend_angle=5))
+    coup = c.add_ref(coupler_spec(bend_angle=5))
 
     p1 = coup.ports["o1"]
     p2 = coup.ports["o2"]
@@ -103,7 +106,7 @@ def dispersive_element(
     to_bragg_upper = p3.pathlength - coup.ports["o3"].pathlength
     to_bragg_lower = p4.pathlength - coup.ports["o4"].pathlength
 
-    b = bragg()
+    b = bragg_spec()
 
     b1 = c.add_ref(b).connect("o1", p3)
     p3 = b1.ports["o2"].copy()

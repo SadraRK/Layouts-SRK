@@ -59,7 +59,7 @@ from layout.core.ports import (
 )
 
 bend_euler = partial(gf.components.bend_euler_all_angle, angular_step=1)
-bend_circular = partial(gf.components.bend_circular, angular_step=1)
+bend_circular = partial(gf.components.bend_circular_all_angle, angular_step=1)
 bend_default = bend_circular
 
 
@@ -97,7 +97,9 @@ def _classify_collinear(p1, d1, p2, d2, caller, stacklevel=3):
     a1 = float(dhat @ d1)
     a2 = float(dhat @ d2)
     if a1 > _COLLINEAR_TOL_COS and a2 < -_COLLINEAR_TOL_COS:
-        kink_sin = abs(dhat[0] * d1[1] - dhat[1] * d1[0])
+        # Either port may carry the residual kink; report the worse one.
+        kink_sin = max(abs(dhat[0] * d1[1] - dhat[1] * d1[0]),
+                       abs(dhat[0] * d2[1] - dhat[1] * d2[0]))
         if kink_sin > _COLLINEAR_WARN_SIN:
             warnings.warn(
                 f"{caller}: ports are anti-parallel but laterally offset; the "
@@ -361,7 +363,11 @@ def _connect_intersection_strict(
     bend_arc = get_pathlength(bent) - get_pathlength(bend_port)
     distance = bend_arc + (L1 + L2 - 2 * L_bend)
 
-    if np.isclose(port1.width, port2.width) and routing_width is not None:
+    if routing_width is not None and not np.isclose(port1.width, port2.width):
+        warnings.warn(
+            f"connect_intersection: port widths differ ({port1.width:g} != {port2.width:g}); "
+            "routing_width dropped", stacklevel=3)
+    elif np.isclose(port1.width, port2.width) and routing_width is not None:
         # Room checks use the *current* port positions: a width taper above
         # may have moved a port inward, so the original L1/L2 would overstate
         # the straight that remains on that leg.
@@ -941,8 +947,8 @@ def _solve_aaa(
 # How far off the 90 deg grid a port orientation may sit and still be snapped
 # to a cardinal by connect_manhattan.
 _MANHATTAN_ANGLE_TOL = 1e-3
-# Lateral offsets below this are treated as exactly on-axis (um).
-_MANHATTAN_POS_TOL = 1e-6
+# Lateral offsets below this (one database unit) are treated as exactly on-axis (um).
+_MANHATTAN_POS_TOL = 1e-3
 
 
 def _cardinal(orientation: float) -> "int | None":
@@ -1111,13 +1117,17 @@ def _waypoints_to_segments(points, radius) -> list:
 
 # gdsfactory drawing helpers
 
-def _warn_if_route_misses(component, port2, *, caller, tol=0.005):
-    """Warn when the placed route's ``o2`` does not land on *port2*.
+def _warn_if_route_bad(component, port2, *, caller, tol=0.005):
+    """Warn when the placed route misses *port2*, or when it crosses itself.
 
     Guards against bend factories whose endpoints deviate from the solved
     arc floorplan (e.g. ``bend_default(..., with_arc_floorplan=False)``) and
-    against solver regressions; 5 nm covers grid-snap accumulation.
+    against solver regressions; 5 nm covers grid-snap accumulation.  A
+    self-crossing ribbon shows up as polygon holes.
     """
+    if any(p.holes() > 0 for polys in component.get_polygons().values() for p in polys):
+        warnings.warn(f"{caller}: the drawn waveguide crosses itself (optical short)",
+                      stacklevel=3)
     err = float(np.linalg.norm(np.array(component.ports["o2"].center) - np.array(port2.center)))
     if err > 0.001:
         logger.debug("{}: route miss distance={:.6f} tol={:.6f}", caller, err, tol)
@@ -1142,7 +1152,8 @@ def _decide_widths(width1, width2, routing_width, *, caller, stacklevel=3):
     if tapering:
         warnings.warn(
             f"{caller}: port widths differ ({width1:g} != {width2:g}); "
-            "tapering the width along the path"
+            "tapering the width along the path (bend is ignored — the path is extruded "
+            "as one transition)"
             + ("; routing_width dropped" if routing_width is not None else ""),
             stacklevel=stacklevel,
         )
@@ -1256,12 +1267,13 @@ def _place_segments(
 
     # Position-only connects (bend_towards' policy): route pieces carry
     # optical cross-section ports even when routing electrical/RF ports.
-    allow = dict(allow_type_mismatch=True, allow_width_mismatch=True,
-                 allow_layer_mismatch=True)
+    allow = {"allow_type_mismatch": True, "allow_width_mismatch": True,
+             "allow_layer_mismatch": True}
 
     # --- tapering: one transition over the whole path ---
     if tapering:
-        path = _segments_to_path(segments)
+        # Circular arcs: what the solvers laid out, so the drawn radius is the requested one.
+        path = _segments_to_path(segments, euler=False)
         transition = gf.path.transition(make_cs(width1), make_cs(width2), width_type="linear")
         c = gf.Component()
         ref = c.add_ref(gf.path.extrude_transition(path, transition))
@@ -1424,7 +1436,7 @@ def connect_circular(
         width1=port1.width, width2=port2.width,
         cross_section=cross_section, layer=port1.layer, caller="connect_circular",
     )
-    _warn_if_route_misses(c, port2, caller="connect_circular")
+    _warn_if_route_bad(c, port2, caller="connect_circular")
     return c
 
 
@@ -1451,8 +1463,8 @@ def _ata_prefers_aaa(p0, d0, p1, d1, radius, segments) -> bool:
 def connect_ata(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
     routing_width: "float | None" = None,
@@ -1518,15 +1530,15 @@ def connect_ata(
         routing_width=routing_width, taper_length=taper_length,
         cross_section=cross_section, layer=port1.layer, caller="connect_ata",
     )
-    _warn_if_route_misses(c, port2, caller="connect_ata")
+    _warn_if_route_bad(c, port2, caller="connect_ata")
     return c
 
 
 def connect_aaa(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
 ) -> gf.Component:
@@ -1567,7 +1579,7 @@ def connect_aaa(
         width1=port1.width, width2=port2.width,
         cross_section=cross_section, layer=port1.layer, caller="connect_aaa",
     )
-    _warn_if_route_misses(c, port2, caller="connect_aaa")
+    _warn_if_route_bad(c, port2, caller="connect_aaa")
     return c
 
 
@@ -1607,7 +1619,8 @@ def _manhattan_segments(port1, port2, radius, lead) -> list:
     segments = _waypoints_to_segments(wps, r_used)
     d0 = np.array(_rot90_xy(1.0, 0.0, k0), float)
     e1 = -np.array(_rot90_xy(1.0, 0.0, k1), float)
-    if not _verified(p0, d0, segments, p1, e1, float(np.linalg.norm(p1 - p0))):
+    # The last waypoint, not p1: a sub-grid offset was clamped (_MANHATTAN_POS_TOL).
+    if not _verified(p0, d0, segments, wps[-1], e1, float(np.linalg.norm(p1 - p0))):
         raise ValueError(
             "connect_manhattan: internal error: the filleted rectilinear "
             "path does not land on port2")
@@ -1617,8 +1630,8 @@ def _manhattan_segments(port1, port2, radius, lead) -> list:
 def connect_manhattan(
     port1: Port,
     port2: Port,
-    radius: float,
     *,
+    radius: float,
     cross_section: "CrossSectionSpec | None" = None,
     bend=bend_default,
     routing_width: "float | None" = None,
@@ -1679,23 +1692,24 @@ def connect_manhattan(
         cross_section=cross_section, layer=port1.layer,
         caller="connect_manhattan",
     )
-    _warn_if_route_misses(c, port2, caller="connect_manhattan")
+    _warn_if_route_bad(c, port2, caller="connect_manhattan")
     return c
 
 
-def _taper_to_width(port, target_width, taper_length, component):
+def _taper_to_width(port, target_width, taper_length, component, cross_section=None):
     """Taper *port* to *target_width* over *taper_length*, returning the inner port.
 
     No-op when *target_width* is ``None`` or already equal; otherwise draws
-    the taper into *component* via `extend`.
+    the taper into *component* via `extend` (with *cross_section*, so the
+    entry tapers match the route body).
     """
     if target_width is None or np.isclose(target_width, port.width):
         return port
     return extend(port, distance=taper_length, new_width=target_width,
-                  add_to_component=component)
+                  add_to_component=component, cross_section=cross_section)
 
 
-def _taper_to_common_width(port1, port2, taper_length, component):
+def _taper_to_common_width(port1, port2, taper_length, component, cross_section=None):
     """Bring two unequal-width ports to the smaller width with a straight taper.
 
     The wider port is tapered down over *taper_length* so the route between
@@ -1705,23 +1719,31 @@ def _taper_to_common_width(port1, port2, taper_length, component):
     """
     if taper_length is None or np.isclose(port1.width, port2.width):
         return port1, port2
+    # Both stubs are drawn outward; if they do not fit, they overshoot past each other.
+    separation = float(np.linalg.norm(np.asarray(port2.center) - np.asarray(port1.center)))
+    if separation < 2 * taper_length:
+        warnings.warn(
+            f"connect: taper_length={taper_length:g} does not fit in the {separation:g} um port "
+            "separation; the entry tapers overshoot and the route may cross them",
+            stacklevel=3)
     w = min(port1.width, port2.width)
-    return (_taper_to_width(port1, w, taper_length, component),
-            _taper_to_width(port2, w, taper_length, component))
+    return (_taper_to_width(port1, w, taper_length, component, cross_section),
+            _taper_to_width(port2, w, taper_length, component, cross_section))
 
 
 def _centerline(method, port1, port2, *, radius, bend=bend_default,
-                lead=None) -> gf.Path:
+                lead=None, smoothing=gf.path.smooth, min_radius=0.0) -> gf.Path:
     """Route centerline as a `gf.Path` (width/layer-free).
 
     Shares the routers' pure solvers so the path matches the drawn route;
-    backs `connect(..., add_to_component=False)`.
+    backs `connect(..., add_to_component=False)`.  Accepts the same router
+    options `connect` forwards (``lead``, ``smoothing``, ``min_radius``).
     """
     if method == "linear":
         return gf.path.Path([tuple(float(x) for x in port1.center),
                              tuple(float(x) for x in port2.center)])
     if method == "spline":
-        return _spline_path(port1, port2, radius=radius)
+        return _spline_path(port1, port2, radius=radius, smoothing=smoothing)
 
     p0, d0 = np.array(port1.center, float), get_direction(port1)
     p1, d1 = np.array(port2.center, float), get_direction(port2)
@@ -1733,7 +1755,7 @@ def _centerline(method, port1, port2, *, radius, bend=bend_default,
         method = "ata"  # same fallback the drawn route takes
 
     if method == "circular":
-        arcs = _solve_circular(p0, d0, p1, d1, 0.0)
+        arcs = _solve_circular(p0, d0, p1, d1, min_radius)
         segments = _arcs_to_segments(arcs or [], 0.0 if arcs else _no_solution(
             "connect_circular", port1, port2, "two-equal-arc solution"))
     elif method == "aaa":
@@ -1769,6 +1791,7 @@ def connect(
     radius: "float | None" = None,
     cross_section: "CrossSectionSpec | None" = None,
     add_to_component: "gf.Component | Literal[False] | None" = None,
+    **kwargs,
 ) -> "gf.Component | gf.Path":
     """Unified router: connect two ports with up to three waveguide widths.
 
@@ -1811,6 +1834,11 @@ def connect(
         A ``gf.Component`` references the finished route into it; ``None``
         (default) returns a fresh component; ``False`` returns the route
         centerline as a ``gf.Path`` (width params ignored, with a warning).
+    **kwargs
+        Router-specific options forwarded to the selected router: ``lead``
+        (manhattan), ``smoothing`` (spline), ``min_radius`` (circular).  An
+        option the chosen router does not accept raises (``intersection``
+        forwards extras to ``bend_towards``).
 
     Returns
     -------
@@ -1838,7 +1866,8 @@ def connect(
                 "(add_to_component=False yields a width-free centerline)",
                 stacklevel=2)
         return _centerline(method, port1, port2,
-                           radius=100.0 if radius is None else radius, bend=bend)
+                           radius=100.0 if radius is None else radius, bend=bend,
+                           **kwargs)
     if taper_length is None and (bend_width is not None or routing_width is not None):
         raise ValueError(
             "connect: taper_length=None (taper along the curve) cannot be "
@@ -1870,10 +1899,10 @@ def connect(
                 "overlap",
                 stacklevel=2,
             )
-    p1 = _taper_to_width(port1, bend_width, taper_length, c)
-    p2 = _taper_to_width(port2, bend_width, taper_length, c)
+    p1 = _taper_to_width(port1, bend_width, taper_length, c, cross_section)
+    p2 = _taper_to_width(port2, bend_width, taper_length, c, cross_section)
     if bend_width is None:
-        p1, p2 = _taper_to_common_width(p1, p2, taper_length, c)
+        p1, p2 = _taper_to_common_width(p1, p2, taper_length, c, cross_section)
     # Straight-taper lengths, read off the port pathlength accounting
     # (no-op tapers contribute zero).
     pl.append(get_pathlength(p1) - get_pathlength(port1))
@@ -1902,8 +1931,11 @@ def connect(
         pl.append(connect_intersection(
             c, p1, p2, routing_width=routing_width,
             taper_length=100.0 if taper_length is None else taper_length,
-            bend=partial(bend, radius=radius), cross_section=bend_cs))
+            bend=partial(bend, radius=radius), cross_section=bend_cs, **kwargs))
     elif method == "linear":
+        if kwargs:
+            raise TypeError(
+                f"connect: method='linear' takes no router options, got {sorted(kwargs)}")
         _draw_straight(c, p1, p2, bend_cs)
         pl.append(float(np.linalg.norm(np.array(p2.center, float)
                                        - np.array(p1.center, float))))
@@ -1911,19 +1943,19 @@ def connect(
         if method == "ata":
             sub = connect_ata(p1, p2, radius=radius, cross_section=bend_cs,
                               bend=bend, routing_width=routing_width,
-                              taper_length=taper_length)
+                              taper_length=taper_length, **kwargs)
         elif method == "manhattan":
             sub = connect_manhattan(
                 p1, p2, radius=radius, cross_section=bend_cs, bend=bend,
-                routing_width=routing_width, taper_length=taper_length)
+                routing_width=routing_width, taper_length=taper_length, **kwargs)
         elif method == "aaa":
             sub = connect_aaa(p1, p2, radius=radius, cross_section=bend_cs,
-                              bend=bend)
+                              bend=bend, **kwargs)
         elif method == "circular":
             sub = connect_circular(p1, p2, cross_section=bend_cs, bend=bend,
-                                   radius=circular_expectation)
+                                   radius=circular_expectation, **kwargs)
         else:
-            sub = connect_spline(p1, p2, radius=radius, cross_section=bend_cs)
+            sub = connect_spline(p1, p2, radius=radius, cross_section=bend_cs, **kwargs)
         c.add_ref(sub)
         pl.append(float(sub.info["length"]))
 

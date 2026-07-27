@@ -18,7 +18,7 @@ from layout.core.layers import Layers
 import kfactory as kf
 
 from layout.core.ports import (
-    Port, install, extend, extend_to, bend_towards, bend_to, flipped, rotated,
+    Port, install, extend, extend_to, bend_towards, flipped, rotated,
     mirrored, copy, translated, measure, get_direction, get_intersection,
     route_to, bind,
 )

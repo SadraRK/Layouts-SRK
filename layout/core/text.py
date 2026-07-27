@@ -15,6 +15,7 @@ from __future__ import annotations
 __all__ = ["text"]
 
 import math
+import warnings
 
 import gdsfactory as gf
 from gdsfactory.component import Component
@@ -22,6 +23,8 @@ from gdsfactory.typings import Coordinate, LayerSpec
 from kfactory import kdb
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import unary_union
+
+from layout.core.layers import Layers
 
 _WIDTH_RATIO = 0.8   # character width / height
 _THICK_RATIO = _WIDTH_RATIO / 5   # stroke thickness / height
@@ -557,6 +560,8 @@ def _emit_char(line_c, ch, x, metrics, layer_idx, dbu, scale=1.0, y_off=0.0):
         geoms = _char_polys(ch, thick * scale, height * scale, width * scale)
         for geom in geoms:
             _add_geom(line_c, geom, x, y_off, layer_idx, dbu)
+    if not geoms and not ch.isspace():
+        warnings.warn(f"text: no glyph for {ch!r}; it is drawn as blank space")
     return x + width * scale + space
 
 
@@ -566,7 +571,7 @@ def text(
     size: float = 10.0,
     position: Coordinate = (0, 0),
     justify: str = "left",
-    layer: LayerSpec = "WG",
+    layer: LayerSpec = Layers.label,
 ) -> Component:
     """Custom geometric text component matching the pGDS font.
 
@@ -660,6 +665,8 @@ def text(
         refs.append((ref, line_width))
 
     justify = justify.lower()
+    if justify not in ("left", "center", "right"):
+        raise ValueError(f"text: justify must be 'left', 'center' or 'right', got {justify!r}")
     for ref, line_width in refs:
         if justify == "center":
             ref.move((-line_width / 2, 0))

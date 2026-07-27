@@ -53,8 +53,8 @@ def layer(name):
 
     Parameters
     ----------
-    name : str OR tuple of int
-        A ``Layers`` attribute name (e.g. ``"wg"``) or a ``(layer, purpose)`` tuple.
+    name : str OR Layers OR tuple of int
+        A ``Layers`` attribute name (e.g. ``"wg"``), a member, or a ``(layer, purpose)`` tuple.
 
     Returns
     -------
@@ -65,12 +65,16 @@ def layer(name):
     KeyError
         If ``name`` is not an attribute of :class:`Layers`.
     """
-    if isinstance(name, tuple):
-        return name
+    # Always a tuple, never the member: a member's int is a klayout layer *index*.
+    if isinstance(name, Layers):
+        return (int(name.layer), int(name.datatype))
+    if isinstance(name, (tuple, list)):
+        return tuple(name)
     try:
-        return getattr(Layers, name)
-    except AttributeError:
-        raise KeyError("Unknown layer name {!r}; not an attribute of Layers.".format(name))
+        member = getattr(Layers, name)
+    except (AttributeError, TypeError):
+        raise KeyError("Unknown layer name {!r}; not an attribute of Layers.".format(name)) from None
+    return (int(member.layer), int(member.datatype))
 
 
 def generate_lyp(filename="layer_properties.lyp"):
@@ -114,6 +118,7 @@ def generate_lyp(filename="layer_properties.lyp"):
         )
 
     # Label layers
+    add_layer(layer_views, "outline", Layers.outline, "White", "Chip outline")
     add_layer(layer_views, "label", Layers.label, "Pink", "General label")
     add_layer(layer_views, "globalmarker", Layers.globalmarker, "LightPink", "Global marker")
     add_layer(layer_views, "patternmarker", Layers.patternmarker, "HotPink", "EBL marker")

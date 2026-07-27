@@ -2,7 +2,6 @@
 Superconducting components.
 """
 import numpy as np
-from functools import partial
 
 import gdsfactory as gf
 from gdsfactory.cross_section import ComponentAlongPath

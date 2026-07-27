@@ -50,66 +50,67 @@ class TestQrcodes:
             assert (bb4.right - bb4.left) == pytest.approx(2 * (bb2.right - bb2.left), abs=1e-6)
             assert (bb4.top - bb4.bottom) == pytest.approx(2 * (bb2.top - bb2.bottom), abs=1e-6)
 
-        with subtests.test("unknown pixel type returns empty component"):
-            c = pixel(size=2, layer=Layers.wg, pixel_type="nonexistent")
-            assert_valid_component(c, geometry=False)
-            assert poly_count(c) == 0
+        with subtests.test("unknown pixel type raises"):
+            for bad in ("nonexistent", "Square", "squares"):
+                with pytest.raises(ValueError, match="pixel_type"):
+                    pixel(size=2, layer=Layers.wg, pixel_type=bad)
 
     def test_qrcode(self, subtests):
         with subtests.test("returns component with geometry (Layers.wg -> lines)"):
-            c = qrcode(data="qr_geom_abc", psize=2, layer=Layers.wg)
+            c = qrcode(data="qr_geom_abc", scale=2, layer=Layers.wg)
             assert_valid_component(c)
 
-        with subtests.test("unknown layer falls back to square"):
-            c = qrcode(data="qr_unknown_abc", psize=2, layer=(99, 0))
+        with subtests.test("unknown layer falls back to lines"):
+            c = qrcode(data="qr_unknown_abc", scale=2, layer=(99, 0))
             assert_valid_component(c)
 
         with subtests.test("component name contains data"):
             data = "qr_name_check_abc"
-            assert data in qrcode(data=data, psize=2, layer=Layers.wg).name
+            assert data in qrcode(data=data, scale=2, layer=Layers.wg).name
 
         with subtests.test("has label"):
-            assert _label_count(qrcode(data="qr_label_abc", psize=2, layer=Layers.wg)) > 0
+            assert _label_count(qrcode(data="qr_label_abc", scale=2, layer=Layers.wg)) > 0
 
         with subtests.test("d= stamp matches the placed matrix dimension"):
             # Regression: the dimension used to be probed on a base64 payload
             # while the plain payload was placed, stamping d= ~10% too large —
             # a scale error for any camera-calibration reader.
-            psize = 5
-            data = get_coordinate_qrcode_data(coordinate=(3000, -3000), scale=psize,
+            scale = 5
+            data = get_coordinate_qrcode_data(coordinate=(3000, -3000), scale=scale,
                                               pattern_name="dim_check")
-            c = qrcode(data=data, psize=psize, layer=Layers.label)
+            c = qrcode(data=data, scale=scale, layer=Layers.label)
             label = next(t for t in _label_texts(c) if t.startswith("__qr__"))
             stamped = int(re.search(r"d=(\d+)", label).group(1))
-            n_placed = round(c.dbbox().width() / psize)
+            n_placed = round(c.dbbox().width() / scale)
             assert stamped == n_placed
 
         with subtests.test("repeated identical data returns the cached cell (no name crash)"):
-            a = qrcode(data="qr_dup_check", psize=2, layer=Layers.wg)
-            b = qrcode(data="qr_dup_check", psize=2, layer=Layers.wg)
+            a = qrcode(data="qr_dup_check", scale=2, layer=Layers.wg)
+            b = qrcode(data="qr_dup_check", scale=2, layer=Layers.wg)
             assert a is b
 
     def test_get_coordinate_qrcode_data(self, subtests):
+        # The 2026-07 "QR compression" payload: pattern name + unique n=
+        # counter + s= scale + d= dimension + v= version. The coordinate is
+        # no longer encoded — readers recover position from the GDS label /
+        # the n= index.
         with subtests.test("returns string"):
             assert isinstance(get_coordinate_qrcode_data(coordinate=(0, 0)), str)
 
         with subtests.test("contains pattern name"):
             assert "MyPattern" in get_coordinate_qrcode_data(coordinate=(0, 0), pattern_name="MyPattern")
 
-        with subtests.test("contains x and y keys"):
-            result = get_coordinate_qrcode_data(coordinate=(10, 20))
-            assert "x=" in result and "y=" in result
+        with subtests.test("contains counter, scale and version keys"):
+            result = get_coordinate_qrcode_data(coordinate=(10, 20), scale=7)
+            assert "n=" in result and "s=7" in result and "v=" in result
+
+        with subtests.test("counter increments per call"):
+            n1 = int(re.search(r"n=(\d+)", get_coordinate_qrcode_data()).group(1))
+            n2 = int(re.search(r"n=(\d+)", get_coordinate_qrcode_data()).group(1))
+            assert n2 == n1 + 1
 
         with subtests.test("contains dimension placeholder"):
             assert "d=??" in get_coordinate_qrcode_data(coordinate=(0, 0))
-
-        with subtests.test("coordinate formatted with sign and digits"):
-            result = get_coordinate_qrcode_data(coordinate=(1234, -5678))
-            assert "x=+00001234" in result and "y=-00005678" in result
-
-        with subtests.test("zero coordinate formatting"):
-            result = get_coordinate_qrcode_data(coordinate=(0, 0))
-            assert "x=+00000000" in result and "y=+00000000" in result
 
     def test_add_coordinate_qrcode(self, subtests):
         with subtests.test("adds geometry to parent"):

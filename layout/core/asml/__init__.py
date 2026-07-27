@@ -84,15 +84,16 @@ def save_asml_mask(component, filename, name="ASML", compile=False, ignore_layer
     big_text_y = RETICLE_Y - 4000*4
     big_text_h = 6000
 
-    # text = gf.components.text
+    # Split on the first separator, so no character is dropped.
+    head, _, tail = name.replace("-", "_").partition("_")
 
-    text_ = fid.add_ref(text(text=name[:4], size=big_text_h, layer=layer, justify="center"))
-    text_.rotate(RETICLE_ROT)
-    text_.move((-big_text_x, big_text_y))
+    text = fid.add_ref(text(text=head, size=big_text_h, layer=layer, justify="center"))
+    text.rotate(RETICLE_ROT)
+    text.move((-big_text_x, big_text_y))
 
-    text_ = fid.add_ref(text(text=name[5:], size=big_text_h, layer=layer, justify="center"))
-    text_.rotate(RETICLE_ROT)
-    text_.move((-big_text_x, -big_text_y))
+    text = fid.add_ref(text(text=tail, size=big_text_h, layer=layer, justify="center"))
+    text.rotate(RETICLE_ROT)
+    text.move((-big_text_x, -big_text_y))
 
     # Add a warning ring around the ASML defect
     fid.add_ref(gf.components.ring(radius=700*4, width=10, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)

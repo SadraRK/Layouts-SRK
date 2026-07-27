@@ -1,7 +1,6 @@
 """
 Superconducting components.
 """
-import numpy as np
 from functools import partial
 
 import gdsfactory as gf
@@ -13,7 +12,7 @@ from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
 from layout.core.qrcodes import qrcode_array
 
-from layout.components.rf import get_rf_cross_section, coplanar_pads
+from layout.components.rf import coplanar_pads
 
 from layout.superconducting.microwave import feed_crosssection
 from layout.superconducting.phononics import phononic_tether, phononic_shield, phononic_cap
@@ -21,7 +20,7 @@ from layout.superconducting.phononics import phononic_tether, phononic_shield, p
 
 @gf.cell
 def stub(
-    feed_spec: CrossSectionSpec = feed_crosssection,
+    crosssection_spec: CrossSectionSpec = feed_crosssection,
     # phononic_spec: CrossSectionSpec = None,
     ground_width=1,
     ground_gap=11,
@@ -45,16 +44,16 @@ def stub(
 
     # Feedline ports
     feedline_length = phononic_width + 2 * ground_pad
-    e1 = c.add_port(name="e1", port_type="electrical", cross_section=feed_spec, orientation=90, center=(0, feedline_length/2))
-    e2 = c.add_port(name="e2", port_type="electrical", cross_section=feed_spec, orientation=-90, center=(0, -feedline_length/2))
+    e1 = c.add_port(name="e1", port_type="electrical", cross_section=crosssection_spec, orientation=90, center=(0, feedline_length/2))
+    c.add_port(name="e2", port_type="electrical", cross_section=crosssection_spec, orientation=-90, center=(0, -feedline_length/2))
 
     # Feedline signal
-    feedline_signal_width = feed_spec.width
+    feedline_signal_width = crosssection_spec.width
     e1.rotated(180).extend(feedline_length, add_to_component=c)
 
     # Feedline ground
-    feedline_ground_width = feed_spec.sections[1].width
-    feedline_ground_offset = feed_spec.sections[1].offset-feedline_ground_width/2
+    feedline_ground_width = crosssection_spec.sections[1].width
+    feedline_ground_offset = crosssection_spec.sections[1].offset-feedline_ground_width/2
     e1.rotated(180).copy(width=feedline_ground_width).translated((-feedline_ground_offset-feedline_ground_width/2, 0)).extend(feedline_length, add_to_component=c)
 
     # Feedline ground pads
@@ -207,7 +206,6 @@ def resonator(
         wire = wire.extend(length+first_length, add_to_component=c, cross_section=cs)
 
         if i != N-1:
-            ang = 90 * (-1)**i
             wire2 = wire.flipped().translated(0, 2*radius)
             path = connect(wire, wire2.flipped(), method="circular", add_to_component=False)
             c.add_ref(phononic_shield_bend_spec(path))
@@ -253,7 +251,7 @@ def resonator(
 @gf.cell
 def resonator_coupled(
     resonator_spec=resonator,
-    pads_spec=partial(coplanar_pads, width=350, length=500, gap=130),
+    pad_spec=partial(coplanar_pads, width=350, length=500, gap=130),
 ):
     c = gf.Component()
 
@@ -263,7 +261,7 @@ def resonator_coupled(
     s = c.add_ref(resonator_spec()).move((500, 200))
 
     # Hook up to coplanar pads
-    pads_ = partial(pads_spec, coplanar_spec=feed_crosssection)
+    pads_ = partial(pad_spec, crosssection_spec=feed_crosssection)
     for i, j in zip([-1, 1], [2,1]):
         ref = c.add_ref(pads_()).move((0, i*ALP_PAD_PITCH/2))
 

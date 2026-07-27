@@ -82,8 +82,16 @@ def load_element(pdk_name, element_name):
     Returns
     -------
     gf.Component
+        Cached by ``<pdk>_<element>`` cell name, so library files must not change in-process.
     """
     from layout import pdk
+
+    # One named cell per element, so N placements reference it instead of copying it.
+    cell_name = "{}_{}".format(pdk_name.replace("/", "_"), element_name)
+    try:
+        return gf.Component(base=gf.kcl[cell_name].base)   # kcl yields a KCell; re-wrap it
+    except (KeyError, ValueError):
+        pass
 
     path = pdk.LIBRARY / pdk_name / (element_name + ".h5")
     logger.debug("reading pdk element h5 path={}", path)
@@ -104,10 +112,15 @@ def load_element(pdk_name, element_name):
     logger.debug("resolved pdk element {}/{} kind={} keys={}",
                  pdk_name, element_name, kind, sorted(data.keys()))
     if kind == "device":
-        return _load_device(data)
-    if kind == "focusing_grating":
+        component = _load_device(data)
+    elif kind == "focusing_grating":
         _check_wavelength(meta, pdk_name)
         params = dict(data)
         params["wavelength"] = float(meta["wavelength"])
-        return gratings.render_focusing_grating(params)
-    raise ValueError("Unknown element kind {!r} in {} (known: device, focusing_grating).".format(kind, path))
+        component = gratings.render_focusing_grating(params)
+    else:
+        raise ValueError(
+            "Unknown element kind {!r} in {} (known: device, focusing_grating).".format(kind, path))
+
+    component.name = cell_name
+    return component

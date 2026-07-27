@@ -702,6 +702,11 @@ class TestRouting:
             np.testing.assert_allclose(np.mod(left.orientation, 360), 90, atol=0.5)
             np.testing.assert_allclose(np.mod(right.orientation, 360), 90, atol=0.5)
             assert not np.allclose(left.center, right.center)
+            # +1 is CCW/left (short turn into the upper half-plane); -1 is the
+            # forced CW loop through the lower half-plane. Regression: the
+            # override sense used to be inverted.
+            assert left.center[1] > 0
+            assert right.center[1] < 0
 
         with subtests.test("forced long-way turn stays within the bend envelope"):
             # A +90 target with direction_override=-1 is a -270 turn.  A
@@ -713,6 +718,8 @@ class TestRouting:
             placed = bend_towards(p, orientation=90, direction_override=-1,
                                   bend=80.0, add_to_component=c)
             np.testing.assert_allclose(np.mod(placed.orientation, 360), 90, atol=1e-6)
+            # The CW -270 loop at r=80 exits at exactly (-80, -80).
+            np.testing.assert_allclose(placed.center, (-80.0, -80.0), atol=1e-6)
             c.flatten()
             bb = c.dbbox()
             assert max(bb.right - bb.left, bb.top - bb.bottom) < 5 * 80.0
@@ -1141,11 +1148,17 @@ class TestRouting:
                         method="circular", radius=1000.0)
 
         with subtests.test("accepts an arbitrary bend factory"):
-            default = connect_circular(*ports((0, 0), 0, (200, 200), 90))
-            custom = connect_circular(*ports((0, 0), 0, (200, 200), 90),
-                                      bend=partial(gf.components.bend_circular, allow_min_radius_violation=True))
-            assert poly_count(default) > 0 and poly_count(custom) > 0
-            assert abs(default.dbbox().top - custom.dbbox().top) > 1  # bend is actually used
+            # bend_default IS bend_circular now, so a geometry diff cannot
+            # prove the factory was honored; count its invocations instead.
+            calls = []
+
+            def counting_bend(**kwargs):
+                calls.append(kwargs)
+                return gf.components.bend_circular(**kwargs)
+
+            custom = connect_circular(*ports((0, 0), 0, (200, 200), 90), bend=counting_bend)
+            assert poly_count(custom) > 0
+            assert calls  # bend factory is actually used
 
     def test_connect_ata(self, subtests):
         def ports(c0, o0, c1, o1):
@@ -1169,11 +1182,18 @@ class TestRouting:
             assert bb.left <= 1.0 and bb.right >= 199.0
 
         with subtests.test("accepts an arbitrary bend factory"):
-            default = connect_ata(*ports((0, 0), 0, (200, 200), 90), radius=50)
+            # bend_default IS bend_circular now, so a geometry diff cannot
+            # prove the factory was honored; count its invocations instead.
+            calls = []
+
+            def counting_bend(**kwargs):
+                calls.append(kwargs)
+                return gf.components.bend_circular(**kwargs)
+
             custom = connect_ata(*ports((0, 0), 0, (200, 200), 90), radius=50,
-                                 bend=partial(gf.components.bend_circular, allow_min_radius_violation=True))
-            assert poly_count(default) > 0 and poly_count(custom) > 0
-            assert abs(default.dbbox().top - custom.dbbox().top) > 1  # bend is actually used
+                                 bend=counting_bend)
+            assert poly_count(custom) > 0
+            assert calls  # bend factory is actually used
 
         with subtests.test("routing_width with taper_length=None does not crash"):
             # equal widths + routing_width + taper_length=None must not hit `2*None`
@@ -1865,11 +1885,14 @@ class TestRoutingTestCells:
             assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
 
         with subtests.test("self-crossing waveguide is boxed on CROSSING_LAYER and warned"):
-            # (45, 135) at tight separation is the figure-eight topology that
-            # pinches once for every strategy (the crossing-aware solvers
-            # avoid all other crossings); it gets flagged, not hidden.
+            # ata now dodges the old (45, 135, sep 60) figure-eight via its
+            # crossing-aware aaa fallback, so use a pair whose aaa route
+            # legitimately keeps its documented self-crossing fallback (every
+            # verified CCC candidate crosses at this tight radius); it gets
+            # flagged, not hidden.
             with pytest.warns(UserWarning, match="crosses itself"):
-                t = routing_test_tile(strategy="ata", angle1=45, angle2=135, separation=60)
+                t = routing_test_tile(strategy="aaa", angle1=150, angle2=75,
+                                      separation=70, routing_radius=50.0)
             assert count_outline_boxes(t, CROSSING_LAYER) == 1
             assert not self._has_layer(t, EXPECTED_FAIL_LAYER)
             assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
@@ -2086,6 +2109,15 @@ class TestConnect:
                 comp = connect(p1, p2, method=method, radius=50)
                 assert abs(float(path.length()) - float(comp.info["length"])) < 1.0, method
 
+        with subtests.test("router-specific options reach the path return"):
+            # Regression: smoothing/min_radius used to TypeError in _centerline.
+            path = connect(p1, p2, method="spline", radius=50,
+                           add_to_component=False, smoothing=gf.path.smooth)
+            assert isinstance(path, gf.Path)
+            path = connect(p1, p2, method="circular", add_to_component=False,
+                           min_radius=1.0)
+            assert isinstance(path, gf.Path)
+
         with subtests.test("width params are ignored (with a warning) for a path return"):
             for kw in ({"cross_section": "rib"}, {"bend_width": 0.8},
                        {"routing_width": 2.0}):
@@ -2102,6 +2134,17 @@ class TestConnect:
     def test_port_taper_to_bend_width(self, subtests):
         wide1 = make_port(center=(-300, 0), orientation=0, width=2.0)
         wide2 = make_port(center=(300, 300), orientation=90, width=2.0)
+
+        with subtests.test("entry tapers follow cross_section (not bare port-layer quads)"):
+            # Regression: bend_width tapers used to be drawn as quads on the
+            # port layer even when the body was extruded on another layer,
+            # leaving the route disconnected from its ports on the xs layer.
+            xs = gf.cross_section.cross_section(width=2.0, layer=(2, 0))
+            c = connect(wide1, wide2, method="circular", radius=100,
+                        bend_width=0.8, taper_length=80, cross_section=xs)
+            polys = c.get_polygons()
+            assert len(polys.get(gf.get_layer((2, 0)), [])) > 0
+            assert len(polys.get(LAYER, [])) == 0
 
         with subtests.test("tapering ports to the bend width narrows the body"):
             plain = connect(wide1, wide2, method="circular", radius=100)

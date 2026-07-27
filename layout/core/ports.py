@@ -249,6 +249,12 @@ def get_intersection(port1, port2):
     return port1.center + t1 * np.array([np.cos(theta1), np.sin(theta1)])
 
 
+def _one_target(caller: str, other, x, y) -> None:
+    """Require exactly one of the ``other`` / ``x=`` / ``y=`` target forms."""
+    if (other is not None) + (x is not None) + (y is not None) != 1:
+        raise ValueError(f"{caller}: give exactly one of other=, x=, y=")
+
+
 def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     """Measure from *port* to a target: another port/point, or an axis line.
 
@@ -269,9 +275,7 @@ def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     ``ValueError`` if the port runs parallel to it).  Feed the result to
     `extend` — or use `extend_to` — to walk a port up to a target.
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("measure: give exactly one of other=, x=, y=")
+    _one_target("measure", other, x, y)
 
     p = np.asarray(port.center, dtype=float)
     if not along:
@@ -392,9 +396,7 @@ def mirrored(port, other=None, *, x=None, y=None) -> _GfPort:
     participle also because kfactory already uses ``port.mirror`` for the
     boolean mirror flag, which must not be shadowed.)
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("mirrored: give exactly one of other=, x=, y=")
+    _one_target("mirrored", other, x, y)
 
     if x is not None:
         anchor = np.array([float(x), 0.0])
@@ -487,9 +489,9 @@ def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = No
 def extend(
     port,
     distance: float = 10,
-    new_width: float = None,
+    new_width: "float | None" = None,
     add_to_component: "gf.Component | None" = None,
-    cross_section: CrossSectionSpec = None,
+    cross_section: "CrossSectionSpec | None" = None,
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 
@@ -626,7 +628,7 @@ def bend_towards(
 
     # Honor a forced turn direction by taking the long way around to the
     # same final orientation (e.g. a +90 left turn becomes a -270 right turn).
-    if direction_override and np.sign(angle) != np.sign(direction_override):
+    if direction_override and np.sign(angle) == np.sign(direction_override):
         angle -= 360 * np.sign(angle)
 
     # A long-way turn is realized as chained equal sub-bends (see _split_angle).

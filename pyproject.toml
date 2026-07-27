@@ -8,17 +8,16 @@ version = "0.0.1"
 description = "Photonic GDS layout library, built on gdsfactory."
 requires-python = ">=3.11"
 dependencies = [
-    "gdsfactory==9.39.2",
+    "gdsfactory",
     "numpy",
-    "phidl",
+    "scipy",
     "tqdm",
-    "matplotlib",
     "h5py",
     "slmsuite",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests"]
+test = ["pytest", "pytest-subtests", "matplotlib"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]

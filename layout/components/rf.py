@@ -82,7 +82,7 @@ rf_default = get_rf_cross_section()
 @gf.cell
 def coplanar_waveguide(
     length,
-    coplanar_spec : CrossSectionSpec = rf_default,
+    crosssection_spec : CrossSectionSpec = rf_default,
     inset=20,
     waveguide_width=2,
 ):
@@ -90,22 +90,22 @@ def coplanar_waveguide(
     # Center the trace on the origin so the ports below (at +-length/2) lie
     # on the geometry.
     p = gf.path.straight(length=length)
-    c.add_ref(gf.path.extrude(p, cross_section=coplanar_spec)).move((-length/2, 0))
+    c.add_ref(gf.path.extrude(p, cross_section=crosssection_spec)).move((-length/2, 0))
 
     segments = coplanar_segmented_electrode()
 
     for x in np.arange(25, length-25+.01, 50):
         c.add_ref(segments).move((x - length/2, 0))
 
-    gap = coplanar_spec.sections[1].offset - coplanar_spec.sections[0].width/2 - coplanar_spec.sections[1].width/2
-    offset = coplanar_spec.sections[0].width/2 + gap/2
+    gap = crosssection_spec.sections[1].offset - crosssection_spec.sections[0].width/2 - crosssection_spec.sections[1].width/2
+    offset = crosssection_spec.sections[0].width/2 + gap/2
 
     for x in [0, 1]:
         port = c.add_port(
             name=f"rf{x+1}",
             center=(-(2*x-1)*length/2, 0),
             cross_section=get_rf_cross_section (gap=14),
-            width=coplanar_spec.sections[0].width,
+            width=crosssection_spec.sections[0].width,
             orientation=x*180,
             port_type="electrical",
         )
@@ -145,7 +145,7 @@ def coplanar_pads(
     gap=20,
     width=150,
     length=280,
-    coplanar_spec: CrossSectionSpec = rf_default,
+    crosssection_spec: CrossSectionSpec = rf_default,
     style: str = "square_backconnect",
 ):
     """
@@ -161,10 +161,10 @@ def coplanar_pads(
     """
     c = gf.Component()
 
-    layer = coplanar_spec.sections[0].layer
-    signal_width = coplanar_spec.sections[0].width
-    ground_width = coplanar_spec.sections[1].width
-    signal_gap = coplanar_spec.sections[1].offset - ground_width/2 - signal_width/2
+    layer = crosssection_spec.sections[0].layer
+    signal_width = crosssection_spec.sections[0].width
+    ground_width = crosssection_spec.sections[1].width
+    signal_gap = crosssection_spec.sections[1].offset - ground_width/2 - signal_width/2
 
     # Pads
     if style == "round":
@@ -254,23 +254,22 @@ def coplanar_pads(
 @gf.cell
 def coplanar(
     length=3e4,
-    coplanar_spec=rf_default,
+    crosssection_spec=rf_default,
     pad_spec=coplanar_pads,
-    sides=[-1, 1],
+    sides=(-1, 1),
     waveguide_width=2,
 ):
-    waveguide = coplanar_waveguide(length=length, coplanar_spec=coplanar_spec, waveguide_width=waveguide_width)
-    pads = gf.get_component(partial(pad_spec, coplanar_spec=coplanar_spec))
-    pads_noamp = gf.get_component(partial(pad_spec, coplanar_spec=coplanar_spec, amp=None))
+    waveguide = coplanar_waveguide(length=length, crosssection_spec=crosssection_spec, waveguide_width=waveguide_width)
+    pads = gf.get_component(partial(pad_spec, crosssection_spec=crosssection_spec))
 
     c = gf.Component()
     c.add_ref(waveguide)
 
     if len(sides) > 0:
         if np.min(sides) < 0:
-            c.add_ref(pads_noamp if np.min(sides) == -1 else pads).move((-length/2,0))
+            c.add_ref(pads).move((-length/2,0))
         if np.max(sides) > 0:
-            c.add_ref(pads_noamp if np.max(sides) == 1 else pads).mirror_x(x=0).move((length/2,0))
+            c.add_ref(pads).mirror_x(x=0).move((length/2,0))
 
     c.add_ports(waveguide.ports, prefix="")
 

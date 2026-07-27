@@ -123,10 +123,10 @@ def am_pm_pm(
     length = 3e4 # coplanar.__defaults__[0]
 
     if reverse:
-        cpw1 = coplanar_spec(sides=[-1, 2])     # -2 and 2 defines where to put amplifiers on layer 1000
+        cpw1 = coplanar_spec(sides=[-1, 2])
         cpw2 = coplanar_spec(sides=[-2, 1])
     else:
-        cpw1 = coplanar_spec(sides=[-2, 1])     # -2 and 2 defines where to put amplifiers on layer 1000
+        cpw1 = coplanar_spec(sides=[-2, 1])
         cpw2 = coplanar_spec(sides=[-1, 2])
 
     # Start the euler bend towards the crossing sooner for compactness

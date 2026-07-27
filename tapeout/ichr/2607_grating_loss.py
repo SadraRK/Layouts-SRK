@@ -57,8 +57,8 @@ def grating_tests(array_pitch, xshift=0):
                 # Devices with rings.
                 dev = c.add_ref(
                     test_grating(
-                        grating=partial(grating, bias_period=bias_period),
-                        device=partial(ring_point, gap=gap),
+                        grating_spec=partial(grating, bias_period=bias_period),
+                        device_spec=partial(ring_point, gap=gap),
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\nbias_period={bias_period:.2f}\n\nring\ngap={gap:.2f}"
                     )
@@ -69,8 +69,8 @@ def grating_tests(array_pitch, xshift=0):
                 xshift0 = (i - M) * 390 - xshift + 100
                 dev = c.add_ref(
                     test_grating(
-                        grating=partial(grating, bias_period=bias_period, bias_gap=bias_gap),
-                        device=None,
+                        grating_spec=partial(grating, bias_period=bias_period, bias_gap=bias_gap),
+                        device_spec=None,
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\nbias_period={bias_period:.2f}\nbias_gap={bias_gap:.2f}"
                     )

@@ -55,7 +55,7 @@ def grating_tests(array_pitch):
             if i // 11 == 0:
                 dev = c.add_ref(
                     test_grating(
-                        device=partial(ring_point, gap=gap_options[j % 11]),
+                        device_spec=partial(ring_point, gap=gap_options[j % 11]),
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\n\nring\ngap={gap_options[j % 11]:.2f}"
                     )
@@ -64,8 +64,8 @@ def grating_tests(array_pitch):
             else:
                 dev = c.add_ref(
                     test_grating(
-                        grating=partial(grating, bias_period=bias[i % 11], bias_gap=bias[j % 11]),
-                        device=ring_point,
+                        grating_spec=partial(grating, bias_period=bias[i % 11], bias_gap=bias[j % 11]),
+                        device_spec=ring_point,
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\nbias_period={bias[i % 11]:.2f}\nbias_gap={bias[j % 11]:.2f}"
                     )
