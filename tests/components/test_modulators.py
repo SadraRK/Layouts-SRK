@@ -1,6 +1,5 @@
 """Tests for layout.components.modulators."""
 
-import pytest
 import gdsfactory as gf
 
 from layout.components.modulators import (

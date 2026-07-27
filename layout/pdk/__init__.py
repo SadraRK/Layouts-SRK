@@ -250,13 +250,17 @@ def build_pdk(pdk_name):
     design = tech.get("design", {})
 
     cross_sections = {}
-    sm_width = design.get("single_mode_width", {}).get("wg")
-    if sm_width is not None:
-        kwargs = {"width": float(sm_width), "layer": _layer("wg")}
-        radius = design.get("bend_radius", {}).get("min")
-        if radius is not None:
-            kwargs["radius"] = float(radius)
-        cross_sections["strip"] = functools.partial(gf.cross_section.strip, **kwargs)
+    if design:
+        # Required, not .get(): a missing key would silently leave the generic strip in place.
+        try:
+            width, radius = design["single_mode_width"]["wg"], design["bend_radius"]["min"]
+        except KeyError as e:
+            raise KeyError(
+                "PDK {!r}: tech.json design section is missing {!r}; single_mode_width.wg "
+                "and bend_radius.min are both required.".format(pdk_name, e.args[0])) from None
+        cross_sections["strip"] = functools.partial(
+            gf.cross_section.strip, width=float(width), radius=float(radius),
+            layer=_layer("wg"))
     _logger().debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
     # Register frozen components (*.json, minus tech.json) and pp elements (*.h5) as cells,

@@ -256,7 +256,7 @@ def coplanar(
     length=3e4,
     crosssection_spec=rf_default,
     pad_spec=coplanar_pads,
-    sides=[-1, 1],
+    sides=(-1, 1),
     waveguide_width=2,
 ):
     waveguide = coplanar_waveguide(length=length, crosssection_spec=crosssection_spec, waveguide_width=waveguide_width)

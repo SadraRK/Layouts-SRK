@@ -1,6 +1,5 @@
 """Tests for the focusing-grating renderer in layout.components.gratings (port of grating4)."""
 
-import numpy as np
 import pytest
 
 from layout.components import gratings

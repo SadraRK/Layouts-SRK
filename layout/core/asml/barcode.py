@@ -6,6 +6,8 @@ Dimensions match the ASML300 manual specification.
 """
 from __future__ import annotations
 
+import warnings
+
 import gdsfactory as gf
 from gdsfactory.typings import LayerSpec
 
@@ -89,6 +91,11 @@ def asml_barcode(
 
     label = "".join(ch if ch in _BARCODES else "." for ch in text.lower())
     label = label[:12]
+    if label != text.lower()[:12]:
+        dropped = sorted({ch for ch in text.lower() if ch not in _BARCODES})
+        warnings.warn(
+            f"asml_barcode: {dropped} not in the Code 39 set; encoding {label!r} "
+            f"instead of {text.lower()[:12]!r}")
 
     symbols = (
         [_BARCODES["start"]] +

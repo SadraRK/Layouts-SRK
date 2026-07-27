@@ -10,7 +10,6 @@ from layout.components.rf import (
     coplanar_pads,
     coplanar,
 )
-from layout.core.layers import Layers
 from tests.helpers import assert_has_ports, assert_valid_component
 
 

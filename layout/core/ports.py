@@ -489,9 +489,9 @@ def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = No
 def extend(
     port,
     distance: float = 10,
-    new_width: float = None,
+    new_width: "float | None" = None,
     add_to_component: "gf.Component | None" = None,
-    cross_section: CrossSectionSpec = None,
+    cross_section: "CrossSectionSpec | None" = None,
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 

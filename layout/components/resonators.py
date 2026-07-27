@@ -38,6 +38,9 @@ def path(width: float = 1, length: float = 10, layer=Layers.wg, orientation: int
     Creates a rectangular waveguide path with ports.
     Converted from Chunho's PHIDL path function.
     """
+    if orientation not in (0, 90):
+        raise ValueError(f"path: orientation must be 0 or 90, got {orientation!r}")
+
     c = gf.Component()
 
     # Create rectangle
@@ -66,7 +69,7 @@ def path(width: float = 1, length: float = 10, layer=Layers.wg, orientation: int
 
 
 @gf.cell
-def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, gap: float = 1, layer=Layers.wg, use_eff: bool = False, p: float = 0):
+def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, gap: float = 1, layer=Layers.wg):
     """
     Creates a pulley coupler from circular bends.
     Converted from Chunho's PHIDL coupler_pulley function.
@@ -96,14 +99,12 @@ def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, ga
     # c.flatten()
 
     c.add_port(name="base", port=bend2.ports['o2'])
-    # "base" sits on the bus waveguide (the four chained arcs) and reports
-    # its full length; the bbox-derived ports below are floating placement
-    # helpers and stay at pathlength 0.
+    # "base" is on the bus waveguide; u/d/center_up/gap_center are bbox placement helpers.
     c.ports["base"].info["pathlength"] = float(4 * radius * np.deg2rad(abs(angle)))
 
-    # Add ports similar to original
-    c.add_port(name='l', center=[c.xmin, 0], width=width, orientation=180, layer=layer)
-    c.add_port(name='r', center=[c.xmax, 0], width=width, orientation=0, layer=layer)
+    # The strip ends, from the arc chain: a bbox extreme is a tangent point, not an endpoint.
+    c.add_port(name='l', port=bend1.ports['o1'])
+    c.add_port(name='r', port=bend4.ports['o2'])
     c.add_port(name='u', center=[c.xmax - width/2, c.ymax], width=width, orientation=90, layer=layer)
     c.add_port(name='d', center=[c.xmax - width/2, c.ymin], width=width, orientation=270, layer=layer)
     c.add_port(name='center_up', center=[0.0, 0.0], width=width, orientation=90, layer=layer)
@@ -117,7 +118,7 @@ def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, ga
 @gf.cell
 def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
                                  taper_length: float = 200, radius: float = 88, layer=Layers.ring,
-                                 use_eff: bool = True, p: float = 1):
+                                 p: float = 1):
     """
     Creates a non-uniform racetrack ring with tapered sections (version 4).
     Simplified gdsfactory version of Chunho's PHIDL function.
@@ -164,7 +165,7 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
 @gf.cell
 def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
                                  taper_length: float = 200, radius: float = 88, layer=Layers.ring,
-                                 use_eff: bool = True, p: float = 1):
+                                 p: float = 1):
     """
     Creates a non-uniform racetrack ring with tapered sections (version 3).
     Simplified gdsfactory version of Chunho's PHIDL function.
@@ -243,10 +244,13 @@ def racetrack(
     ring_y_len1=0
     init_ring_x_len1=(NL_Matchpath-ring_y_len1*2-RT_radius*2*pi)/2
 
-    # Calculate ring dimensions to match desired path length
+    # Each 180 deg euler bend runs long by this much versus the pi*R assumed above.
+    euler_excess = float(
+        gf.components.bend_euler_all_angle(
+            angle=180, radius=RT_radius, p=Euler_ratio).info["length"]) - pi * RT_radius
     init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taper_length
     path_diff = NL_Matchpath - init_ring_path_length
-    ring_x_len1 = init_ring_x_len1 + path_diff / 2 - 171
+    ring_x_len1 = init_ring_x_len1 + path_diff / 2 - euler_excess
 
     logger.debug(
         "racetrack ring_x_len1={:.4f} coupler_angle={:.4f} target={:.4f}",
@@ -260,7 +264,6 @@ def racetrack(
         taper_length=taper_length,
         radius=RT_radius,
         layer=Layers.ring,
-        use_eff=True,
         p=Euler_ratio
     )
     ring1_ref = c.add_ref(ring1)
@@ -271,8 +274,6 @@ def racetrack(
         angle=coupler_angle,
         gap=0,
         layer=Layers.wg,
-        use_eff=True,
-        p=0
     )
     coupler_wg1 = c.add_ref(coupler)
     coupler_wg1.connect('base', ring1_ref.ports['l'], allow_width_mismatch=True, allow_layer_mismatch=True)
@@ -282,6 +283,9 @@ def racetrack(
     c.add_port(name='o2', port=coupler_wg1.ports['r'])
     c.add_port(name='u', port=ring1_ref.ports['u'])
     c.add_port(name='d', port=ring1_ref.ports['d'])
+
+    # Rings report their round-trip length here, not on a port.
+    c.info["length"] = float(ring1.info["length"])
 
 
     # Air cladded version
@@ -328,7 +332,6 @@ def TestDeepRT():
                 taper_length=taperlength1,
                 radius=RT_radius,
                 layer=Layers.ring,
-                use_eff=True,
                 p=Euler_ratio
             )
             ring_path1 = 2 * ring_x_len1 + 2 * pi * RT_radius + 4 * taperlength1
@@ -341,8 +344,6 @@ def TestDeepRT():
                 angle=coupler_angle,
                 gap=0,
                 layer=Layers.wg,
-                use_eff=True,
-                p=0
             )
             coupler_wg2 = c.add_ref(coupler)
             coupler_wg2.connect('gap_center', ring2_ref.ports['l'], allow_width_mismatch=True, allow_layer_mismatch=True)
@@ -361,7 +362,7 @@ def TestDeepRT():
 
             #Text
             gap_body1 = 10  # Default electrode gap
-            text0 = f'gap {round(wgcp, 4)} Elecgap {round(gap_body1, 4)}'
+            text0 = f'gap {round(wgcp, 4)} Elecgap {gap_body1}'
             # Label the widths the ring is actually drawn with (NLRT_*).
             text1 = f'WGW {round(NLRT_wg_ring3, 4)} & TaperRingW {round(NLRT_wg_ring4, 4)}'
             text2 = f'Tlength {round(ring_path1, 1)}'

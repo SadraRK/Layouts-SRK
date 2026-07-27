@@ -59,7 +59,7 @@ from layout.core.ports import (
 )
 
 bend_euler = partial(gf.components.bend_euler_all_angle, angular_step=1)
-bend_circular = partial(gf.components.bend_circular, angular_step=1)
+bend_circular = partial(gf.components.bend_circular_all_angle, angular_step=1)
 bend_default = bend_circular
 
 
@@ -363,7 +363,11 @@ def _connect_intersection_strict(
     bend_arc = get_pathlength(bent) - get_pathlength(bend_port)
     distance = bend_arc + (L1 + L2 - 2 * L_bend)
 
-    if np.isclose(port1.width, port2.width) and routing_width is not None:
+    if routing_width is not None and not np.isclose(port1.width, port2.width):
+        warnings.warn(
+            f"connect_intersection: port widths differ ({port1.width:g} != {port2.width:g}); "
+            "routing_width dropped", stacklevel=3)
+    elif np.isclose(port1.width, port2.width) and routing_width is not None:
         # Room checks use the *current* port positions: a width taper above
         # may have moved a port inward, so the original L1/L2 would overstate
         # the straight that remains on that leg.
@@ -943,8 +947,8 @@ def _solve_aaa(
 # How far off the 90 deg grid a port orientation may sit and still be snapped
 # to a cardinal by connect_manhattan.
 _MANHATTAN_ANGLE_TOL = 1e-3
-# Lateral offsets below this are treated as exactly on-axis (um).
-_MANHATTAN_POS_TOL = 1e-6
+# Lateral offsets below this (one database unit) are treated as exactly on-axis (um).
+_MANHATTAN_POS_TOL = 1e-3
 
 
 def _cardinal(orientation: float) -> "int | None":
@@ -1113,13 +1117,17 @@ def _waypoints_to_segments(points, radius) -> list:
 
 # gdsfactory drawing helpers
 
-def _warn_if_route_misses(component, port2, *, caller, tol=0.005):
-    """Warn when the placed route's ``o2`` does not land on *port2*.
+def _warn_if_route_bad(component, port2, *, caller, tol=0.005):
+    """Warn when the placed route misses *port2*, or when it crosses itself.
 
     Guards against bend factories whose endpoints deviate from the solved
     arc floorplan (e.g. ``bend_default(..., with_arc_floorplan=False)``) and
-    against solver regressions; 5 nm covers grid-snap accumulation.
+    against solver regressions; 5 nm covers grid-snap accumulation.  A
+    self-crossing ribbon shows up as polygon holes.
     """
+    if any(p.holes() > 0 for polys in component.get_polygons().values() for p in polys):
+        warnings.warn(f"{caller}: the drawn waveguide crosses itself (optical short)",
+                      stacklevel=3)
     err = float(np.linalg.norm(np.array(component.ports["o2"].center) - np.array(port2.center)))
     if err > 0.001:
         logger.debug("{}: route miss distance={:.6f} tol={:.6f}", caller, err, tol)
@@ -1144,7 +1152,8 @@ def _decide_widths(width1, width2, routing_width, *, caller, stacklevel=3):
     if tapering:
         warnings.warn(
             f"{caller}: port widths differ ({width1:g} != {width2:g}); "
-            "tapering the width along the path"
+            "tapering the width along the path (bend is ignored — the path is extruded "
+            "as one transition)"
             + ("; routing_width dropped" if routing_width is not None else ""),
             stacklevel=stacklevel,
         )
@@ -1258,12 +1267,13 @@ def _place_segments(
 
     # Position-only connects (bend_towards' policy): route pieces carry
     # optical cross-section ports even when routing electrical/RF ports.
-    allow = dict(allow_type_mismatch=True, allow_width_mismatch=True,
-                 allow_layer_mismatch=True)
+    allow = {"allow_type_mismatch": True, "allow_width_mismatch": True,
+             "allow_layer_mismatch": True}
 
     # --- tapering: one transition over the whole path ---
     if tapering:
-        path = _segments_to_path(segments)
+        # Circular arcs: what the solvers laid out, so the drawn radius is the requested one.
+        path = _segments_to_path(segments, euler=False)
         transition = gf.path.transition(make_cs(width1), make_cs(width2), width_type="linear")
         c = gf.Component()
         ref = c.add_ref(gf.path.extrude_transition(path, transition))
@@ -1426,7 +1436,7 @@ def connect_circular(
         width1=port1.width, width2=port2.width,
         cross_section=cross_section, layer=port1.layer, caller="connect_circular",
     )
-    _warn_if_route_misses(c, port2, caller="connect_circular")
+    _warn_if_route_bad(c, port2, caller="connect_circular")
     return c
 
 
@@ -1520,7 +1530,7 @@ def connect_ata(
         routing_width=routing_width, taper_length=taper_length,
         cross_section=cross_section, layer=port1.layer, caller="connect_ata",
     )
-    _warn_if_route_misses(c, port2, caller="connect_ata")
+    _warn_if_route_bad(c, port2, caller="connect_ata")
     return c
 
 
@@ -1569,7 +1579,7 @@ def connect_aaa(
         width1=port1.width, width2=port2.width,
         cross_section=cross_section, layer=port1.layer, caller="connect_aaa",
     )
-    _warn_if_route_misses(c, port2, caller="connect_aaa")
+    _warn_if_route_bad(c, port2, caller="connect_aaa")
     return c
 
 
@@ -1609,7 +1619,8 @@ def _manhattan_segments(port1, port2, radius, lead) -> list:
     segments = _waypoints_to_segments(wps, r_used)
     d0 = np.array(_rot90_xy(1.0, 0.0, k0), float)
     e1 = -np.array(_rot90_xy(1.0, 0.0, k1), float)
-    if not _verified(p0, d0, segments, p1, e1, float(np.linalg.norm(p1 - p0))):
+    # The last waypoint, not p1: a sub-grid offset was clamped (_MANHATTAN_POS_TOL).
+    if not _verified(p0, d0, segments, wps[-1], e1, float(np.linalg.norm(p1 - p0))):
         raise ValueError(
             "connect_manhattan: internal error: the filleted rectilinear "
             "path does not land on port2")
@@ -1681,7 +1692,7 @@ def connect_manhattan(
         cross_section=cross_section, layer=port1.layer,
         caller="connect_manhattan",
     )
-    _warn_if_route_misses(c, port2, caller="connect_manhattan")
+    _warn_if_route_bad(c, port2, caller="connect_manhattan")
     return c
 
 
@@ -1708,6 +1719,13 @@ def _taper_to_common_width(port1, port2, taper_length, component, cross_section=
     """
     if taper_length is None or np.isclose(port1.width, port2.width):
         return port1, port2
+    # Both stubs are drawn outward; if they do not fit, they overshoot past each other.
+    separation = float(np.linalg.norm(np.asarray(port2.center) - np.asarray(port1.center)))
+    if separation < 2 * taper_length:
+        warnings.warn(
+            f"connect: taper_length={taper_length:g} does not fit in the {separation:g} um port "
+            "separation; the entry tapers overshoot and the route may cross them",
+            stacklevel=3)
     w = min(port1.width, port2.width)
     return (_taper_to_width(port1, w, taper_length, component, cross_section),
             _taper_to_width(port2, w, taper_length, component, cross_section))

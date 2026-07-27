@@ -10,15 +10,14 @@ requires-python = ">=3.11"
 dependencies = [
     "gdsfactory",
     "numpy",
-    "phidl",
+    "scipy",
     "tqdm",
-    "matplotlib",
     "h5py",
     "slmsuite",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests"]
+test = ["pytest", "pytest-subtests", "matplotlib"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]

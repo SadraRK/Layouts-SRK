@@ -50,10 +50,10 @@ class TestQrcodes:
             assert (bb4.right - bb4.left) == pytest.approx(2 * (bb2.right - bb2.left), abs=1e-6)
             assert (bb4.top - bb4.bottom) == pytest.approx(2 * (bb2.top - bb2.bottom), abs=1e-6)
 
-        with subtests.test("unknown pixel type returns empty component"):
-            c = pixel(size=2, layer=Layers.wg, pixel_type="nonexistent")
-            assert_valid_component(c, geometry=False)
-            assert poly_count(c) == 0
+        with subtests.test("unknown pixel type raises"):
+            for bad in ("nonexistent", "Square", "squares"):
+                with pytest.raises(ValueError, match="pixel_type"):
+                    pixel(size=2, layer=Layers.wg, pixel_type=bad)
 
     def test_qrcode(self, subtests):
         with subtests.test("returns component with geometry (Layers.wg -> lines)"):

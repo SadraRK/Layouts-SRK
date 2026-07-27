@@ -11,7 +11,7 @@ from gdsfactory import logger
 
 from layout.components.couplers import directional_coupler
 from layout.components.modulators import am_bent, am_pm_pm
-from layout.components.rf import coplanar, coplanar_pads
+from layout.components.rf import coplanar, coplanar_pads, rf_default
 from layout.core.layers import Layers
 from layout.core.ports import _component_length
 from layout.core.routing import connect_intersection
@@ -305,8 +305,9 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # Bind the RF drawing target, bend and cross-section once; the chain then
     # needs none of them repeated per step.
+    # rf_default, not rf.cross_section: a port stores one section, so it would lose the grounds.
     rf = am1.ports["rf1"]
-    p = rf.bind(c, bend=rf_bend, cross_section=rf.cross_section).extend(15e3).bend_by(45)
+    p = rf.bind(c, bend=rf_bend, cross_section=rf_default).extend(15e3).bend_by(45)
     p = p.extend(np.sqrt(2) * (pad_pitch*2 - p.center[1] - (1 - np.sqrt(2)/2)*rf_radius)).bend_by(-45)
     p = p.extend(pm_length/2 - p.center[0])
     c.add_ref(coplanar_pads()).connect("rf1", p)

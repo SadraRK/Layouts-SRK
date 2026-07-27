@@ -36,6 +36,10 @@ def ramped_chirped_bragg(
 
     num_periods = int(length / period_avg)
     ramp_periods = int(ramp_length / period_avg)
+    if ramp_periods < 1:
+        raise ValueError(
+            f"ramped_chirped_bragg: ramp_length={ramp_length:g} um is shorter than one period "
+            f"({period_avg:.4f} um); the apodisation ramp has no periods to span.")
 
     # Step size should be linear
     step_size = (period_end - period_start) / num_periods

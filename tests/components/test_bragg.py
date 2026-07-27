@@ -1,8 +1,6 @@
 """Tests for layout.components.bragg."""
 
 import pytest
-import numpy as np
-import gdsfactory as gf
 
 from layout.components.bragg import ramped_chirped_bragg, dispersive_element
 from layout.core.layers import Layers

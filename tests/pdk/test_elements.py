@@ -48,9 +48,10 @@ def test_device_element_polygons_and_ports(tmp_lib):
 
 def test_device_element_missing_ports_tolerated(tmp_lib):
     pytest.importorskip("gdsfactory")
-    path = pdk.LIBRARY / tmp_lib / "dev.h5"
+    # A distinct stem: elements are cached by <pdk>_<element> cell name.
+    path = pdk.LIBRARY / tmp_lib / "dev_noports.h5"
     _write_device(path, with_ports=False)
-    c = ppl.load_element(tmp_lib, "dev")
+    c = ppl.load_element(tmp_lib, "dev_noports")
     assert len(c.ports) == 0
 
 

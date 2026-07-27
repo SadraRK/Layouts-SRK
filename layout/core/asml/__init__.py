@@ -55,11 +55,14 @@ def save_asml_mask(component, filename, name="ASML", compile=False):
     big_text_y = RETICLE_Y - 4000*4
     big_text_h = 6000
 
-    text = fid.add_ref(gf.components.text(text=name[:4], size=big_text_h, layer=layer, justify="center"))
+    # Split on the first separator, so no character is dropped.
+    head, _, tail = name.replace("-", "_").partition("_")
+
+    text = fid.add_ref(gf.components.text(text=head, size=big_text_h, layer=layer, justify="center"))
     text.rotate(RETICLE_ROT)
     text.move((-big_text_x, big_text_y))
 
-    text = fid.add_ref(gf.components.text(text=name[5:], size=big_text_h, layer=layer, justify="center"))
+    text = fid.add_ref(gf.components.text(text=tail, size=big_text_h, layer=layer, justify="center"))
     text.rotate(RETICLE_ROT)
     text.move((-big_text_x, -big_text_y))
 
