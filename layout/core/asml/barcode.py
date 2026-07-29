@@ -93,11 +93,11 @@ def asml_barcode(
 
     label = "".join(ch if ch in _BARCODES else "." for ch in label.lower())
     label = label[:12]
-    if label != text.lower()[:12]:
-        dropped = sorted({ch for ch in text.lower() if ch not in _BARCODES})
+    if label != label.lower()[:12]:
+        dropped = sorted({ch for ch in label.lower() if ch not in _BARCODES})
         warnings.warn(
             f"asml_barcode: {dropped} not in the Code 39 set; encoding {label!r} "
-            f"instead of {text.lower()[:12]!r}")
+            f"instead of {label.lower()[:12]!r}")
 
     symbols = (
         [_BARCODES["start"]] +

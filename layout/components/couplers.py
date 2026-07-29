@@ -106,8 +106,13 @@ def directional_coupler(
     length=58.5,
     radius=100,
     bend_angle=10,
+    bias_width=0,
+    bias_spacing=0,
 ):
     c = gf.Component()
+
+    width = width + bias_width
+    gap = gap + bias_spacing - bias_width
 
     # Each waveguide (upper o2-o3, lower o1-o4) is drawn from the coupler
     # center outward as two port chains: a straight of length/2, then a
@@ -142,9 +147,10 @@ def directional_coupler_straight(
     coupler_spec=directional_coupler,
     dy=None,
     angle_out=0,
+    **kwargs,
 ) -> gf.Component:
     c = gf.Component()
-    cross = c.add_ref(coupler_spec())
+    cross = c.add_ref(coupler_spec(**kwargs))
 
     lr = cross.ports["lr"]
     ll = cross.ports["ll"]
@@ -175,8 +181,12 @@ def directional_coupler_straight(
         for name, port in bent.items():
             other = partner[name]
             c.add_port(name, port=port.copy(
-                pathlength=port.pathlength
-                + bent[other].pathlength - start[other]))
+                pathlength=port.pathlength + bent[other].pathlength - start[other]
+            ))
+
+        # Corner aliases for the o-numbered ports.
+        for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
+            c.add_port(name, port=c.ports[alias])
 
         return c
 

@@ -384,12 +384,14 @@ def TestDeepRT():
 
 @gf.cell
 def ring_point(
-    width_ring : float = 1.5,
-    width_bus : float = 0.8,
-    gap : float = 0.7,
-    radius : float = 150,
-    metal : float = 0,
-    bus_length : float = 150,
+    width: float = 1.5,
+    radius: float = 150,
+    gap: float = 0.7,
+    bus_width: float = 0.8,
+    bus_length: float = 150,
+    metal: float = 0,
+    metal_angle: float = 360,
+    metal_width: float = 0.5,
 ):
     c = gf.Component()
 
@@ -402,10 +404,10 @@ def ring_point(
 
     c.add_ref(gf.components.ring(
         radius=radius,
-        width=width_ring,
+        width=width,
         angle_resolution=.25,
         # gap=gap,
-        layer=Layers.ring,
+        layer=Layers.wg,
     ))
 
     if metal != 0:
@@ -413,38 +415,40 @@ def ring_point(
             c.add_ref(gf.components.ring(
                 radius=radius,
                 width=metal,
-                angle_resolution=2.5,
+                angle_resolution=1,
+                angle=metal_angle,
                 layer=Layers.metal1,
-            ))
+            )).rotate((metal_angle - 360)/2.)
         else:
-            metal_width = .5
             c.add_ref(gf.components.ring(
                 radius=radius+(metal-metal_width)/2,
                 width=metal_width,
-                angle_resolution=2.5,
+                angle_resolution=1,
+                angle=metal_angle,
                 layer=Layers.metal1,
-            ))
+            )).rotate((metal_angle - 360)/2.)
             c.add_ref(gf.components.ring(
                 radius=radius-(metal-metal_width)/2,
                 width=metal_width,
-                angle_resolution=2.5,
+                angle_resolution=1,
+                angle=metal_angle,
                 layer=Layers.metal1,
-            ))
+            )).rotate((metal_angle - 360)/2.)
 
 
     # ring.move((0, radius + gap + (width_bus + width_ring)/2))
 
     cs = gf.CrossSection(sections=[
-        gf.Section(width=width_bus, offset=0, layer=Layers.wg),
+        gf.Section(width=bus_width, offset=0, layer=Layers.wg),
     ])
 
-    bus = c.add_ref(gf.components.straight(length=bus_length, width=width_bus, cross_section=cs))
+    bus = c.add_ref(gf.components.straight(length=bus_length, width=bus_width, cross_section=cs))
     # bus.movex(-bus_length/2)
-    bus.move((-bus_length/2, -(radius + gap + (width_bus + width_ring)/2))).rotate(90)
+    bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
 
     # c.add_ports(bus.ports)
     for i, y in enumerate([bus.ymax, bus.ymin]):
-        port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=width_bus, orientation=-90*(i*2-1), layer=Layers.wg)
+        port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=bus_width, orientation=-90*(i*2-1), layer=Layers.wg)
         # o1/o2 terminate the bus straight.
         port.info["pathlength"] = float(bus_length)
 

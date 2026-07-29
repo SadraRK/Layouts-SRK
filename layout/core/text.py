@@ -84,7 +84,7 @@ def _char_polys(
     if cu == "A":
         p = [(left, 0), (left, top - chamfer), (left + chamfer, top), (right, top), (right, 0)]
         geoms.append(_thicken(p, thick))
-        geoms.append(_rect(thick, mid - bot, width - thick, mid + bot))
+        geoms.append(_rect(thick + cut, mid - bot, width - thick, mid + bot))
 
     elif cu == "B":
         p = [
@@ -105,8 +105,8 @@ def _char_polys(
 
     elif cu == "D":
         p = [
-            (thick, bot), (right - chamfer, bot), (right, bot + chamfer),
-            (right, top - chamfer), (right - chamfer, top), (left, top), (left, 0),
+            (left, mid-cut-thick), (left, bot), (right - chamfer, bot), (right, bot + chamfer),
+            (right, top - chamfer), (right - chamfer, top), (left, top), (left, mid-thick),
         ]
         geoms.append(_thicken(p, thick))
 
@@ -321,9 +321,12 @@ def _char_polys(
     elif c == "8":
         p = [
             (left, mid-thick), (left, top - chamfer), (left + chamfer, top),
-            (right - chamfer, top), (right, top - chamfer),
-            (right, bot + chamfer), (right - chamfer, bot),
-            (left + chamfer, bot), (left, bot + chamfer), (left, mid-thick),
+            (right - chamfer, top), (right, top - chamfer), (right, mid+cut+thick),
+        ]
+        geoms.append(_thicken(p, thick))
+        p = [
+            (right, mid+thick), (right, bot + chamfer), (right - chamfer, bot),
+            (left + chamfer, bot), (left, bot + chamfer), (left, mid-cut-thick),
         ]
         geoms.append(_thicken(p, thick))
         geoms.append(_rect(thick, mid - thick / 2, width - thick, mid + thick / 2))
@@ -526,15 +529,15 @@ def _char_polys(
         ]
         geoms.append(_thicken(p, thick))
 
-    elif c == "&":
-        # Ampersand: upper loop with a tail sweeping to the lower right.
-        p = [
-            (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
-            (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
-            (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
-            (left + 2 * chamfer, bot), (right - chamfer, mid),
-        ]
-        geoms.append(_thicken(p, thick))
+    # elif c == "&":
+    #     # Ampersand: upper loop with a tail sweeping to the lower right.
+    #     p = [
+    #         (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
+    #         (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
+    #         (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
+    #         (left + 2 * chamfer, bot), (right - chamfer, mid),
+    #     ]
+    #     geoms.append(_thicken(p, thick))
 
     elif c == "_":
         # Underscore: a low horizontal bar on the baseline.

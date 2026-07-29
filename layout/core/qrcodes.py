@@ -19,9 +19,9 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
     if pixel_type == "square":
         a = size/2
         c.add_polygon([(a, a), (a, -a), (-a, -a), (-a, a)], layer)
-    elif pixel_type == "lines":
-        line_width = size/6.
-        spacing = line_width
+    elif pixel_type == "lines" or pixel_type == "hatch":
+        line_width = size / 10.
+        spacing = size / 3. - line_width
         num_lines = int(size / (line_width + spacing))
         for i in range(num_lines):
             y = (i - (num_lines-1)/2.) * (line_width + spacing)
@@ -30,12 +30,23 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
                     (-size / 2, y - line_width / 2),
                     (-size / 2, y + line_width / 2),
                     (size / 2, y + line_width / 2),
-                    (size / 2, y - line_width / 2)],
+                    (size / 2, y - line_width / 2)
+                ],
                 layer
             )
+            if pixel_type == "hatch":
+                c.add_polygon(
+                    [
+                        (y - line_width / 2, -size / 2),
+                        (y + line_width / 2, -size / 2),
+                        (y + line_width / 2, size / 2),
+                        (y - line_width / 2, size / 2)
+                    ],
+                    layer
+                )
     else:
             raise ValueError(f"pixel: pixel_type must be 'square' or 'lines', got {pixel_type!r}")
-    
+
     return c
 
 
@@ -67,11 +78,11 @@ def qrcode(
 
     pixel_type_default = {
         resolve_layer(name): kind
-        for name, kind in [("label", "lines"), ("wg", "lines"), ("metal1", "square"),
+        for name, kind in [("label", "hatch"), ("wg", "hatch"), ("metal1", "square"),
                            ("metal2", "square"), ("poleelectrode", "square")]
     }
     if pixel_type is None:
-        pixel_type = pixel_type_default.get(resolve_layer(layer), "lines")
+        pixel_type = pixel_type_default.get(resolve_layer(layer), "hatch")
 
     pix = pixel(size=scale, layer=layer, pixel_type=pixel_type)
 

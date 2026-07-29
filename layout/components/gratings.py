@@ -5,7 +5,7 @@ import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
 
-from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
+from layout.core.routing import connect_intersection, connect  # extend/bend_* are gf.Port methods
 from layout.components.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers, layer
 
@@ -54,12 +54,12 @@ def grating_loopback(
 
     d = None
 
-    bend = partial(gf.components.bend_euler, radius=100)
+    bend = partial(gf.components.bend_euler, radius=80)
 
     separation = np.array(separation, dtype=float)
 
     if device_spec is None:
-        length = 160 if reduce_etaloning else 30
+        length = 160 if reduce_etaloning else 10
         old = g1.center
         g1.move(g1.ports["o1"].center, (0, -length/2))
         new = g1.center
@@ -76,9 +76,8 @@ def grating_loopback(
         delta = np.array(new) - np.array(old)
         g2.move(delta - separation)
         p = d.ports["o1"]
-    p = (p
-        .bend_by(-90, bend=bend, add_to_component=c)
-        .bend_by(-90, bend=bend, add_to_component=c))
+        p = p.bend_by(-90, bend=bend, add_to_component=c)
+        p = p.bend_by(-90, bend=bend, add_to_component=c)
 
     if reduce_etaloning:
         dc = c.add_ref(
@@ -96,7 +95,9 @@ def grating_loopback(
         p = dc.ports["lr"]
         # p = extend(p, distance=30, add_to_component=c)
 
-    connect_intersection(c, g2.ports["o1"], p, bend=bend)
+    connect_intersection(c, g2.ports["o1"], p, radius=80)
+    # connect(p, g2.ports["o1"], method="intersection", bend=bend, add_to_component=c)
+
 
     if label is None:
         label = str(g1.name) + "\n" + (str(d.name) if d else "")

@@ -39,6 +39,7 @@ and are re-exported here for backwards compatibility.
 import warnings
 from dataclasses import dataclass
 from functools import partial
+import inspect
 from typing import Literal
 
 import numpy as np

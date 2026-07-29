@@ -2,7 +2,10 @@ import numpy as np
 from functools import partial
 
 import sys, os
+
+import tqdm
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..',  '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
@@ -13,8 +16,12 @@ from layout.core.routing import route0, extend, route, bend_towards
 from layout.components.resonators import ring_point
 from layout.components.gratings import grating, test_grating
 
-from cavitypipeline.cavities import Cavity, Cavity_Tidy
-from cavitypipeline.mirrors import construct_mirrors, get_mirror_name, render_mirror
+# from cavitypipeline.cavity import Cavity, Cavity_Tidy
+# from cavitypipeline.cavities import Cavity, Cavity_Tidy
+# from cavitypipeline.mirrors import construct_mirrors, get_mirror_name, render_mirror
+
+from cavitypipeline.TAPEOUT_0326.cavities import Cavity, Cavity_Tidy
+from cavitypipeline.TAPEOUT_0326.mirrors import construct_mirrors, get_mirror_name, render_mirror
 
 import gdsfactory as gf
 gf.gpdk.PDK.activate()
@@ -229,7 +236,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
 
     dp = 1 + period_perturb * period_perturb_norm
     dd = dilation_perturb * dilation_perturb_um
-    print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} → dp={dp}, dd={dd}")
+    # print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} → dp={dp}, dd={dd}")
 
     # Apply coupling perturbation by changing the number of holes on the left mirror
     n_mirrors_left += coupling_perturb
@@ -272,6 +279,9 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         parameters_linear_taper_right=linear_taper_params_r,
         mode='dielectric'
     )
+
+    # print(name)
+    # raise
 
     c = Cavity.from_cavity_tidy(ct)
     return c.render_gdsfactory(name=name)
@@ -659,6 +669,8 @@ X = np.arange(-1500, 1500+1, 200)
 ymax = 1000
 Y = np.concatenate((np.arange(-ymax, -250, 15), np.arange(250-15, ymax-15, 15)))
 
+t = tqdm.tqdm(total=len(X)*len(Y), desc="Gratings")
+
 for i, x in enumerate(X):
     for j, y in enumerate(Y):
             N = len(Y) // 2
@@ -672,6 +684,8 @@ for i, x in enumerate(X):
             # 5*10
             kk = jjj % 5 - 2
             ll = jjj // 5 - 5
+
+            t.update(1)
 
             if i < 15:
                 kwargs = {
