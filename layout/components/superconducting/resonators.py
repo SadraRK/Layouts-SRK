@@ -17,8 +17,8 @@ from layout.core.markers import calipermarker_array
 
 from layout.components.rf import coplanar_pads
 
-from layout.superconducting.microwave import feed_crosssection
-from layout.superconducting.phononics import phononic_tether, phononic_shield, phononic_cap
+from layout.components.superconducting.microwave import feed_crosssection
+from layout.components.superconducting.phononics import phononic_tether, phononic_shield, phononic_cap
 import inspect
 
 @gf.cell
@@ -213,7 +213,7 @@ def resonator(
     length=56000,
     n_segments=None,
     meander_length=6200,
-    first_length=-200,
+    first_length=-250,
     radius=100,
     label="",
 ):

@@ -12,7 +12,7 @@ from layout.components.rf import get_rf_cross_section
 
 
 feed_crosssection = get_rf_cross_section(
-    width=63,
+    width=160,  # Was 63 for Al, Ahmet simulations show that 160 is better for NbTiN
     gap=5.6,
     ground=150,
     layer=Layers.metal1,

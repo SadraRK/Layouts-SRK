@@ -12,15 +12,16 @@ from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
 from layout.core.markers import calipermarker_array
+from layout.core.text import text
 
 from layout.components.resonators import ring_point
 from layout.components.gratings import grating
 from layout.components.interferometers import mzi
 from layout.components.testing import test_grating, sweep
 
-from layout.superconducting.transducers import transducer
-from layout.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
+from layout.components.superconducting.transducers import transducer
+from layout.components.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
+from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
 
 gf.gpdk.PDK.activate()
 
@@ -296,7 +297,7 @@ def resonator_pair_chip(
 
     return c
 
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
+from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
 def pnc_tests():
@@ -304,25 +305,26 @@ def pnc_tests():
 
     c.add_ref(
         gf.components.rectangle(
-            size=(3000, 2000),
+            size=(14000, 1000),
             centered=True,
             layer=Layers.outline
         )
     )
 
-    length = 2700
+    length = 3000
 
-    pitch = [1, 3, 10, 30, 100, 300]
-    min_feature = [0.15, 0.25, 0.35]
+    pitch = [1, 2, 5, 10, 20, 50, 100, 200, 500]
+    min_feature = [0.15, 0.20, 0.25, 0.30]
 
     dy = 100
 
+    # k = 0
+
     for i, p in enumerate(pitch):
         for j, mf in enumerate(min_feature):
-            k = i + len(pitch) * j
-            # print(k)
+            k = 10*i + j
 
-            name = f"PnC\nT={k}\nP={p}um\nMF={int(mf*1000)}nm"
+            name = f"PnC\ndev={k:02}\nP={p}um\nMF={int(mf*1000)}nm"
 
             c.add_ref(
                 phononic_test(
@@ -335,19 +337,36 @@ def pnc_tests():
                         pitch=p,
                     ),
                 )
-            ).move((0, k*dy - 850))
+            ).move(((j-1.5)*3500, i*dy - 400))
+
+            c.add_label(
+                text=name,
+                layer=(Layers.label[0], 1),
+                position=((j-1.5)*3500, i*dy - 400),
+            )
+
+            c.add_ref(
+                text(
+                    text=name,
+                    layer=Layers.wg_doubleetch,
+                    position=((j-1.5)*3500-3100+1400, i*dy - 400),
+                )
+            )
+            # k+=1
 
     return c
 
 fin = gf.Component("BASE")
 
+# Main HARQ patterns
 if True:
     # Two columns
     PAIR_COLUMNS = 2
-    PAIR_PITCH = (10000, 3500)
+    PAIR_PITCH = (12000, 3500)
     PAIR_BASE = (-PAIR_PITCH[0]/2, -PAIR_PITCH[1]*3-250)
 
     devices = device_pairs(load_devices())#[-2:]
+    pnc_pitch = [1, 5, 25]
 
     # SC patterns
     for i, (narrow, wide) in enumerate(devices):
@@ -364,14 +383,13 @@ if True:
             # print()
             dev.write_gds(f"gds/2607_harq_duv_{name}.gds")    # Monitor patterns with all patterns together.
 
-        row, column = divmod(i+4, PAIR_COLUMNS)
+        row, column = divmod(i+3, PAIR_COLUMNS)
         fin.add_ref(
             asml_metadata(dev, name, layer=Layers.metal1)
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
-    # quit()
 
-    # PnC patterns
+    # Waveguide patterns
     res_longest1 = device_resonator(narrow)
     res_longest2 = device_resonator(wide)
 
@@ -380,14 +398,14 @@ if True:
         resonator_coupled_spec2=partial(resonator_coupled, resonator_spec=res_longest2),
     )
 
-    row, column = divmod(3, PAIR_COLUMNS)
+    row, column = divmod(12, PAIR_COLUMNS)
     fin.add_ref(
         asml_metadata(dev, "WG", layer=Layers.wg)
     ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
-    pitch = [1, 10, 100]
 
-    for i, p in enumerate(pitch):
+    # PnC patterns
+    for i, p in enumerate(pnc_pitch):
         res_longest1 = device_resonator(narrow, pnc_pitch=p)
         res_longest2 = device_resonator(wide, pnc_pitch=p)
 
@@ -402,11 +420,13 @@ if True:
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
+# Photonic tests
 fin.add_ref(
     asml_metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch)
-).move((9500, 20000-10500))
+).move((0, -13000))
 
 
+# PhC
 if True:
     phc = import_gds("gds/2603_phc_sin_250.v3.gds").rotate(90)
     phc = asml_metadata(phc, "PhC", layer=(1,0))
@@ -415,10 +435,23 @@ if True:
     fin.add_ref(phc).move((3500., y))
     fin.add_ref(phc).move((6500., y))
 
+# Loss
+if True:
+    loss = import_gds("gds/2607_loss.gds")
+    loss = asml_metadata(loss, "Loss_neg", layer={Layers.wg, Layers.label})
+
+    fin.add_ref(loss).move((500., 9500))
+
+    loss = import_gds("gds/2607_loss_pos.gds")
+    loss = asml_metadata(loss, "Loss_pos", layer=Layers.wg)
+
+    # fin.add_ref(loss).move((0., 7500))
+    fin.add_ref(loss).move((9500., 9500))
+
 # fin.add_ref(
 #     transducer()
 # ).move((0, 20000.))
 
 if True:
     save_asml_mask(fin, "gds/2607_harq_duv.gds", name="2607_harq")
-    save_asml_mask(fin, "gds/2607_harq_duv_compiled.gds", name="2607_harq", compile=True)
+    # save_asml_mask(fin, "gds/2607_harq_duv_compiled.gds", name="2607_harq", compile=True)

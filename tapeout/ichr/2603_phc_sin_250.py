@@ -9,9 +9,10 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
-from layout.core.qrcodes import add_coordinate_qrcode
-
+from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
+from layout.core.markers import calipermarker_array
 from layout.core.routing import route0, extend, route, bend_towards
+from layout.core.text import text
 
 from layout.components.resonators import ring_point
 from layout.components.gratings import grating, test_grating
@@ -234,6 +235,14 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
 
+    # if True:
+    #     # Counts
+    #     n_mirrors_left  = 5
+    #     n_mirrors_right = 5
+    #     n_tapered       = 5       # defect taper holes (odd → includes centre hole)
+    #     n_lin_taper_l   = 3
+    #     n_lin_taper_r   = 3
+
     dp = 1 + period_perturb * period_perturb_norm
     dd = dilation_perturb * dilation_perturb_um
     # print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} → dp={dp}, dd={dd}")
@@ -432,14 +441,14 @@ def cavity_bank(cavity=get_modified_cavity, edge_mapping=edge_cavity, dy=10, N=9
     if name != "":
         height = 20
 
-        text = gf.components.text(
+        label = text(
             text=name,
             size=height,
             layer=(1, 0),
             justify="center",
         )
 
-        c.add_ref(text).rotate(90).move((-220, 0))
+        c.add_ref(label).rotate(90).move((-220, 0))
 
     # Add a layer for HF
     HF_start = -100
@@ -608,119 +617,125 @@ shape = (4700, 2700)
 fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(100,1)))
 fin.add_ref(gf.components.rectangle(size=tuple([s+300 for s in shape]), centered=True, layer=(0,0)))
 
-for x in np.array([-1, 1]) * 1750:
-    for y in np.array([-1, 1]) * 800:
-        add_coordinate_qrcode(fin, (x, y), pattern_name=name, scale=5, layer=(1,0))
+# for x in np.array([-1, 1]) * 1750:
+#     for y in np.array([-1, 1]) * 800:
+#         add_coordinate_qrcode(fin, (x, y), pattern_name=name, scale=5, layer=(1,0))
 
-# Main fanout (DONE)
+fin.add_ref(qrcode_array(array_shape=(2, 2), array_pitch=(3400, 1400), pattern_name=name, scale=5, layer=(1,0)))
+fin.add_ref(calipermarker_array((3600, 1800), arm_length=100, layer1=(1,0), layer2=None))
+
+# Main fanout
 main_fanout = ["4", "5", "6", "9"]
-for i, r in enumerate([0, 180]):
-    s = 50
-    bank = partial(
-        cavity_bank,
-        cavity=partial(get_modified_cavity, class_name=main_fanout[i], location=f"f"),
-        edge_mapping=partial(edge_cavity, flip_cavity=True)
-    )
-    fin.add_ref(fanout(
-        bank=bank,
-        bank_shift=(1600, s+100), coupler_shift=(-2050, fiber_pitch*4)
-    )).rotate(r).move((0, 0))
+if True:
+    for i, r in enumerate([0, 180]):
+        s = 50
+        bank = partial(
+            cavity_bank,
+            cavity=partial(get_modified_cavity, class_name=main_fanout[i], location=f"f"),
+            edge_mapping=partial(edge_cavity, flip_cavity=True)
+        )
+        fin.add_ref(fanout(
+            bank=bank,
+            bank_shift=(1600, s+100), coupler_shift=(-2050, fiber_pitch*4)
+        )).rotate(r).move((0, 0))
 
-    bank = partial(
-        cavity_bank,
-        cavity=partial(get_modified_cavity, class_name=main_fanout[i+2], location=f"f"),
-        edge_mapping=partial(edge_cavity, flip_cavity=True)
-    )
-    fin.add_ref(fanout(
-        bank=bank,
-        bank_shift=(1600, s-100), coupler_shift=(-2050, -fiber_pitch*4)
-    )).rotate(r).move((0, 0))
+        bank = partial(
+            cavity_bank,
+            cavity=partial(get_modified_cavity, class_name=main_fanout[i+2], location=f"f"),
+            edge_mapping=partial(edge_cavity, flip_cavity=True)
+        )
+        fin.add_ref(fanout(
+            bank=bank,
+            bank_shift=(1600, s-100), coupler_shift=(-2050, -fiber_pitch*4)
+        )).rotate(r).move((0, 0))
 
 
 # Edge coupled cavities
 XX = np.arange(-2200, 2250+1, 100)
-
 edge_coupled_class = ["3", "4", "5", "6", "8", "9"]
-for i, s in enumerate([1, -1]):
-    for j, x in enumerate(XX):
-        y = 1250+70-20
-        N = len(XX)//3
 
-        # 3 x 5
-        k = (j % N) % 3
-        l = (j % N) // 3
+if True:
+    for i, s in enumerate([1, -1]):
+        for j, x in enumerate(XX):
+            y = 1250+70-20
+            N = len(XX)//3
 
-        kwargs = {
-            "class_name":edge_coupled_class[2*i + j// N],
-            "coupling_perturb": k*2,
-            "dilation_perturb": l-2,
-            # "period_perturb": 0,
-        }
-        print(kwargs["class_name"])
-        bank = cavity_bank(
-            cavity=partial(get_modified_cavity, location=f"e", **kwargs),
-            edge_mapping=partial(edge_cavity, flip_cavity=True),
-            name=_get_class_name(**kwargs)[:-1]
-        )
-        fin.add_ref(bank).rotate(90 + (180 if s == -1 else 0)).move((float(s*x), s*y))
+            # 3 x 5
+            k = (j % N) % 3
+            l = (j % N) // 3
+
+            kwargs = {
+                "class_name":edge_coupled_class[2*i + j// N],
+                "coupling_perturb": k*2,
+                "dilation_perturb": l-2,
+                # "period_perturb": 0,
+            }
+            print(kwargs["class_name"])
+            bank = cavity_bank(
+                cavity=partial(get_modified_cavity, location=f"e", **kwargs),
+                edge_mapping=partial(edge_cavity, flip_cavity=True),
+                name=_get_class_name(**kwargs)[:-1]
+            )
+            fin.add_ref(bank).rotate(90 + (180 if s == -1 else 0)).move((float(s*x), s*y))
 
 # Gratings
 X = np.arange(-1500, 1500+1, 200)
 ymax = 1000
 Y = np.concatenate((np.arange(-ymax, -250, 15), np.arange(250-15, ymax-15, 15)))
 
-t = tqdm.tqdm(total=len(X)*len(Y), desc="Gratings")
+if False:
+    t = tqdm.tqdm(total=len(X)*len(Y), desc="Gratings")
 
-for i, x in enumerate(X):
-    for j, y in enumerate(Y):
-            N = len(Y) // 2
-            ii = i // 5
-            jj = j // N
+    for i, x in enumerate(X):
+        for j, y in enumerate(Y):
+                N = len(Y) // 2
+                ii = i // 5
+                jj = j // N
 
-            # 5 * 50
-            iii = i % 5
-            jjj = j % N
+                # 5 * 50
+                iii = i % 5
+                jjj = j % N
 
-            # 5*10
-            kk = jjj % 5 - 2
-            ll = jjj // 5 - 5
+                # 5*10
+                kk = jjj % 5 - 2
+                ll = jjj // 5 - 5
 
-            t.update(1)
+                t.update(1)
 
-            if i < 15:
-                kwargs = {
-                    "class_name":edge_coupled_class[ii + 3*jj],
-                    "coupling_perturb": iii * 2,
-                    "dilation_perturb": ll,
-                    "period_perturb": kk*2,
-                }
-                cav = partial(
-                    get_modified_cavity,
-                    location="g",
-                    **kwargs
-                )
-                fin.add_ref(
-                    grating_test(
-                        cavity=cav,
+                if i < 15:
+                    kwargs = {
+                        "class_name":edge_coupled_class[ii + 3*jj],
+                        "coupling_perturb": iii * 2,
+                        "dilation_perturb": ll,
+                        "period_perturb": kk*2,
+                    }
+                    cav = partial(
+                        get_modified_cavity,
+                        location="g",
+                        **kwargs
                     )
-                ).move((float(x), float(y)))
-            else:
-                N = 10
-                M = 10
-                k = (j % N) - N//2
-                l = ((j // N) % M) - M//2
+                    fin.add_ref(
+                        grating_test(
+                            cavity=cav,
+                        )
+                    ).move((float(x), float(y)))
+                else:
+                    N = 10
+                    M = 10
+                    k = (j % N) - N//2
+                    l = ((j // N) % M) - M//2
 
-                fin.add_ref(
-                    grating_test(
-                        cavity=None,
-                        grating=partial(
-                            grating,
-                            bias_period=k*0.02,
-                            bias_gap=l*0.01,
-                        ),
-                        name="gt"+_index2hex(k)+_index2hex(l)
-                    )
-                ).move((float(x), float(y)))
+                    fin.add_ref(
+                        grating_test(
+                            cavity=None,
+                            grating=partial(
+                                grating,
+                                bias_period=k*0.02,
+                                bias_gap=l*0.01,
+                            ),
+                            name="gt"+_index2hex(k)+_index2hex(l)
+                        )
+                    ).move((float(x), float(y)))
 
 # Thru waveguide
 x = 2350

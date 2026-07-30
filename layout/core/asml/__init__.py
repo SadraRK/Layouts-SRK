@@ -36,10 +36,17 @@ def asml_metadata(component, name, layer=Layers.wg):
     else:
         warnings.warn(f"Component {component.name} has size ({width}, {height}) which is not an integer multiple of 500 um. This may cause issues with ASML mask generation.")
 
-    string = f"{name}\nlayer={layer}\nwidth={int(width)}\nheight={int(height)}"
+    if isinstance(layer, set):
+        layer = list(layer)
+    else:
+        layer = [layer]
+
+    print(layer)
+
+    string = f"{name}\nlayer={layer[0]}\nwidth={int(width)}\nheight={int(height)}"
     c = gf.Component(string.replace(" ", "_").replace("\n", "_"))
 
-    c.add_ref(component.extract(layers=[layer]))
+    c.add_ref(component.extract(layers=layer))
     c.add_label(
         text=string,
         position=(0, 0),
@@ -89,9 +96,10 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
     bar.move((RETICLE_X, RETICLE_Y))
 
     # Add text opposite of the barcode.
-    big_text_x = RETICLE_X + 800*4
-    big_text_y = RETICLE_Y - 4000*4
-    big_text_h = 6000
+    big_text_x = RETICLE_X + (475+650)*4
+    big_text_y = RETICLE_Y - (4000-50)*4
+    # big_text_h = 6000
+    big_text_h = 6800
 
     # Split on the first separator, so no character is dropped.
     head, _, tail = name.replace("-", "_").partition("_")
@@ -105,7 +113,7 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
     text2.move((-big_text_x, -big_text_y))
 
     # Add a warning ring around the ASML defect
-    fid.add_ref(gf.components.ring(radius=700*4, width=10, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)
+    fid.add_ref(gf.components.ring(radius=695*4, width=40, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)
     if not compile:
         fid.add_label("Crescent Defect", position=(CRESCENT_POSITION_RETICLE[0], CRESCENT_POSITION_RETICLE[1]), layer=(4,1))
 
