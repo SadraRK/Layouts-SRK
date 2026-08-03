@@ -24,13 +24,13 @@ CRESCENT_POSITION_RETICLE = (
 )
 
 # @gf.cell
-def asml_metadata(component, name, layer=Layers.wg):
+def asml_metadata(component, name, layer=Layers.wg, shrink=(0,0)):
     # Get components size and warn if:
     #   (1) it isn't an integer multiple of 1 mm
     #   (2) it isn't centered at the origin
     bbox = component.bbox()
-    width = bbox.width()
-    height = bbox.height()
+    width = bbox.width() - shrink[0]
+    height = bbox.height() - shrink[1]
     if np.isclose(width, np.round(width/500.)*500) and np.isclose(height, np.round(height/500.)*500):
         pass
     else:
@@ -113,7 +113,7 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
     text2.move((-big_text_x, -big_text_y))
 
     # Add a warning ring around the ASML defect
-    fid.add_ref(gf.components.ring(radius=695*4, width=40, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)
+    fid.add_ref(gf.components.ring(radius=495*4, width=40, layer=(4,0))).move(CRESCENT_POSITION_RETICLE)
     if not compile:
         fid.add_label("Crescent Defect", position=(CRESCENT_POSITION_RETICLE[0], CRESCENT_POSITION_RETICLE[1]), layer=(4,1))
 

@@ -401,7 +401,7 @@ def resonator(
     c.add_ref(get_harq(logo_width)).move((text_x, 3.5*text_y))
     c.add_ref(get_cal(.5*logo_width)).move((text_x, -4.5*text_y))
 
-    logo_x = 250
+    logo_x = 500
     logo_y = 50
     logo_width = 75
     c.add_ref(get_harq(logo_width)).move((logo_x, logo_y))
