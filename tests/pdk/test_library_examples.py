@@ -14,7 +14,7 @@ import pytest
 TESTS_PDK = Path(__file__).resolve().parents[2] / "layout" / "pdk" / "tests"
 
 COMPONENTS = ["bragg_default", "dc_short"]
-ELEMENTS = ["taper", "grating_1550"]
+ELEMENTS = ["taper_1550nm", "gc_1550nm_analytic"]
 
 
 def test_committed_files_present_and_tagged():
@@ -66,9 +66,9 @@ def test_load_committed_elements():
     pytest.importorskip("gdsfactory")
     from layout import pdk
 
-    taper = pdk.load_element("tests", "taper")
+    taper = pdk.load_element("tests", "taper_1550nm")
     assert {p.name for p in taper.ports} == {"o1", "o2"}
     assert taper.ports["o2"].width == pytest.approx(2.0)     # taper widens 1 -> 2 um
 
-    grating = pdk.load_element("tests", "grating_1550")
+    grating = pdk.load_element("tests", "gc_1550nm_analytic")
     assert "o1" in grating.ports

@@ -2,9 +2,9 @@
 
 Produces authentic PDK files exercising every ``layout.pdk`` element kind:
 
-* ``elements/taper.h5``       -- a photonicspipeline device layout (2D linear taper)
-* ``elements/grating_780.h5`` -- a focusing grating coupler (:class:`FocusingGrating`)
-* ``components/*.json``        -- frozen layout-native components (via ``layout.pdk.save``)
+* ``taper_1550nm.h5``      -- a photonicspipeline device layout (2D linear taper)
+* ``gc_1550nm_analytic.h5`` -- a focusing grating coupler (:class:`FocusingGrating`)
+* ``*.json``               -- frozen layout-native components (via ``layout.pdk.save``)
 
 The element writers need only photonicspipeline (its ``Device`` and drawing code
 import without MEEP). The component writers need gdsfactory (to import the
@@ -49,7 +49,7 @@ def make_grating_element(path):
     FocusingGrating(
         teeth=teeth, neff_slab=2.0, focus_distance=10.0, wavelength=1.55,
         wg_width=0.8, layer="wg",
-    ).save(str(path), name="grating_1550", description="focusing grating coupler (fixture)")
+    ).save(str(path), name="gc_1550nm_analytic", description="focusing grating coupler (fixture)")
     print("wrote", path)
 
 
@@ -70,7 +70,7 @@ def make_components():
 
 
 if __name__ == "__main__":
-    make_taper_element(HERE / "taper.h5")
-    make_grating_element(HERE / "grating_1550.h5")
+    make_taper_element(HERE / "taper_1550nm.h5")
+    make_grating_element(HERE / "gc_1550nm_analytic.h5")
     make_components()
     print("done.")
