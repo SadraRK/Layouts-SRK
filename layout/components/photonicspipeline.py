@@ -8,6 +8,8 @@ are read with :func:`slmsuite.misc.files.load_h5`; the shared ``__schema__`` tag
 is the contract between ``layout`` and ``photonicspipeline``.
 """
 
+import json
+
 import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
@@ -54,30 +56,56 @@ def _load_device(data):
 
 
 def _check_wavelength(meta, pdk_name, rtol=1e-3):
-    """Error if an element's optimization wavelength disagrees with the tech's."""
+    """Error if an element's design wavelength is none of the ones its technology declares.
+
+    A stack spans wavelengths, so the test is membership in ``tech.json``'s ``wavelengths``
+    map rather than equality. A multi-wavelength device need only match one of them -- it may
+    legitimately reach beyond the band the stack was characterized at -- so what this catches
+    is an element filed under an entirely unrelated stack.
+    """
     from layout import pdk
+
     if "wavelength" not in meta:
         return
-    tech_wl = pdk.load_tech(pdk_name).get("wavelength")
-    if tech_wl is None:
+    declared = pdk.load_tech(pdk_name).get("wavelengths")
+    if not declared:
         return
-    if not np.isclose(float(meta["wavelength"]), float(tech_wl), rtol=rtol):
+    tech_wl = [float(part) / 1000 for name in declared for part in name.rstrip("nm").split("+")]
+    element_wl = np.atleast_1d(np.asarray(meta["wavelength"], dtype=float)).ravel()
+    if not any(np.isclose(wl, tech_wl, rtol=rtol).any() for wl in element_wl):
         raise ValueError(
-            "Element wavelength {} != technology {!r} wavelength {}; it was designed at a "
-            "different wavelength.".format(meta["wavelength"], pdk_name, tech_wl)
+            "Element wavelength {} matches none the technology {!r} declares ({}); it was "
+            "designed for a different stack.".format(
+                list(element_wl), pdk_name, ", ".join(sorted(declared)))
         )
+
+
+def _read_element(folder, element_name):
+    """Read an element payload from ``<name>.h5`` (preferred) or its ``<name>.json`` copy."""
+    h5, js = folder / (element_name + ".h5"), folder / (element_name + ".json")
+    if h5.exists():
+        return h5, dict(load_h5(h5))
+    if js.exists():
+        return js, json.loads(js.read_text())
+    stems = sorted({p.stem for p in folder.glob("*.h5")}
+                   | {p.stem for p in folder.glob("*.json") if p.name != "tech.json"}
+                   ) if folder.is_dir() else []
+    raise FileNotFoundError("No PDK element {!r} in {} (available: {}).".format(
+        element_name, folder, ", ".join(stems) or "none"))
 
 
 def load_element(pdk_name, element_name):
     """
     Load a photonicspipeline PDK element into a gdsfactory component.
 
+    Reads the ``.h5`` element, or its ``.json`` copy when no ``.h5`` is present.
+
     Parameters
     ----------
     pdk_name : str
         Technology folder name.
     element_name : str
-        File stem (without ``.h5``).
+        File stem (without extension).
 
     Returns
     -------
@@ -93,14 +121,8 @@ def load_element(pdk_name, element_name):
     except (KeyError, ValueError):
         pass
 
-    path = pdk.LIBRARY / pdk_name / (element_name + ".h5")
-    logger.debug("reading pdk element h5 path={}", path)
-    if not path.exists():
-        available = sorted(p.stem for p in path.parent.glob("*.h5")) if path.parent.is_dir() else []
-        raise FileNotFoundError("No PDK element {!r} in {} (available: {}).".format(
-            element_name, path.parent, ", ".join(available) or "none"))
-
-    data = load_h5(path)
+    path, data = _read_element(pdk.LIBRARY / pdk_name, element_name)
+    logger.debug("reading pdk element path={}", path)
     meta = data.get("__meta__", {})
     if meta.get("__schema__") != _ELEMENT_SCHEMA:
         raise ValueError(
@@ -111,10 +133,11 @@ def load_element(pdk_name, element_name):
     kind = meta.get("kind")
     logger.debug("resolved pdk element {}/{} kind={} keys={}",
                  pdk_name, element_name, kind, sorted(data.keys()))
+    pdk.parse_element(element_name)      # the naming contract, on the funnel every element passes
+    _check_wavelength(meta, pdk_name)
     if kind == "device":
         component = _load_device(data)
     elif kind == "focusing_grating":
-        _check_wavelength(meta, pdk_name)
         params = dict(data)
         params["wavelength"] = float(meta["wavelength"])
         component = gratings.render_focusing_grating(params)

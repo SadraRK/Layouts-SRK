@@ -46,12 +46,52 @@ def test_load_tech_rejects_wrong_schema(tmp_path, monkeypatch):
 
 
 def test_committed_library_technology_loads():
-    # A committed technology must parse, and it is named by its nested path.
-    name = "ln600/etch300/cladSiO2/w1550"
+    # A committed technology must parse, and it is named by its nested (stack) path.
+    name = "ln600/etch300/cladSiO2"
     assert name in list_pdks()
     tech = load_tech(name)
-    assert tech["wavelength"] == 1.55
     assert tech["name"] == name
+    assert "1550nm" in tech["wavelengths"]      # per-wavelength design nested; stack carries no wavelength
+
+
+def test_wavelengths_map_gives_one_cross_section_each(tmp_path, monkeypatch):
+    pytest.importorskip("gdsfactory")
+    import json
+    monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
+    tech = {k: v for k, v in TECH.items() if k not in ("wavelength", "design")}
+    tech["wavelengths"] = {
+        "780nm": {"design": {"single_mode_width": {"wg": 0.4}, "bend_radius": {"min": 100}}},
+        "1550nm": {"design": {"single_mode_width": {"wg": 0.8}, "bend_radius": {"min": 150}}},
+    }
+    (tmp_path / "multi").mkdir()
+    (tmp_path / "multi" / "tech.json").write_text(json.dumps(dict(tech, name="multi")))
+    built = pdk.build_pdk("multi")
+    assert built.get_cross_section("strip_780nm").width == pytest.approx(0.4)
+    assert built.get_cross_section("strip_1550nm").radius == pytest.approx(150)
+    # Ambiguous stack: "strip" is left to the base PDK rather than guessing a wavelength.
+    assert built.get_cross_section("strip").width != pytest.approx(0.8)
+
+
+def test_single_wavelength_stack_binds_plain_strip(tmp_path, monkeypatch):
+    pytest.importorskip("gdsfactory")
+    import json
+    monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
+    tech = {k: v for k, v in TECH.items() if k not in ("wavelength", "design")}
+    tech["wavelengths"] = {"1550nm": {"design": {"single_mode_width": {"wg": 0.8},
+                                                 "bend_radius": {"min": 100}}}}
+    (tmp_path / "one").mkdir()
+    (tmp_path / "one" / "tech.json").write_text(json.dumps(dict(tech, name="one")))
+    built = pdk.build_pdk("one")
+    assert built.get_cross_section("strip").width == pytest.approx(0.8)
+
+
+def test_committed_library_cross_sections_are_designed():
+    """A production stack must route on its own waveguide, not the generic 0.5 um strip."""
+    pytest.importorskip("gdsfactory")
+    built = pdk.build_pdk("ln600/etch300/cladSiO2")
+    strip = built.get_cross_section("strip_1550nm")
+    assert strip.width == pytest.approx(0.8)
+    assert strip.radius == pytest.approx(100)
 
 
 def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):

@@ -1,11 +1,12 @@
 """layout.pdk -- a file-based process design kit.
 
-Commits *unambiguous, frozen* PDK elements into the repo, keyed by layer-stack +
-wavelength technology folders under this package. A dir is a PDK iff it holds a
-``tech.json``, and those dirs may nest, so a stack reads as a path (e.g.
-``layout/pdk/ln600/etch300/cladSiO2/w1550/``, named
-``"ln600/etch300/cladSiO2/w1550"``). Files are flat inside the leaf: ``tech.json``,
-``<name>.json`` (a frozen layout component), ``<name>.h5`` (a pp element).
+Holds *unambiguous, frozen* PDK elements, keyed by fabrication-stack technology
+folders under this package. A dir is a PDK iff it holds a ``tech.json``, and those
+dirs may nest, so a stack reads as a path (e.g.
+``layout/pdk/ln600/etch300/cladSiO2/``, named ``"ln600/etch300/cladSiO2"``). Files
+are flat inside the leaf: ``tech.json``, ``<name>.json`` (a frozen layout component,
+or a readable copy of an element), ``<name>.h5`` (a pp element). ``pdk/README.md``
+is the naming contract.
 
 * **layout-native components** -- a ``@gf.cell`` factory (optionally customized
   with ``functools.partial``) frozen to JSON with *every* parameter resolved, so
@@ -28,7 +29,9 @@ import json
 import inspect
 import importlib
 import functools
+import re
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -45,9 +48,74 @@ _TECH_SCHEMA = "layout.pdk.tech/1"
 _COMPONENT_SCHEMA = "layout.pdk.component/1"
 
 __all__ = [
-    "save", "load", "load_factory", "load_element",
+    "save", "load", "load_factory", "load_element", "parse_element",
     "load_tech", "list_pdks", "build_pdk", "activate", "build_layer_stack",
 ]
+
+#: Element stem grammar; ``README.md`` is the prose contract and this is its executable form.
+#: Writers generate stems with ``photonicspipeline.misc.files.pdk_element`` -- never by hand.
+_ELEMENT_STEM = re.compile(
+    r"(?P<type>gc|tf|dc|mux|rot|taper)"
+    r"_(?P<wavelength>\d+(?:\+\d+)*)nm"
+    r"(?:_(?P<technique>invdes|analytic|coopt))?"
+    r"(?:_f(?P<feature>\d+))?"
+    r"(?:_(?P<polarization>TETM|TE|TM))?"
+    r"(?:_bw(?P<bandwidth>\d+))?"
+    r"(?P<qualifiers>(?:_[a-z0-9]+)*)"
+)
+
+#: A qualifier that spells a slot token is a mis-ordered or mis-cased name, not a variant.
+_SLOT_WORD = re.compile(r"invdes|analytic|coopt|te|tm|tetm|f\d+|bw\d+")
+
+
+def parse_element(stem):
+    """The tokens of a PDK element stem, or raise if it breaks the naming contract.
+
+    The executable form of ``pdk/README.md``: it is what makes a mis-named file fail
+    loudly instead of loading as though it were fine.
+
+    Parameters
+    ----------
+    stem : str
+        Element file stem, e.g. ``"gc_1550nm_invdes_f250_bw100"``.
+
+    Returns
+    -------
+    dict
+        ``type``, ``wavelength`` (list, microns), ``technique``, ``min_feature`` and
+        ``bandwidth`` (microns or ``None``), ``polarization``, and ``qualifiers``.
+    """
+    contract = (
+        "see layout/pdk/README.md and generate names with "
+        "photonicspipeline.misc.files.pdk_element")
+    match = _ELEMENT_STEM.fullmatch(stem)
+    if match is None:
+        raise ValueError(
+            "Element name {!r} breaks the PDK naming contract "
+            "<type>_<wavelength>nm[_<technique>][_f<nm>][_<pol>][_bw<nm>][_<qualifier>...]; "
+            "{}.".format(stem, contract))
+    parts = match.groupdict()
+    qualifiers = tuple(q for q in parts["qualifiers"].split("_") if q)
+    misplaced = [q for q in qualifiers if _SLOT_WORD.fullmatch(q)]
+    if misplaced:
+        raise ValueError(
+            "Element name {!r} breaks the PDK naming contract: {} in the qualifier slot, so the "
+            "tokens are out of order or mis-cased; {}.".format(stem, misplaced, contract))
+    for slot in ("feature", "bandwidth"):
+        if parts[slot] is not None and int(parts[slot]) == 0:
+            raise ValueError(
+                "Element name {!r} breaks the PDK naming contract: a zero {} carries no "
+                "information and must be omitted; {}.".format(stem, slot, contract))
+    nm = lambda value: None if value is None else int(value) / 1000
+    return {
+        "type": parts["type"],
+        "wavelength": [int(w) / 1000 for w in parts["wavelength"].split("+")],
+        "technique": parts["technique"],
+        "min_feature": nm(parts["feature"]),
+        "polarization": parts["polarization"],
+        "bandwidth": nm(parts["bandwidth"]),
+        "qualifiers": qualifiers,
+    }
 
 
 def _check_schema(got, expected):
@@ -62,7 +130,7 @@ def list_pdks():
     """Sorted technology names: ``/``-joined paths of every subtree holding a ``tech.json``.
 
     Technologies may nest, so a stack can be browsed as
-    ``ln600/etch300/cladSiO2/w1550``; the joined path is the name everywhere else.
+    ``ln600/etch300/cladSiO2``; the joined path is the name everywhere else.
     """
     if not LIBRARY.is_dir():
         return []
@@ -247,10 +315,16 @@ def build_pdk(pdk_name):
     from layout.core.layers import layer as _layer
 
     tech = load_tech(pdk_name)
-    design = tech.get("design", {})
+    # One cross-section per design wavelength: the single-mode width is wavelength-dependent and a
+    # stack spans wavelengths. A stack with a single design also binds the plain "strip".
+    designs = {"strip_" + name: entry["design"]
+               for name, entry in sorted(tech.get("wavelengths", {}).items())
+               if "design" in entry}
+    if tech.get("design"):
+        designs["strip"] = tech["design"]
 
     cross_sections = {}
-    if design:
+    for name, design in designs.items():
         # Required, not .get(): a missing key would silently leave the generic strip in place.
         try:
             width, radius = design["single_mode_width"]["wg"], design["bend_radius"]["min"]
@@ -258,26 +332,45 @@ def build_pdk(pdk_name):
             raise KeyError(
                 "PDK {!r}: tech.json design section is missing {!r}; single_mode_width.wg "
                 "and bend_radius.min are both required.".format(pdk_name, e.args[0])) from None
-        cross_sections["strip"] = functools.partial(
+        cross_sections[name] = functools.partial(
             gf.cross_section.strip, width=float(width), radius=float(radius),
             layer=_layer("wg"))
+    if len(cross_sections) == 1:
+        cross_sections.setdefault("strip", *cross_sections.values())
+    if "strip" not in cross_sections:
+        # else routing that never names a wavelength silently gets the generic 0.5 um / R=10 um strip.
+        warnings.warn(
+            "PDK {!r} binds no plain 'strip': it declares {} design wavelengths, so route with an "
+            "explicit cross-section ({}) or gdsfactory's generic strip -- 0.5 um wide, R=10 um, "
+            "unfabricable here -- is what you get.".format(
+                pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none"))
     _logger().debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
-    # Register frozen components (*.json, minus tech.json) and pp elements (*.h5) as cells,
-    # guarding the shared-name collision between the two.
+    # Register frozen components and pp elements as cells. A *.json is a frozen component,
+    # a *.h5 (or its *.json copy) is a pp element; only a component sharing an element's stem clashes.
+    from layout.components.photonicspipeline import _ELEMENT_SCHEMA
     folder = LIBRARY / pdk_name
-    cells = {}
-    n_components = 0
+    cells, component_stems = {}, set()
     for path in folder.glob("*.json"):
-        if path.name != "tech.json":
+        if path.name == "tech.json":
+            continue
+        data = json.loads(path.read_text())
+        if not isinstance(data, dict):
+            data = {}                        # falls through to the schema error, naming the file
+        if data.get("__schema__", "") == _COMPONENT_SCHEMA:
             cells[path.stem] = functools.partial(load, pdk_name, path.stem)
-            n_components += 1
-    n_elements = 0
+            component_stems.add(path.stem)
+        elif data.get("__meta__", {}).get("__schema__") == _ELEMENT_SCHEMA:
+            cells.setdefault(path.stem, functools.partial(load_element, pdk_name, path.stem))
+        else:
+            raise ValueError("PDK {!r}: {!r}.json is neither a component ({!r}) nor an element ({!r}).".format(
+                pdk_name, path.stem, _COMPONENT_SCHEMA, _ELEMENT_SCHEMA))
     for path in folder.glob("*.h5"):
-        if path.stem in cells:
+        if path.stem in component_stems:
             raise ValueError("PDK {!r}: {!r} is both a component and an element.".format(pdk_name, path.stem))
         cells[path.stem] = functools.partial(load_element, pdk_name, path.stem)
-        n_elements += 1
+    n_components = len(component_stems)
+    n_elements = len(cells) - n_components
     _logger().debug("resolved pdk cells for {}: {}", pdk_name, sorted(cells))
     _logger().info("built pdk {!r}: {} components, {} elements, {} cross-sections from {}",
                    pdk_name, n_components, n_elements, len(cross_sections), folder)
