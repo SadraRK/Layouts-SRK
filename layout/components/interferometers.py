@@ -74,7 +74,8 @@ def mzi(
 
         # Connect the pairs of ports.
         for p1, p2 in pairs:
-            connect(p1, p2, method="circular", add_to_component=c, **bend_kwargs)
+            bend_kwargs.setdefault("method", "ata")
+            connect(p1, p2, add_to_component=c, **bend_kwargs)
 
     # Expose ports.
     c.add_port("o1", port=c1.ports["o1"])

@@ -125,12 +125,13 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=None, layer1=Layers.l
     if num_notches is None:
         num_notches = int(arm_length / arm_width / 4)-1
 
-    for i in range(4):
-        ang = -90*i
-        arm = c.add_ref(caliperarm(num_notches=num_notches, notch_width=arm_width, layer1=layer1, layer2=layer2))
-        arm.move((-arm.center[0], 0))
-        arm.rotate(ang)
-        arm.move((-arm_length*np.sin(i*np.pi/2), -arm_length*np.cos(i*np.pi/2)))
+    if layer2 is not None:
+        for i in range(4):
+            ang = -90*i
+            arm = c.add_ref(caliperarm(num_notches=num_notches, notch_width=arm_width, layer1=layer1, layer2=layer2))
+            arm.move((-arm.center[0], 0))
+            arm.rotate(ang)
+            arm.move((-arm_length*np.sin(i*np.pi/2), -arm_length*np.cos(i*np.pi/2)))
 
     # Add the cross thing with the squares in the middle, "marker3"
     r = c << gf.components.rectangle(size=(arm_length - 5, arm_width), centered=True, layer=layer1)

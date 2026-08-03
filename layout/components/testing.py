@@ -55,8 +55,8 @@ def sweep(
     y_positions = np.arange(len(y_values)) * float(pitch[1])
     y_positions -= np.mean(y_positions)
 
-    for i, x in enumerate(x_values):
-        for j, y in enumerate(y_values):
+    for j, y in enumerate(y_values):
+        for i, x in enumerate(x_values):
             kwargs = {}
             if x_key is not None:
                 kwargs[x_key] = x
@@ -123,7 +123,7 @@ def test_grating(
             (p2.orientation == 90 and p1.orientation == 270)
         ):    # Gratings loop around on the right.
             # Get bounding box of device to determine how far to move the second grating.
-            padding = 10
+            padding = 8
             bbox = d.bbox()
             base = np.array((p1.x, bbox.p1.y-padding))
 

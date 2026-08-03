@@ -76,7 +76,7 @@ def _char_polys(
     chamfer = width / 6
 
     if cut is True:
-        cut = thick
+        cut = thick / 2
 
     geoms: list[Polygon] = []
     cu = c.upper()

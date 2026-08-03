@@ -189,7 +189,7 @@ def phononic_test(
 
     c.add_ref(phononic_shield_spec(length)).move((-length/2, 0))
 
-    tether_spec = inspect.signature(phononic_cap).parameters["tether_spec"].default
+    tether_spec = inspect.signature(phononic_shield_spec).parameters["tether_spec"].default
 
     c.add_ref(phononic_cap(tether_spec=tether_spec)).rotate(180).move((-length/2, 0))
     c.add_ref(phononic_cap(tether_spec=tether_spec)).move((length/2, 0))

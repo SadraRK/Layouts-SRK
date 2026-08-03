@@ -9,8 +9,8 @@ from layout.core.layers import Layers
 from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
 
-from layout.superconducting.microwave import klopfenstein_taper, klopfenstein_widths, taper_path
-from layout.superconducting.phononics import phononic_shield
+from layout.components.superconducting.microwave import klopfenstein_taper, klopfenstein_widths, taper_path
+from layout.components.superconducting.phononics import phononic_shield
 
 
 @gf.cell
