@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from layout import pdk
+from layout.components import pdk
 
 
 TECH = {

@@ -5,7 +5,7 @@ import pytest
 import gdsfactory as gf
 
 from layout.components.rf import (
-    get_rf_cross_section,
+    get_rf_crosssection,
     coplanar_waveguide,
     coplanar_pads,
     coplanar,
@@ -16,26 +16,26 @@ from tests.helpers import assert_has_ports, assert_valid_component
 class TestRf:
     """layout.components.rf"""
 
-    def test_get_rf_cross_section(self, subtests):
+    def test_get_rf_crosssection(self, subtests):
         with subtests.test("returns cross section with three sections"):
-            xs = get_rf_cross_section()
+            xs = get_rf_crosssection()
             assert isinstance(xs, gf.CrossSection) and len(xs.sections) == 3
 
         with subtests.test("signal section width"):
-            assert get_rf_cross_section(width=60).sections[0].width == pytest.approx(60)
+            assert get_rf_crosssection(width=60).sections[0].width == pytest.approx(60)
 
         with subtests.test("ground plane offset"):
             width, gap, ground = 50, 17.7, 100
-            xs = get_rf_cross_section(width=width, gap=gap, ground=ground)
+            xs = get_rf_crosssection(width=width, gap=gap, ground=ground)
             expected = width / 2 + gap + ground / 2
             assert abs(xs.sections[1].offset) == pytest.approx(expected)
             assert abs(xs.sections[2].offset) == pytest.approx(expected)
 
         with subtests.test("larger width gives larger signal section"):
-            assert get_rf_cross_section(width=80).sections[0].width > get_rf_cross_section(width=30).sections[0].width
+            assert get_rf_crosssection(width=80).sections[0].width > get_rf_crosssection(width=30).sections[0].width
 
         with subtests.test("ground planes symmetric"):
-            xs = get_rf_cross_section(width=50, gap=20, ground=100)
+            xs = get_rf_crosssection(width=50, gap=20, ground=100)
             assert xs.sections[1].offset == pytest.approx(-xs.sections[2].offset)
 
     def test_coplanar_waveguide(self, subtests):

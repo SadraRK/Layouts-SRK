@@ -50,7 +50,7 @@ def coplanar_segmented_electrode(
 
     return c
 
-def get_rf_cross_section(
+def get_rf_crosssection(
     width=50,
     gap=17.7,
     ground=100,
@@ -77,7 +77,7 @@ def get_rf_cross_section(
     # cs.ground_gap = width + 2 * gap
     return cs
 
-rf_default = get_rf_cross_section()
+rf_default = get_rf_crosssection()
 
 @gf.cell
 def coplanar_waveguide(
@@ -104,7 +104,7 @@ def coplanar_waveguide(
         port = c.add_port(
             name=f"rf{x+1}",
             center=(-(2*x-1)*length/2, 0),
-            cross_section=get_rf_cross_section (gap=14),
+            cross_section=get_rf_crosssection (gap=14),
             width=crosssection_spec.sections[0].width,
             orientation=x*180,
             port_type="electrical",

@@ -1,7 +1,7 @@
 import numpy as np
 from functools import partial
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
 from layout.components.bragg import ramped_chirped_bragg, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, crossing_tapered
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, route0
