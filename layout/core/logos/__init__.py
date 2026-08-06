@@ -84,6 +84,12 @@ def get_mj(width=None, layer=Layers.wg):
 
 @gf.cell
 def get_harq(width=None):
-    layer={(1,0):Layers.metal1, (2,0):Layers.wg}
-    # layer=Layers.wg
+    layer = {(1,0):Layers.metal1, (2,0):Layers.wg}
+    # layer = Layers.wg
     return _import_logo("harq.gds", layer=layer, width=width)
+
+@gf.cell
+def get_ionq(width=None):
+    layer = {(1,0):Layers.wg}
+    # layer = Layers.wg
+    return _import_logo("ionq.gds", layer=layer, width=width)
