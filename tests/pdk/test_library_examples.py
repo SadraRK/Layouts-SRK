@@ -38,20 +38,20 @@ def test_committed_files_present_and_tagged():
 
 def test_tests_pdk_listed():
     pytest.importorskip("gdsfactory")
-    from layout import pdk
+    from layout.components import pdk
     assert "tests" in pdk.list_pdks()
     assert pdk.load_tech("tests")["design"]["single_mode_width"]["wg"] == 0.8
 
 
 def test_load_committed_components():
     pytest.importorskip("gdsfactory")
-    from layout import pdk
+    from layout.components import pdk
 
-    bragg = pdk.load("tests", "bragg_default")
+    bragg = pdk.load_component("tests", "bragg_default")
     assert {"o1", "o2"} <= {p.name for p in bragg.ports}
 
     # dc_short was frozen from partial(directional_coupler, length=40.0).
-    dc = pdk.load("tests", "dc_short")
+    dc = pdk.load_component("tests", "dc_short")
     assert dc is not None
     # The frozen full-settings round-trip reproduces the identical cell. `layer` is frozen as
     # the (10, 0) tuple rather than the Layers member, whose int is a volatile kcl index, and
@@ -64,7 +64,7 @@ def test_load_committed_components():
 
 def test_load_committed_elements():
     pytest.importorskip("gdsfactory")
-    from layout import pdk
+    from layout.components import pdk
 
     taper = pdk.load_element("tests", "taper_1550nm")
     assert {p.name for p in taper.ports} == {"o1", "o2"}

@@ -5,7 +5,7 @@ import functools
 
 import pytest
 
-from layout import pdk
+from layout.components import pdk
 
 
 # A plain function (no gdsfactory) to exercise the freeze/encode logic directly.
@@ -73,7 +73,7 @@ def test_bragg_roundtrip_matches_direct_build(tmp_lib):
     from layout.core.layers import layer
 
     pdk.save(tmp_lib, "b", functools.partial(ramped_chirped_bragg, base_width=1.0))
-    loaded = pdk.load(tmp_lib, "b")
+    loaded = pdk.load_component(tmp_lib, "b")
     # The freeze resolves `layer` to the (10, 0) tuple, since a Layers member's int is a
     # volatile kcl index. gdsfactory names that cell "L10_0" where the enum names it "Lwg",
     # so the reference build has to pin the same canonical form.
@@ -105,5 +105,25 @@ def test_recursive_component_valued_spec(tmp_lib):
     assert coupler_spec["settings"]["width"] == 0.9              # nested, frozen recursively
     assert data["settings"]["bragg_spec"]["settings"]["base_width"] == 0.9
 
-    loaded = pdk.load(tmp_lib, "disp")
+    loaded = pdk.load_component(tmp_lib, "disp")
     assert loaded is not None
+
+
+def test_load_component_dispatches_frozen_specs_and_pp_elements(tmp_lib):
+    """One loader for both kinds: the file's ``__schema__`` decides, not the caller."""
+    pytest.importorskip("gdsfactory")
+    from layout.components import photonicspipeline as ppl
+
+    pdk.save(tmp_lib, "dc_short", functools.partial(_plain, a=1.0))   # not a real component,
+    spec = json.loads((pdk.LIBRARY / tmp_lib / "dc_short.json").read_text())  # just a spec file
+    assert spec["__schema__"] == "layout.pdk.component/1"
+
+    (pdk.LIBRARY / tmp_lib / "dc_1550nm_elem.json").write_text(json.dumps({
+        "__meta__": {"__schema__": ppl._ELEMENT_SCHEMA, "kind": "device", "wavelength": 1.55},
+        "polygons": {"wg": {"vertices": [[0, 0], [10, 0], [10, 1]], "offsets": [0, 3]}},
+    }))
+    element = pdk.load_component(tmp_lib, "dc_1550nm_elem")
+    assert element.get_polygons()                                     # went to load_element
+
+    # The frozen spec goes the other way: _plain returns its args, so building it is the proof.
+    assert pdk.load_component(tmp_lib, "dc_short")[0] == pytest.approx(1.0)

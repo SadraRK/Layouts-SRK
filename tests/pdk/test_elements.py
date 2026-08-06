@@ -4,10 +4,12 @@ Synthesizes element files by hand with h5py (mirroring pp's save_h5 byte/str
 conventions) so the layout reader is tested independently of photonicspipeline.
 """
 
+import json
+
 import numpy as np
 import pytest
 
-from layout import pdk
+from layout.components import pdk
 from layout.components import photonicspipeline as ppl
 
 
@@ -55,6 +57,101 @@ def test_device_element_missing_ports_tolerated(tmp_lib):
     assert len(c.ports) == 0
 
 
+def _write_device_json(path, *, port_width, wavelength=1.55):
+    """The readable ``.json`` copy of a device element; ``port_width`` marks which file was read."""
+    path.write_text(json.dumps({
+        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device", "wavelength": wavelength},
+        "polygons": {"wg": {"vertices": [[0, 0], [10, 0], [10, 1], [0, 1]], "offsets": [0, 4]}},
+        "ports": {"o1": {"center": [0.0, 0.5], "width": port_width, "orientation": 180.0,
+                         "layer": "wg", "port_type": "optical"}},
+    }))
+
+
+def test_element_name_may_carry_its_filetype(tmp_lib):
+    """An extension picks between a device's two stored payloads; the ``.h5`` is the default."""
+    pytest.importorskip("gdsfactory")
+    folder = pdk.LIBRARY / tmp_lib
+    # Distinct stems: elements are cached by cell name, so one stem can only be read once.
+    for stem in ("dc_1550nm_bare", "dc_1550nm_ash5", "dc_1550nm_asjson"):
+        _write_device(folder / (stem + ".h5"))                      # port width 1.0
+        _write_device_json(folder / (stem + ".json"), port_width=2.0)
+
+    assert ppl.load_element(tmp_lib, "dc_1550nm_bare").ports["o1"].width == pytest.approx(1.0)
+    assert ppl.load_element(tmp_lib, "dc_1550nm_ash5.h5").ports["o1"].width == pytest.approx(1.0)
+    assert ppl.load_element(tmp_lib, "dc_1550nm_asjson.json").ports["o1"].width == pytest.approx(2.0)
+
+
+def test_filetype_is_not_part_of_an_elements_identity(tmp_lib):
+    """Spelling the same element three ways must not mint three cells."""
+    pytest.importorskip("gdsfactory")
+    _write_device(pdk.LIBRARY / tmp_lib / "dc_1550nm_onecell.h5")
+    names = [ppl.load_element(tmp_lib, "dc_1550nm_onecell" + ext).name
+             for ext in ("", ".h5", ".json")]      # .json: no such file, but the same element
+    assert len(set(names)) == 1
+
+
+def test_json_only_element_loads_either_way(tmp_lib):
+    pytest.importorskip("gdsfactory")
+    _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_jsononly.json", port_width=2.0)
+    assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly").ports["o1"].width == pytest.approx(2.0)
+    assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly.json") is not None
+
+
+def test_missing_filetype_names_the_one_it_is_stored_as(tmp_lib):
+    _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_nohdf.json", port_width=2.0)
+    with pytest.raises(FileNotFoundError, match="stored as dc_1550nm_nohdf.json"):
+        ppl.load_element(tmp_lib, "dc_1550nm_nohdf.h5")
+
+
+def test_missing_element_lists_the_available_stems(tmp_lib):
+    _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_present.json", port_width=2.0)
+    with pytest.raises(FileNotFoundError, match=r"available: dc_1550nm_present\)"):
+        ppl.load_element(tmp_lib, "dc_1550nm_absent")     # tech.json is not an element
+
+
+def _write_grating_json(path):
+    """A ``focusing_grating`` element as its readable ``.json`` copy (no h5py needed)."""
+    path.write_text(json.dumps({
+        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "focusing_grating",
+                     "wavelength": 1.55},
+        "teeth": [[0.3, 0.2], [0.35, 0.22], [0.4, 0.25]],
+        "neff_slab": 2.0, "focus_distance": 10.0, "wg_width": 0.4,
+        "NA": 0.12, "adiabat": 30.0, "support_width": 0.0, "layer_name": "wg",
+    }))
+
+
+def _grating_extent(component):
+    """Length of the drawn grating along y, in dbu."""
+    return component.bbox().height()
+
+
+def test_renderer_options_reach_the_renderer(tmp_lib):
+    pytest.importorskip("gdsfactory")
+    _write_grating_json(pdk.LIBRARY / tmp_lib / "gc_1550nm_invdes_opts.json")
+    plain = ppl.load_element(tmp_lib, "gc_1550nm_invdes_opts")
+    biased = ppl.load_element(tmp_lib, "gc_1550nm_invdes_opts", bias_tooth=0.05)
+    assert _grating_extent(biased) > _grating_extent(plain)      # 3 periods, each 0.05 um longer
+
+
+def test_renderer_options_are_part_of_the_cell_identity(tmp_lib):
+    """Two biases must be two cells: the name cache would otherwise serve the first geometry."""
+    pytest.importorskip("gdsfactory")
+    _write_grating_json(pdk.LIBRARY / tmp_lib / "gc_1550nm_invdes_ident.json")
+    names = {ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", **kw).name
+             for kw in ({}, {"bias_gap": 0.02}, {"bias_gap": 0.04}, {"bias_tooth": 0.02})}
+    assert len(names) == 4
+    # ...and the same options still hit the cache rather than minting a second cell.
+    again = ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=0.02)
+    assert again.name in names and "bias_gap0p02" in again.name
+
+
+def test_device_element_rejects_renderer_options(tmp_lib):
+    pytest.importorskip("gdsfactory")
+    _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_noopts.json", port_width=2.0)
+    with pytest.raises(TypeError, match="takes no options"):
+        ppl.load_element(tmp_lib, "dc_1550nm_noopts", bias_gap=0.1)
+
+
 def test_bad_schema_raises(tmp_lib):
     h5py = pytest.importorskip("h5py")
     path = pdk.LIBRARY / tmp_lib / "dc_1550nm_badschema.h5"
@@ -66,7 +163,6 @@ def test_bad_schema_raises(tmp_lib):
 
 def _tech_with_wavelengths(pdk_name, *names):
     """Rewrite a tmp technology so it declares only ``names`` (e.g. "1550nm")."""
-    import json
     path = pdk.LIBRARY / pdk_name / "tech.json"
     tech = json.loads(path.read_text())
     tech.pop("wavelength", None)

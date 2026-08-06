@@ -2,8 +2,8 @@
 
 import pytest
 
-from layout import pdk
-from layout.pdk import load_tech, list_pdks
+from layout.components import pdk
+from layout.components.pdk import load_tech, list_pdks
 from layout.core import layers
 
 from .conftest import TECH
@@ -107,7 +107,7 @@ def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):
 
 def test_build_layer_stack(tmp_lib):
     pytest.importorskip("gdsfactory")
-    from layout.pdk import build_layer_stack
+    from layout.components.pdk import build_layer_stack
     ls = build_layer_stack(load_tech(tmp_lib)["stack"])
     assert ls.layers["film"].thickness == pytest.approx(0.6)
     assert ls.layers["clad"].material == "SiO2"

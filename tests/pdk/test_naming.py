@@ -6,7 +6,7 @@ what stop a hand-written or mis-parameterized name from entering the library unn
 
 import pytest
 
-from layout import pdk
+from layout.components import pdk
 
 
 def test_parse_element_reads_every_token():

@@ -11,13 +11,15 @@ is the naming contract.
 * **layout-native components** -- a ``@gf.cell`` factory (optionally customized
   with ``functools.partial``) frozen to JSON with *every* parameter resolved, so
   a later edit to a default cannot silently change committed geometry;
-  component-valued params are frozen recursively (:func:`save` / :func:`load` /
-  :func:`load_factory`). Leaves are encoded losslessly -- gdsfactory's
-  ``clean_value_json`` is not used, as it rounds floats to 3 digits.
+  component-valued params are frozen recursively (:func:`save` / :func:`load_factory`).
+  Leaves are encoded losslessly -- gdsfactory's ``clean_value_json`` is not used, as it
+  rounds floats to 3 digits.
 * **photonicspipeline elements** -- device layouts / focusing gratings designed in
   ``photonicspipeline`` and written as ``.h5`` (:func:`load_element`). Writers must
   store every parameter the renderer reads, for the same reason: a renderer default
   that is not in the file will silently restyle committed geometry when it changes.
+
+:func:`load_component` builds either kind, dispatching on the file's ``__schema__``.
 
 Files are the source of truth; :func:`build_pdk` / :func:`activate` optionally
 assemble a real ``gf.Pdk``. Technology metadata is a plain dict (:func:`load_tech`);
@@ -48,7 +50,7 @@ _TECH_SCHEMA = "layout.pdk.tech/1"
 _COMPONENT_SCHEMA = "layout.pdk.component/1"
 
 __all__ = [
-    "save", "load", "load_factory", "load_element", "parse_element",
+    "save", "load_component", "load_factory", "load_element", "parse_element",
     "load_tech", "list_pdks", "build_pdk", "activate", "build_layer_stack",
 ]
 
@@ -271,22 +273,43 @@ def load_factory(pdk_name, component_name):
     return _resolve(data)
 
 
-def load(pdk_name, component_name):
-    """Build and return the frozen component as a ``gf.Component``."""
-    _ensure_active_pdk()
-    component = load_factory(pdk_name, component_name)()
-    return component
+def load_component(pdk_name, name, **kwargs):
+    """Build any library cell -- frozen component or pp element -- as a ``gf.Component``.
+
+    The one loader that does not ask the caller which kind a name is: a ``<name>.json``
+    holding a frozen factory spec is built through :func:`load_factory`, and anything
+    ``photonicspipeline`` wrote (``<name>.h5``, or its ``.json`` copy) through
+    :func:`load_element`. Dispatch is on the file's ``__schema__`` -- the same test
+    :func:`build_pdk` uses to register cells -- so how a cell was authored stays a detail
+    of the library, not of every call site that places it.
+
+    ``name`` may carry a ``.h5``/``.json`` extension; see :func:`load_element`. ``kwargs``
+    reach whatever builds the cell -- the frozen factory, or the element's renderer
+    (``load_component(tech, "gc_1550nm_invdes_f250", bias_gap=0.1)``) -- and override the
+    stored settings for that call only; the file is untouched.
+    """
+    from layout.components.photonicspipeline import _split_element
+
+    stem, suffix = _split_element(name)
+    if suffix != ".h5":                              # a frozen spec is only ever a .json
+        path = LIBRARY / pdk_name.strip("/") / (stem + ".json")
+        if path.exists():
+            data = json.loads(path.read_text())
+            if isinstance(data, dict) and data.get("__schema__") == _COMPONENT_SCHEMA:
+                _ensure_active_pdk()
+                return load_factory(pdk_name, stem)(**kwargs)
+    return load_element(pdk_name, name, **kwargs)
 
 
 # Photonicspipeline elements (lazy: needs gdsfactory).
 
-def load_element(pdk_name, element_name):
+def load_element(pdk_name, element_name, **kwargs):
     """Load a photonicspipeline PDK element (``.h5``) into a ``gf.Component``.
 
     See :func:`layout.components.photonicspipeline.load_element`.
     """
     from layout.components.photonicspipeline import load_element as _load
-    return _load(pdk_name, element_name)
+    return _load(pdk_name, element_name, **kwargs)
 
 
 # Optional gf.Pdk assembly (lazy: needs gdsfactory).
@@ -358,7 +381,7 @@ def build_pdk(pdk_name):
         if not isinstance(data, dict):
             data = {}                        # falls through to the schema error, naming the file
         if data.get("__schema__", "") == _COMPONENT_SCHEMA:
-            cells[path.stem] = functools.partial(load, pdk_name, path.stem)
+            cells[path.stem] = functools.partial(load_component, pdk_name, path.stem)
             component_stems.add(path.stem)
         elif data.get("__meta__", {}).get("__schema__") == _ELEMENT_SCHEMA:
             cells.setdefault(path.stem, functools.partial(load_element, pdk_name, path.stem))

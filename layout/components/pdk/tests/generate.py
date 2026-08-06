@@ -56,7 +56,7 @@ def make_grating_element(path):
 def make_components():
     """Freeze a couple of layout-native components (needs gdsfactory)."""
     try:
-        from layout import pdk
+        from layout.components import pdk
         from layout.components.bragg import ramped_chirped_bragg
         from layout.components.couplers import directional_coupler
     except Exception as exc:                                           # pragma: no cover
