@@ -116,9 +116,16 @@ def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, ga
 
 
 @gf.cell
-def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
-                                 taper_length: float = 200, radius: float = 88, layer=Layers.ring,
-                                 p: float = 1):
+def nonuniform_ring_racetrack_v4(
+    width1: float = 1.2,
+    width2: float = 1.2,
+    ring_x_len: float = 500,
+    taper_length: float = 200,
+    radius: float = 88,
+    layer=Layers.ring,
+    p: float = 1,
+    test_device_spec=None,
+):
     """
     Creates a non-uniform racetrack ring with tapered sections (version 4).
     Simplified gdsfactory version of Chunho's PHIDL function.
@@ -137,10 +144,41 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
 
     c.flatten()
 
+    # Connect the arms
     loop_length = 2 * float(bend.info.length)
-    for pairs in [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]:
-        loop_length += connect_intersection(c, pairs[0], pairs[1], taper_length=taper_length, routing_width=width2)
-    # # Connect back to start
+    pairs = [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]
+    pair = pairs[0]
+    arm_length = connect_intersection(c, pair[0], pair[1], taper_length=taper_length, routing_width=width2)
+    loop_length += 2 * arm_length
+
+    # If we have a test device, then we do some checks and add it.
+    if test_device_spec is not None:
+        test_device = test_device_spec()
+
+        if not "o1" in test_device.ports or not "o2" in test_device.ports:
+            raise ValueError("test_device must have ports 'o1' and 'o2'")
+
+        port_distance = test_device.ports["o1"].center - test_device.ports["o2"].center
+        port_center = (test_device.ports["o1"].center + test_device.ports["o2"].center) / 2
+
+        if port_distance[1] != 0:
+            raise ValueError("test_device ports 'o1' and 'o2' must be horizontally aligned")
+
+        if np.abs(port_distance[0]) > arm_length:
+            raise ValueError("test_device ports 'o1' and 'o2' must be within the racetrack length")
+
+        pair = pairs[1]
+
+        test_ref = c.add_ref(test_device).move((-port_center[0]/2, pair[0].center[1] - port_center[1]))
+
+        interloper_ports = [test_ref.ports["o1"], test_ref.ports["o2"]]
+
+        # Sort ports by x-coordinate to determine which is left and which is right
+        interloper_ports.sort(key=lambda p: p.center[0])
+
+        # connect_intersection(c, pair[0], pair[1], taper_length=taper_length, routing_width=width2)
+        connect_intersection(c, pair[0], interloper_ports[0], taper_length=taper_length, routing_width=width2)
+        connect_intersection(c, interloper_ports[1], pair[1], taper_length=taper_length, routing_width=width2)
 
     logger.debug("nonuniform_ring_racetrack_v4 loop_length={:.4f}", loop_length)
 
@@ -162,67 +200,8 @@ def nonuniform_ring_racetrack_v4(width1: float = 1.2, width2: float = 1.2, ring_
 
     return c
 
-@gf.cell
-def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_x_len: float = 500,
-                                 taper_length: float = 200, radius: float = 88, layer=Layers.ring,
-                                 p: float = 1):
-    """
-    Creates a non-uniform racetrack ring with tapered sections (version 3).
-    Simplified gdsfactory version of Chunho's PHIDL function.
-    """
-    c = gf.Component()
 
-    # Straights run at width2. Use a standard strip cross_section (not a hand-built
-    # CrossSection) so the straight keeps its o1/o2 ports — a bare
-    # CrossSection(sections=...) has no port_names and drops the ports.
-    cs2 = gf.cross_section.strip(width=width2, layer=layer)
-
-    # Create the racetrack using gdsfactory components
-    # Main straight sections
-    straight1 = c.add_ref(gf.components.straight(length=ring_x_len, cross_section=cs2))
-    straight2 = c.add_ref(gf.components.straight(length=ring_x_len, cross_section=cs2))
-
-    # Curved sections (approximated with circular bends)
-    bend = gf.components.bend_euler(radius=radius, angle=180, p=p, width=width1, layer=layer)
-    bend1 = c.add_ref(bend)
-    bend2 = c.add_ref(bend)
-
-    # Tapered sections
-    taper1 = c.add_ref(gf.components.taper(length=taper_length, width1=width1, width2=width2, layer=layer))
-    taper2 = c.add_ref(gf.components.taper(length=taper_length, width1=width2, width2=width1, layer=layer))
-    taper3 = c.add_ref(gf.components.taper(length=taper_length, width1=width1, width2=width2, layer=layer))
-    taper4 = c.add_ref(gf.components.taper(length=taper_length, width1=width2, width2=width1, layer=layer))
-
-    # Position components to form racetrack
-    # This is a simplified layout - the original is more complex
-    straight1.move((0, 0))
-    taper1.connect('o2', straight1.ports['o2'])
-    bend1.connect('o1', taper1.ports['o1'])
-    taper2.connect('o2', bend1.ports['o2'])
-    straight2.connect('o1', taper2.ports['o1'])
-    taper3.connect('o2', straight2.ports['o2'])
-    bend2.connect('o1', taper3.ports['o1'])
-    taper4.connect('o2', bend2.ports['o2'])
-    # Connect back to start
-
-    # Add ports
-    c.add_port(name='l', center=[c.xmin, (c.ymax + c.ymin)/2], width=width1, orientation=90, layer=layer)
-    c.add_port(name='r', center=[c.xmax, 0], width=width1, orientation=0, layer=layer)
-    c.add_port(name='u', center=[0, c.ymax], width=width2, orientation=90, layer=layer)
-    c.add_port(name='d', center=[0, c.ymin], width=width2, orientation=270, layer=layer)
-    c.add_port(name='center_up', center=[0.0, 0.0], width=width1, orientation=90, layer=layer)
-    c.add_port(name='center_down', center=[0.0, 0.0], width=width1, orientation=270, layer=layer)
-
-    # Exact drawn round-trip length: two straights, two 180-deg bends, four
-    # tapers.  The ports above are floating placement helpers (pathlength 0),
-    # so the loop length lives on the component instead.
-    c.info["length"] = float(2 * ring_x_len + 2 * bend.info.length + 4 * taper_length)
-
-    return c
-
-
-
-#Eulercurve Racetrack Resonator
+# Eulercurve Racetrack Resonator
 
 @gf.cell
 def racetrack(
@@ -234,12 +213,14 @@ def racetrack(
     taper_length=100,
     coupler_length=35,
     deep=False,
+    test_device_spec=None,
 ):
+    """This function was adapted from Chunho, with many of the original variable names."""
     c = gf.Component()
 
     RT_radius = radius
 
-    #AsymAM
+    # AsymAM
     coupler_angle=coupler_length/RT_radius/pi*180 #Coupling angle is defined by half
     ring_y_len1=0
     init_ring_x_len1=(NL_Matchpath-ring_y_len1*2-RT_radius*2*pi)/2
@@ -247,7 +228,9 @@ def racetrack(
     # Each 180 deg euler bend runs long by this much versus the pi*R assumed above.
     euler_excess = float(
         gf.components.bend_euler_all_angle(
-            angle=180, radius=RT_radius, p=Euler_ratio).info["length"]) - pi * RT_radius
+            angle=180, radius=RT_radius, p=Euler_ratio
+        ).info["length"]
+    ) - pi * RT_radius
     init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taper_length
     path_diff = NL_Matchpath - init_ring_path_length
     ring_x_len1 = init_ring_x_len1 + path_diff / 2 - euler_excess
@@ -264,9 +247,11 @@ def racetrack(
         taper_length=taper_length,
         radius=RT_radius,
         layer=Layers.ring,
-        p=Euler_ratio
+        p=Euler_ratio,
+        test_device_spec=test_device_spec,
     )
     ring1_ref = c.add_ref(ring1)
+
     # Create pulley coupler
     coupler = coupler_pulley(
         width=width_bus,
@@ -284,9 +269,8 @@ def racetrack(
     c.add_port(name='u', port=ring1_ref.ports['u'])
     c.add_port(name='d', port=ring1_ref.ports['d'])
 
-    # Rings report their round-trip length here, not on a port.
+    # Rings report their round-trip length here.
     c.info["length"] = float(ring1.info["length"])
-
 
     # Air cladded version
     if deep:
@@ -302,84 +286,6 @@ def racetrack(
     # c.flatten()
 
     return c
-
-
-@gf.cell
-def TestDeepRT():
-            c = gf.Component()
-            # Note: D, D12 were unused in original code
-            #AsymAM
-            coupler_angle=NLRT_clength2/RT_radius/pi*180 #Coupling angle is defined by half
-            ring_y_len1=0
-            init_ring_x_len1=(NL_Matchpath-ring_y_len1*2-RT_radius*2*pi)/2
-            wgcp=NLRT_gap
-
-            # Calculate ring dimensions to match desired path length
-            taperlength1 = 200  # Default taper length
-            init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taperlength1
-            path_diff = NL_Matchpath - init_ring_path_length
-            ring_x_len1 = init_ring_x_len1 + path_diff / 2
-
-            logger.debug(
-                "TestDeepRT ring_x_len1={:.4f} coupler_angle={:.4f} target={:.4f}",
-                ring_x_len1, coupler_angle, NL_Matchpath)
-
-            # Create nonuniform racetrack ring
-            ring2 = nonuniform_ring_racetrack_v4(
-                width1=NLRT_wg_ring3,
-                width2=NLRT_wg_ring4,
-                ring_x_len=ring_x_len1,
-                taper_length=taperlength1,
-                radius=RT_radius,
-                layer=Layers.ring,
-                p=Euler_ratio
-            )
-            ring_path1 = 2 * ring_x_len1 + 2 * pi * RT_radius + 4 * taperlength1
-            ring2_ref = c.add_ref(ring2)
-
-            # Create pulley coupler
-            coupler = coupler_pulley(
-                width=wg_pulley_bus,
-                radius=RT_radius,
-                angle=coupler_angle,
-                gap=0,
-                layer=Layers.wg,
-            )
-            coupler_wg2 = c.add_ref(coupler)
-            coupler_wg2.connect('gap_center', ring2_ref.ports['l'], allow_width_mismatch=True, allow_layer_mismatch=True)
-            coupler_wg2.movex(-wgcp)
-
-            # Create input/output tapers
-            taper_length = 200  # Default taper length
-            coupler_input = c.add_ref(gf.components.taper(length=taper_length, width1=0.8, width2=wg_pulley_bus, layer=Layers.wg))
-            coupler_output = c.add_ref(gf.components.taper(length=taper_length, width1=wg_pulley_bus, width2=0.8, layer=Layers.wg))
-            coupler_input.connect('o2', coupler_wg2.ports['u'])
-            coupler_output.connect('o1', coupler_wg2.ports['d'])
-
-            #PR mask
-            PRmask2= c.add_ref(gf.components.rectangle(size=(ring2_ref.xsize+100, ring2_ref.ysize+100), layer=Layers.wg_doubleetch))
-            PRmask2.center = ring2_ref.center
-
-            #Text
-            gap_body1 = 10  # Default electrode gap
-            text0 = f'gap {round(wgcp, 4)} Elecgap {gap_body1}'
-            # Label the widths the ring is actually drawn with (NLRT_*).
-            text1 = f'WGW {round(NLRT_wg_ring3, 4)} & TaperRingW {round(NLRT_wg_ring4, 4)}'
-            text2 = f'Tlength {round(ring_path1, 1)}'
-
-            label_ring0 = c.add_ref(gf.components.text(text0, size=7, justify='center', layer=Layers.label))
-            label_ring0.center = [ring2_ref.center[0], ring2_ref.center[1] + 30]
-            label_ring1 = c.add_ref(gf.components.text(text1, size=7, justify='center', layer=Layers.label))
-            label_ring1.center = [label_ring0.center[0], label_ring0.center[1] -20]
-            label_ring2 = c.add_ref(gf.components.text(text2, size=7, justify='center', layer=Layers.label))
-            label_ring2.center = [label_ring0.center[0], label_ring0.center[1] -40]
-
-            c.add_port(name='in1', port=coupler_input.ports['o1'])
-            c.add_port(name='out1', port=coupler_output.ports['o2'])
-
-            c.flatten()
-
-            return c
 
 
 @gf.cell

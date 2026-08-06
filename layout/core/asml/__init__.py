@@ -25,28 +25,66 @@ CRESCENT_POSITION_RETICLE = (
 
 # @gf.cell
 def asml_metadata(component, name, layer=Layers.wg, shrink=(0,0)):
-    # Get components size and warn if:
-    #   (1) it isn't an integer multiple of 1 mm
-    #   (2) it isn't centered at the origin
-    bbox = component.bbox()
-    width = bbox.width() - shrink[0]
-    height = bbox.height() - shrink[1]
-    if np.isclose(width, np.round(width/500.)*500) and np.isclose(height, np.round(height/500.)*500):
-        pass
-    else:
-        warnings.warn(f"Component {component.name} has size ({width}, {height}) which is not an integer multiple of 500 um. This may cause issues with ASML mask generation.")
-
+    """
+    Parameters
+    ----------
+    component : gdsfactory.Component or tuple(float, float)
+        Component to add metadata to, or a tuple of (width, height) if no component is provided.
+    name : str
+        Name of the component.
+    layer : LayerSpec, dict(LayerSpec, LayerSpec)
+        Output layer for the placed polygons.
+        If a dict, maps input layers to output layers;
+        otherwise, all input layers are mapped to the given layer.
+    shrink : tuple(float, float)
+        Amount to shrink the bounding box by in the x and y directions (um).
+    """
+    # Parse layer.
     if isinstance(layer, set):
         layer = list(layer)
     else:
         layer = [layer]
 
-    print(layer)
+    # Get components size and warn if:
+    #   (1) it isn't an integer multiple of 1 mm
+    #   (2) it isn't centered at the origin
+    real = True
+    if hasattr(component, "bbox"):
+        bbox = component.bbox()
+        width = bbox.width()
+        height = bbox.height()
+        if np.isclose(width, np.round(width/500.)*500) and np.isclose(height, np.round(height/500.)*500):
+            pass
+        else:
+            warnings.warn(f"Component {component.name} has size ({width}, {height}) which is not an integer multiple of 500 um. This may cause issues with ASML mask generation.")
+    else:
+        width, height = component
+        real = False
 
+    width -= shrink[0]
+    height -= shrink[1]
+
+    # Create a new component with the metadata as its name.
     string = f"{name}\nlayer={layer[0]}\nwidth={int(width)}\nheight={int(height)}"
-    c = gf.Component(string.replace(" ", "_").replace("\n", "_"))
+    c = gf.Component(string.replace(" ", "_").replace("\n", "__"))
 
-    c.add_ref(component.extract(layers=layer))
+    if real:
+        c.add_ref(component.extract(layers=layer))
+
+        for l in layer:
+            for option in [1,2]:
+                label_layer = (l[0], option)
+                for label in component.get_labels(layer=label_layer):
+                    # if label.layer in layer:
+                    # print(label)
+                    # print(label.__dir__())
+
+                    c.add_label(
+                        text=label.string,
+                        position=(label.x, label.y),
+                        layer=label_layer,
+                    )
+
     c.add_label(
         text=string,
         position=(0, 0),
@@ -69,7 +107,8 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
     layer = (4,0)
 
     cell_name = name + ("_compiled" if compile else "")
-    mask = gf.Component(cell_name)
+    mask = gf.Component("ASML_TOP")
+    component.name = cell_name
     mask.add_ref(component)
 
     # Scale real pattern by 4x if we're compiling
@@ -81,6 +120,7 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
         mask.remap_layers({
             l : layer for l in mask.layers# if l not in ignore_layers
         })
+        # mask.add_ref(mask.)
         mask.transform(kf.kdb.DCplxTrans(4.0, 0.0, False, 0.0, 0.0))
 
     fid = gf.Component(cell_name + "_fiducials")

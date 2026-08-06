@@ -11,9 +11,29 @@ from layout.core.layers import Layers
 
 # Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
+def bragg(
+    base_width=0.8,
+    perturbation=0.15,
+    length=500,
+    length_padding=1,
+    period=.407,
+    duty_cycle=0.25,
+    layer=Layers.wg,
+):
+    return ramped_chirped_bragg(
+        base_width=base_width,
+        perturbation=perturbation,
+        length=length,
+        length_padding=length_padding,
+        ramp_length=0,
+        period_center=period,
+        period_span=0,
+        duty_cycle=duty_cycle,
+        layer=layer,
+    )
+
 @gf.cell
 def ramped_chirped_bragg(
-    layer=Layers.wg,
     base_width=0.8,
     perturbation=0.15,
     length=1600,
@@ -22,6 +42,7 @@ def ramped_chirped_bragg(
     period_center=.407,
     period_span=.02,
     duty_cycle=0.25,
+    layer=Layers.wg,
 ):
     c = gf.Component()
 

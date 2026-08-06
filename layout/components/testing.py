@@ -64,7 +64,7 @@ def sweep(
                 kwargs[y_key] = y
 
             label_ = label
-            label_ += f"\ndev {k}"
+            label_ += f"\ndev={k}"
             k += 1
             if x_key is not None:
                 label_ += f"\n{x_key}={x:.3f}"
@@ -114,36 +114,44 @@ def test_grating(
         p1 = d.ports[ports[0]]
         p2 = d.ports[ports[1]]
 
-        if p1.orientation == 180 and p2.orientation == 180:   # Gratings all go on the left.
+        if p1.orientation == 180 and p2.orientation == 180:
+            # Device is pointing towards the left so gratings all go on the left.
             g1.connect("o1", p1, allow_width_mismatch=True)
             g2.move(np.array(g1.center) - c1 + np.array(separation))
             connect(g2.ports["o1"], p2, add_to_component=c, **bend_kwargs)
-        if (
+
+        elif (
             (p1.orientation == 90 and p2.orientation == 270) or
             (p2.orientation == 90 and p1.orientation == 270)
-        ):    # Gratings loop around on the right.
+        ):
+            # Ports are vertical.
             # Get bounding box of device to determine how far to move the second grating.
             padding = 8
             bbox = d.bbox()
             base = np.array((p1.x, bbox.p1.y-padding))
 
-            g1.move((base[0] - separation[0], base[1]))
-            g2.move((base[0], base[1] + separation[1]))
+            if bbox.width < 500:
+                # Gratings start on the lower left and loop around the upper right.
+                g1.move((base[0] - separation[0], base[1]))
+                g2.move((base[0], base[1] + separation[1]))
 
-            pright = p1.copy(orientation=90, center=(bbox.right+padding, bbox.center().y))
-            ptop = p1.copy(orientation=180, center=(bbox.center().x, bbox.top+padding))
+                pright = p1.copy(orientation=90, center=(bbox.right+padding, bbox.center().y))
+                ptop = p1.copy(orientation=180, center=(bbox.center().x, bbox.top+padding))
 
-            connect(g1.ports["o1"], pright.flipped(), add_to_component=c, **bend_kwargs)
-            connect(pright, ptop.flipped(), add_to_component=c, **bend_kwargs)
-            if p2.orientation == 90:
-                connect(p1, g2.ports["o1"], add_to_component=c, **bend_kwargs)
-                connect(p2, ptop, add_to_component=c, **bend_kwargs)
+                connect(g1.ports["o1"], pright.flipped(), add_to_component=c, **bend_kwargs)
+                connect(pright, ptop.flipped(), add_to_component=c, **bend_kwargs)
+                if p2.orientation == 90:
+                    connect(p1, g2.ports["o1"], add_to_component=c, **bend_kwargs)
+                    connect(p2, ptop, add_to_component=c, **bend_kwargs)
+                else:
+                    connect(p2, g2.ports["o1"], add_to_component=c, **bend_kwargs)
+                    connect(p1, ptop, add_to_component=c, **bend_kwargs)
             else:
-                connect(p2, g2.ports["o1"], add_to_component=c, **bend_kwargs)
-                connect(p1, ptop, add_to_component=c, **bend_kwargs)
+                # Gratings stay entirely on the left side.
+                pass
     else:
+        # Grating only case.
         g2.move(separation)
-
         connect(g1.ports["o1"], g2.ports["o1"], add_to_component=c, **bend_kwargs)
 
     # Label where the input grating is.
