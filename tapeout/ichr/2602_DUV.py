@@ -10,8 +10,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
@@ -55,7 +55,7 @@ def grating_tests(array_pitch):
             if i // 11 == 0:
                 dev = c.add_ref(
                     test_grating(
-                        device=partial(ring_point, gap=gap_options[j % 11]),
+                        device_spec=partial(ring_point, gap=gap_options[j % 11]),
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\n\nring\ngap={gap_options[j % 11]:.2f}"
                     )
@@ -64,8 +64,8 @@ def grating_tests(array_pitch):
             else:
                 dev = c.add_ref(
                     test_grating(
-                        grating=partial(grating, bias_period=bias[i % 11], bias_gap=bias[j % 11]),
-                        device=ring_point,
+                        grating_spec=partial(grating, bias_period=bias[i % 11], bias_gap=bias[j % 11]),
+                        device_spec=ring_point,
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\nbias_period={bias[i % 11]:.2f}\nbias_gap={bias[j % 11]:.2f}"
                     )

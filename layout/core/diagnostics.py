@@ -1,0 +1,107 @@
+"""
+Diagnostic structures for testing fabrication process feature size limits.
+"""
+import gdsfactory as gf
+
+from layout.core.layers import Layers
+from layout.core.text import text
+
+
+@gf.cell
+def lines_n_gaps(
+    dw: float = 0.02,
+    s: float = 3.0,
+    length: float = 100.0,
+    steps: int = 20,
+    gap: float = 0.0,
+    padding: float = 2.0,
+    support : bool = False,
+    layer=Layers.wg,
+) -> gf.Component:
+    """
+    Resolution test ladder ported from pGDSdevices linesNgaps.
+
+    Rows i=1..steps each draw a line/gap pair of width dw*i, swept over
+    Zeno-halved segment lengths to probe minimum feature continuity vs.
+    aspect ratio.
+
+    Parameters
+    ----------
+    dw : float
+        Line/gap width increment per row, in um (row i has width dw*i).
+    s : float
+        Vertical pitch between rows, in um (also text size).
+    length : float
+        Longest Zeno segment is length/2, in um.
+    steps : int
+        Number of rows.
+    gap : float
+        Extra width added to features, in um.
+    padding : float
+        Line thickness (vertical extent) of each drawn feature, in um.
+    layer, label_layer : Layer
+        Geometry and text layers.
+    """
+    c = gf.Component()
+    w, g, basezeno, zeno = padding, 0.5, length / 2, 5
+    sep = gap if gap > dw else 0.0
+
+    def rect(p0, p1):
+        (x0, y0), (x1, y1) = p0, p1
+        if x0 != x1 and y0 != y1:
+            c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
+
+    def text_(t, pos):
+        # Drop only a leading "0" ("0.50" -> ".50", the legacy C++ str+1
+        # rendering) — labels >= 1 ("1.00") keep their first digit.
+        c.add_ref(
+            text(text=t.removeprefix("0"), size=s, layer=layer, justify="left")
+        ).move(pos)
+
+    x = -length/2
+    for i in range(1, steps + 1):
+        x = -length/2
+        for j in range(0, zeno):
+            x2 = x + (20 if j == -1 else basezeno / 2**j)
+            if sep:
+                rect((x2, -i * s + gap / 2), (x, -i * s - gap / 2))
+                rect((x2, -i * (s + dw) - gap / 2), (x, -i * (s + dw) - w - gap / 2))
+                rect((x2, -i * (s - dw) + w + gap / 2), (x, -i * (s - dw) + gap / 2))
+                rect((x2, i * (s - dw) - gap / 2), (x, i * s - gap / 2))
+                rect((x2, i * s + gap / 2), (x, i * (s + dw) + gap / 2))
+            else:
+                rect((x2, -i * (s + dw / 2) - gap / 2), (x, -i * (s + dw / 2) - w - gap / 2))
+                rect((x2, -i * (s - dw / 2) + w + gap / 2), (x, -i * (s - dw / 2) + gap / 2))
+                rect((x2, i * (s - dw / 2) - gap / 2), (x, i * (s + dw / 2) + gap / 2))
+            x = x2 + g
+
+        if i % 5 == 0:
+            xe = x + 4
+            if sep:
+                rect((xe, -i * s + gap / 2), (x, -i * s - gap / 2))
+                rect((xe, -i * (s + dw) - gap / 2), (x, -i * (s + dw) - w - gap / 2))
+                rect((xe, -i * (s - dw) + w + gap / 2), (x, -i * (s - dw) + gap / 2))
+                rect((xe, i * (s - dw) - gap / 2), (x, i * s - gap / 2))
+                rect((xe, i * s + gap / 2), (x, i * (s + dw) + gap / 2))
+            else:
+                rect((xe, -i * (s + dw / 2) - gap / 2), (x, -i * (s + dw / 2) - w - gap / 2))
+                rect((xe, -i * (s - dw / 2) + w + gap / 2), (x, -i * (s - dw / 2) + gap / 2))
+                rect((xe, i * (s - dw / 2) - gap / 2), (x, i * (s + dw / 2) + gap / 2))
+
+            t = f"{dw * i:.2f} + {gap:.3f}" if gap and not sep else f"{dw * i:.2f}"
+            text_(t, (x + 5, i * s))
+            text_(t, (x + 5, -i * s))
+
+    if support:
+        y = support * (steps+1) * s
+        x = -length/2
+        rect((x-g, 0), (x, y))
+        for j in range(0, zeno):
+            x2 = x + (20 if j == -1 else basezeno / 2**j)
+            rect((x2, 0), (x2+g, y))
+            x = x2 + g
+
+    if sep:
+        text_(f"{gap:.2f}=g", (x + 5, 0))
+
+    return c

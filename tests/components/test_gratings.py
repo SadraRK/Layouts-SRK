@@ -1,0 +1,32 @@
+"""Tests for layout.components.gratings."""
+
+import numpy as np
+import pytest
+import gdsfactory as gf
+
+from layout.components.gratings import grating
+from layout.components.gratings import test_grating as make_test_grating
+from tests.helpers import assert_has_ports, assert_valid_component
+
+
+class TestGratings:
+    """layout.components.gratings"""
+
+    def test_grating(self, subtests):
+        with subtests.test("returns component with geometry and o1 port"):
+            c = grating()
+            assert_valid_component(c)
+            assert_has_ports(c, "o1")
+
+        with subtests.test("o1 port width matches parameter"):
+            np.testing.assert_allclose(grating(width=1.2).ports["o1"].width, 1.2, atol=1e-3)
+
+        with subtests.test("different period produces different geometry"):
+            bb1 = grating(period=0.7).dbbox()
+            bb2 = grating(period=1.0).dbbox()
+            assert bb1.width() != pytest.approx(bb2.width(), rel=1e-3) or \
+                bb1.height() != pytest.approx(bb2.height(), rel=1e-3)
+
+        with subtests.test("bias_period and bias_gap build"):
+            for kw in (dict(bias_period=0.05), dict(bias_gap=0.02)):
+                assert_valid_component(grating(period=0.8, **kw))
