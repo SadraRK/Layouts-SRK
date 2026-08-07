@@ -7,7 +7,7 @@
 *.lyp
 *.pdf
 *.csv
-*.json
+# *.json
 *.gds
 *~
 results/

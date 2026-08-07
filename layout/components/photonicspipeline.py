@@ -2,12 +2,13 @@
 
 Reads the element files written by ``photonicspipeline`` (``Device.save`` /
 ``FocusingGrating.save``) and rebuilds them as gdsfactory components: device
-layouts from stored CSR polygons + ports, focusing gratings from stored
-parameters via :func:`layout.components.gratings.render_focusing_grating`. Files
+layouts via :func:`layout.components.devices.render_device`, focusing gratings from
+stored parameters via :func:`layout.components.gratings.render_focusing_grating`. Files
 are read with :func:`slmsuite.misc.files.load_h5`; the shared ``__schema__`` tag
 is the contract between ``layout`` and ``photonicspipeline``.
 """
 
+import inspect
 import json
 
 import numpy as np
@@ -15,45 +16,11 @@ import gdsfactory as gf
 from gdsfactory import logger
 from slmsuite.misc.files import load_h5
 
-from layout.core import layers
+from layout.components import devices
 from layout.components import gratings
 
 _ELEMENT_SCHEMA = "pp.pdk.element/1"
 _ELEMENT_SUFFIXES = (".h5", ".json")
-
-
-def _load_device(data):
-    """Build a gf.Component from a stored device element (CSR polygons + ports)."""
-    c = gf.Component()
-
-    n_polygons = 0
-    n_vertices = 0
-    for layer_name, group in data.get("polygons", {}).items():
-        verts = np.asarray(group["vertices"], dtype=float).reshape(-1, 2)
-        offsets = np.asarray(group["offsets"]).astype(int).ravel()
-        gds_layer = layers.layer(layer_name)
-        for i in range(len(offsets) - 1):
-            poly = verts[offsets[i]:offsets[i + 1]]
-            if len(poly):
-                c.add_polygon(poly, layer=gds_layer)
-                n_polygons += 1
-        n_vertices += verts.shape[0]
-
-    for name, p in data.get("ports", {}).items():
-        c.add_port(
-            name,
-            center=tuple(np.asarray(p["center"], dtype=float).ravel()),
-            width=float(p["width"]),
-            orientation=float(p["orientation"]),
-            layer=layers.layer(str(p.get("layer", "wg"))),
-            port_type=str(p.get("port_type", "optical")),
-        )
-        if "pathlength" in p:
-            c.ports[name].info["pathlength"] = float(p["pathlength"])
-
-    logger.debug("loaded device: {} layers, {} polygons, {} vertices, {} ports",
-                 len(data.get("polygons", {})), n_polygons, n_vertices, len(data.get("ports", {})))
-    return c
 
 
 def _check_wavelength(meta, pdk_name, rtol=1e-3):
@@ -110,6 +77,22 @@ def _read_element(folder, stem, suffix=None):
         stem, folder, ", ".join(stems) or "none"))
 
 
+def _render(renderer, params, kwargs, stem, **fixed):
+    """Call an element renderer, naming any option it does not take.
+
+    A mis-spelled bias must fail rather than be silently dropped -- the geometry would look
+    plausible and be wrong.
+    """
+    accepted = [name for name, p in inspect.signature(renderer).parameters.items()
+                if p.default is not p.empty and name not in fixed]
+    unknown = sorted(set(kwargs) - set(accepted))
+    if unknown:
+        raise TypeError(
+            "Element {!r} takes no options {}; it accepts {}.".format(
+                stem, ", ".join(unknown), ", ".join(accepted) or "none"))
+    return renderer(params, **kwargs, **fixed)
+
+
 def _cache_suffix(kwargs):
     """Name-safe spelling of renderer overrides: two biases must be two cells, not one reused."""
     if not kwargs:
@@ -133,10 +116,11 @@ def load_element(pdk_name, element_name, **kwargs):
         a device stored as both is read from. The extension is not part of the element's
         identity: either spelling yields the same cell.
     **kwargs
-        Renderer options, e.g. ``bias_gap=0.1`` -- see
-        :func:`layout.components.gratings.render_focusing_grating`. They *are* part of the
-        identity: each distinct set gets its own cell. Only a rendered element takes them; a
-        stored device layout has no renderer to pass them to and rejects them.
+        Renderer options -- ``bias_tooth``/``bias_gap`` for a focusing grating (see
+        :func:`layout.components.gratings.render_focusing_grating`), ``bias_width``/
+        ``bias_spacing`` for a device (see :func:`layout.components.devices.render_device`).
+        They *are* part of the identity: each distinct set gets its own cell. An option the
+        element's renderer does not take is an error, never a silent no-op.
 
     Returns
     -------
@@ -174,15 +158,12 @@ def load_element(pdk_name, element_name, **kwargs):
     pdk.parse_element(element_name)      # the naming contract, on the funnel every element passes
     _check_wavelength(meta, pdk_name)
     if kind == "device":
-        if kwargs:                       # frozen polygons; there is no renderer to tune
-            raise TypeError(
-                "Element {!r} is a stored device layout, not a rendered one, so it takes no "
-                "options (got {}).".format(element_name, ", ".join(sorted(kwargs))))
-        component = _load_device(data)
+        component = _render(devices.render_device, data, kwargs, element_name,
+                            element_name=element_name)
     elif kind == "focusing_grating":
         params = dict(data)
         params["wavelength"] = float(meta["wavelength"])
-        component = gratings.render_focusing_grating(params, **kwargs)
+        component = _render(gratings.render_focusing_grating, params, kwargs, element_name)
     else:
         raise ValueError(
             "Unknown element kind {!r} in {} (known: device, focusing_grating).".format(kind, path))

@@ -1285,8 +1285,9 @@ def _place_segments(
         # accumulated pathlength, matching extend/bend_towards/route_to.
         _copy_info(port1.info, end_port.info)
         end_port.info["pathlength"] = get_pathlength(port1) + float(path.length())
-        c.add_port("o1", port=port1)
-        c.add_port("o2", port=end_port)
+        # add_ports (not add_port): Component.add_port(port=...) rebuilds a
+        # bare DPort and drops everything just stashed in end_port.info.
+        c.add_ports([port1.copy(name="o1"), end_port.copy(name="o2")])
         c.info["length"] = float(path.length())
         return c
 
@@ -1349,8 +1350,8 @@ def _place_segments(
     # o2 continues port1's chain (info + accumulated pathlength).
     _copy_info(port1.info, end_port.info)
     end_port.info["pathlength"] = get_pathlength(port1) + float(total)
-    c.add_port("o1", port=port1)
-    c.add_port("o2", port=end_port)
+    # add_ports (not add_port): see the note in the tapering branch above.
+    c.add_ports([port1.copy(name="o1"), end_port.copy(name="o2")])
     c.info["length"] = float(total)
     return c
 

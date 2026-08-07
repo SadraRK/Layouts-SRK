@@ -57,13 +57,13 @@ def make_components():
     """Freeze a couple of layout-native components (needs gdsfactory)."""
     try:
         from layout.components import pdk
-        from layout.components.bragg import ramped_chirped_bragg
+        from layout.components.bragg import bragg_ramped_chirped
         from layout.components.couplers import directional_coupler
     except Exception as exc:                                           # pragma: no cover
         print("skipping component specs (layout/gdsfactory unavailable):", exc)
         return
 
-    pdk.save("tests", "bragg_default", ramped_chirped_bragg, overwrite=True)
+    pdk.save("tests", "bragg_default", bragg_ramped_chirped, overwrite=True)
     pdk.save("tests", "dc_short",
              functools.partial(directional_coupler, length=40.0), overwrite=True)
     print("wrote component specs: bragg_default, dc_short")

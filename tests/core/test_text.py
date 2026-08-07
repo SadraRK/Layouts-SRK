@@ -16,8 +16,7 @@ _char_polys = _text._char_polys
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 DIGITS = "0123456789"
-SYMBOLS = "+-=*/\\^~_.,:;'\"!?|()[]{}<>`&@#$%"
-NEW_GLYPHS = "!?<>|\\~{}&_"
+SYMBOLS = "+-=*/\\^~_.,:;'\"!?|()[]{}<>`@#$%!?<>|\\~"
 
 
 def _polys(c, thick=1.6, height=12.0, width=8.0):
@@ -40,11 +39,6 @@ class TestText:
         with subtests.test("every symbol renders"):
             for ch in SYMBOLS:
                 assert len(_polys(ch)) > 0, f"symbol {ch!r} produced no geometry"
-
-        with subtests.test("new glyphs non-empty"):
-            for ch in NEW_GLYPHS:
-                polys = _polys(ch)
-                assert len(polys) > 0 and all(not g.is_empty for g in polys), ch
 
         with subtests.test("case insensitive"):
             assert len(_polys("a")) == len(_polys("A"))

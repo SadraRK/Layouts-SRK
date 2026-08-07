@@ -59,7 +59,7 @@ __all__ = [
 _ELEMENT_STEM = re.compile(
     r"(?P<type>gc|tf|dc|mux|rot|taper)"
     r"_(?P<wavelength>\d+(?:\+\d+)*)nm"
-    r"(?:_(?P<technique>invdes|analytic|coopt))?"
+    r"(?:_(?P<technique>invdes|analytic|coopt|magic))?"
     r"(?:_f(?P<feature>\d+))?"
     r"(?:_(?P<polarization>TETM|TE|TM))?"
     r"(?:_bw(?P<bandwidth>\d+))?"
@@ -67,7 +67,7 @@ _ELEMENT_STEM = re.compile(
 )
 
 #: A qualifier that spells a slot token is a mis-ordered or mis-cased name, not a variant.
-_SLOT_WORD = re.compile(r"invdes|analytic|coopt|te|tm|tetm|f\d+|bw\d+")
+_SLOT_WORD = re.compile(r"invdes|analytic|coopt|magic|te|tm|tetm|f\d+|bw\d+")
 
 
 def parse_element(stem):
@@ -385,6 +385,12 @@ def build_pdk(pdk_name):
             component_stems.add(path.stem)
         elif data.get("__meta__", {}).get("__schema__") == _ELEMENT_SCHEMA:
             cells.setdefault(path.stem, functools.partial(load_element, pdk_name, path.stem))
+        elif (folder / (path.stem + ".h5")).exists():
+            # An unschema'd .json beside its own .h5 is a sidecar the designer dropped there
+            # (some writers dump raw design parameters), not a broken element -- the .h5 is
+            # the element and is registered below. Only a stem with no .h5 to fall back on
+            # is genuinely unreadable, and that still raises.
+            _logger().debug("ignoring sidecar {} (the .h5 is the element)", path.name)
         else:
             raise ValueError("PDK {!r}: {!r}.json is neither a component ({!r}) nor an element ({!r}).".format(
                 pdk_name, path.stem, _COMPONENT_SCHEMA, _ELEMENT_SCHEMA))

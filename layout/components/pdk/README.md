@@ -93,7 +93,7 @@ target, as long as it never overstates.
 |-------|---------|--------|-----------|
 | `type` | device class (first, so like devices sort together) | `gc` grating coupler · `tf` tapered fiber · `dc` directional coupler · `mux` wavelength mux · `rot` polarization rotator · `taper` waveguide taper | never |
 | `wavelength` | design wavelength(s) | `780nm`, `1324nm`, `1550nm`; multiple joined with `+`: `1300+1550nm` | never |
-| `technique` | design method | `invdes` · `analytic` (gratings) · `coopt` (co-optimized multi-λ) | a plain build with no distinct method (single-λ `tf`, `dc`, `mux`) |
+| `technique` | design method | `invdes` · `analytic` (gratings) · `coopt` (co-optimized multi-λ) · `magic` (magic-width coupler: width CD nulled) | a plain build with no distinct method (single-λ `tf`, `dc`, `mux`) |
 | `f<feature>` | minimum feature, as a **lower bound** | `f200` = 0.20 µm: nothing in the device is narrower than 200 nm | the element has no min-feature knob (`dc`, `mux`) |
 | `pol` | polarization designed / guided | `TE` · `TM` · `TETM` | grating couplers (TE by design) |
 | `bw<band>` | design bandwidth | `bw100` = 0.10 µm | `bw = 0` (single-frequency) |
@@ -123,6 +123,51 @@ schema, and a component never shares a stem with an element `.h5`.
 
 Campaign-wide artifacts — multi-device summary plots, result CSVs — do **not** belong in a stack
 folder; keep them with the design campaign.
+
+## Litho bias
+
+An element can be loaded with a process bias applied, for a dose/etch sweep on a mask:
+`load_component(tech, stem, bias_width=0.05)`. The bias is part of the element's identity — each
+distinct set of options gets its own cell — and an option the element's renderer does not take is
+an error, never a silent no-op.
+
+| element | knobs | meaning |
+|---------|-------|---------|
+| focusing grating (`gc_*`) | `bias_tooth`, `bias_gap` | added to each drawn tooth / each gap between teeth; either alone moves the period |
+| waveguide device (`dc_*`, `mux_*`, `rot_*`) | `bias_width`, `bias_spacing` | added to each drawn waveguide width / to the centre-to-centre pitch |
+
+For a device the algebra is the one `layout.components.couplers.directional_coupler` uses, so an
+imported coupler and a hand-built one bias identically:
+
+    width = w + bias_width          # an under-etch: more metal, at a fixed pitch
+    gap   = g + bias_spacing - bias_width
+    pitch = p + bias_spacing        # bias_width does not move it
+
+`bias_width` needs a waveguide to widen, so the loader recovers each arm's centreline from its
+ribbon polygon and validates the result against the element's own ports. An element whose polygons
+are not ribbons anchored on its ports (a tapered fiber coupler, whose ports do not lie on its
+outline) is refused rather than biased approximately. `bias_spacing` additionally needs two or more
+arms to separate; on a single-arm element a non-zero value is an error.
+
+### Elements with a `design` block instead of polygons
+
+A newer pp device format stores design *parameters* (`a`, `gap`, `L_c`, `R`, …) and no polygons.
+Those are drawn by `layout.components.devices.render_design`, which builds the coupler with
+`couplers.directional_coupler` at the designed cross-section — `a` and `gap` are full precision in
+the block, while the file's port widths are rounded, so the block is what is trusted. Width and
+pitch are snapped to the even-database-unit grid a drawn width must sit on.
+
+This is a layout-native build from pp's designed cross-section, **not** a copy of the geometry pp
+drew: the block records no bend shape (`theta_deg` and `trench` describe a cross-section variant
+this library does not draw), so the fan-out to the ports is this library's. Where the drawn device
+must match the simulated one exactly, the element has to carry its polygons, as the older ones do.
+An element with neither polygons nor a design block is an error — drawing nothing silently is the
+one failure a layout library must never have.
+
+An imported 2×2 coupler is numbered the pp way — `o1`/`o3` on the lower guide — which is
+transposed from this library's `o3 = upper right`. Use `couplers.coupler_element(tech, stem, ...)`
+to get it in the library's convention, with `ll`/`ul`/`ur`/`lr` aliases, so it can stand in for
+`directional_coupler` as a `coupler_spec`.
 
 ## Adding a device
 

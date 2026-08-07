@@ -16,6 +16,7 @@ from layout.core.text import text
 
 from layout.components.resonators import ring_point
 from layout.components.gratings import grating, test_grating
+from layout.components.pdk import load_component
 
 # from cavitypipeline.cavity import Cavity, Cavity_Tidy
 # from cavitypipeline.cavities import Cavity, Cavity_Tidy
@@ -28,6 +29,10 @@ import gdsfactory as gf
 gf.gpdk.PDK.activate()
 
 import tidy3d as td
+
+invdes_dir = "sin250/cladAir/"
+invdes_file = "gc_1324nm_invdes_f200.json"
+invdes = partial(load_component, invdes_dir, invdes_file)
 
 
 # Setup
@@ -735,7 +740,7 @@ X = np.arange(-1500, 1500+1, 200)
 ymax = 1000
 Y = np.concatenate((np.arange(-ymax, -250, 15), np.arange(250-15, ymax-15, 15)))
 
-if False:
+if True:
     t = tqdm.tqdm(total=len(X)*len(Y), desc="Gratings")
 
     for i, x in enumerate(X):
@@ -766,7 +771,7 @@ if False:
 
                 if i < 15:
                     kwargs = {
-                        "class_name":edge_coupled_class[ii + 3*jj],
+                        "class_name":edge_coupled_class[ii],
                         "coupling_perturb": iii,
                         "dilation_perturb": ll,
                         "period_perturb": kk*2,
@@ -779,6 +784,7 @@ if False:
                     fin.add_ref(
                         grating_test(
                             cavity=cav,
+                            # grating=invdes,
                         )
                     ).move((float(x), float(y)))
                 else:
@@ -792,7 +798,7 @@ if False:
                             cavity=None,
                             grating=partial(
                                 grating,
-                                bias_period=k*0.02,
+                                bias_tooth=k*0.01,
                                 bias_gap=l*0.01,
                             ),
                             name="gt"+_index2hex(k)+_index2hex(l)

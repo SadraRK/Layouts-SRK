@@ -12,20 +12,21 @@ from layout.core.layers import Layers
 # Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
 def bragg(
-    base_width=0.8,
+    width=0.8,
     perturbation=0.15,
     length=500,
     length_padding=1,
+    ramp_length=10,
     period=.407,
     duty_cycle=0.25,
     layer=Layers.wg,
 ):
-    return ramped_chirped_bragg(
-        base_width=base_width,
+    return bragg_ramped_chirped(
+        width=width,
         perturbation=perturbation,
         length=length,
         length_padding=length_padding,
-        ramp_length=0,
+        ramp_length=ramp_length,
         period_center=period,
         period_span=0,
         duty_cycle=duty_cycle,
@@ -33,8 +34,8 @@ def bragg(
     )
 
 @gf.cell
-def ramped_chirped_bragg(
-    base_width=0.8,
+def bragg_ramped_chirped(
+    width=0.8,
     perturbation=0.15,
     length=1600,
     length_padding=1,
@@ -59,14 +60,14 @@ def ramped_chirped_bragg(
     ramp_periods = int(ramp_length / period_avg)
     if ramp_periods < 1:
         raise ValueError(
-            f"ramped_chirped_bragg: ramp_length={ramp_length:g} um is shorter than one period "
+            f"bragg_ramped_chirped: ramp_length={ramp_length:g} um is shorter than one period "
             f"({period_avg:.4f} um); the apodisation ramp has no periods to span.")
 
     # Step size should be linear
     step_size = (period_end - period_start) / num_periods
 
     logger.debug(
-        "ramped_chirped_bragg num_periods={} ramp_periods={} period_avg={:.4f}",
+        "bragg_ramped_chirped num_periods={} ramp_periods={} period_avg={:.4f}",
         num_periods, ramp_periods, period_avg)
 
     # Make the grating as one polygon
@@ -81,7 +82,7 @@ def ramped_chirped_bragg(
     x[2::4] = centers + fin_length/2
     x[3::4] = centers + fin_length/2
 
-    y = base_width * np.ones(len(centers)*4)
+    y = width * np.ones(len(centers)*4)
     y[1::4] += 2 * perturbation * ramp
     y[2::4] += 2 * perturbation * ramp
 
@@ -90,27 +91,28 @@ def ramped_chirped_bragg(
 
     c.add_polygon(list(zip(X, Y)), layer=layer)
 
-    c.add_port("o1", center=(np.min(x), 0), orientation=180, layer=layer, width=base_width)
-    c.add_port("o2", center=(np.max(x), 0), orientation=0, layer=layer, width=base_width)
+    c.add_port("o1", center=(np.min(x), 0), orientation=180, layer=layer, width=width)
+    c.add_port("o2", center=(np.max(x), 0), orientation=0, layer=layer, width=width)
 
     # o1-o2 is one straight (corrugated) waveguide spanning the grating.
     for name in ("o1", "o2"):
         c.ports[name].info["pathlength"] = float(np.max(x) - np.min(x))
 
-    marker = gf.c.rectangle(size=(1, 5), centered=True, layer=layer)
+    if True:
+        marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer)
 
-    rampx = -np.min(x)
-    mean = (np.max(x) + np.min(x)) / 2
+        rampx = -np.min(x)
+        mean = (np.max(x) + np.min(x)) / 2
 
-    for xpos in [0, mean, np.max(x) - rampx]:
-        for ypos in [-30, 30]:
-            c.add_ref(marker).move((xpos, ypos))
+        for xpos in [0, mean, np.max(x) - rampx]:
+            for ypos in [-7, 7]:
+                c.add_ref(marker).move((xpos, ypos))
 
     return c
 
 @gf.cell
 def dispersive_element(
-    bragg_spec=ramped_chirped_bragg,
+    bragg_spec=bragg_ramped_chirped,
     coupler_spec=directional_coupler,
     outcoupling="testing",
 ):

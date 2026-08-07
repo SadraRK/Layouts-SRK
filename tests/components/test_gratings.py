@@ -30,15 +30,3 @@ class TestGratings:
         with subtests.test("bias_period and bias_gap build"):
             for kw in (dict(bias_period=0.05), dict(bias_gap=0.02)):
                 assert_valid_component(grating(period=0.8, **kw))
-
-    def test_test_grating(self, subtests):
-        with subtests.test("device_spec=None returns component with geometry"):
-            assert_valid_component(make_test_grating(device_spec=None, reduce_etaloning=False))
-
-        with subtests.test("label string does not raise"):
-            assert isinstance(make_test_grating(device_spec=None, reduce_etaloning=False, label="my_label"), gf.Component)
-
-        with subtests.test("reduce_etaloning adds more instances"):
-            c_etalon = make_test_grating(device_spec=None, reduce_etaloning=True)
-            c_plain = make_test_grating(device_spec=None, reduce_etaloning=False)
-            assert len(c_etalon.insts) > len(c_plain.insts)

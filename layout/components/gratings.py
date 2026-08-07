@@ -7,7 +7,8 @@ from gdsfactory import logger
 
 from layout.core.routing import connect_intersection, connect  # extend/bend_* are gf.Port methods
 from layout.components.couplers import directional_coupler_straight, directional_coupler
-from layout.core.layers import Layers, layer
+from layout.core.layers import Layers
+from layout.core.layers import layer as get_layer
 
 @gf.cell
 def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
@@ -134,11 +135,9 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     """
     teeth = np.asarray(params["teeth"], dtype=float).reshape(-1, 2)
     if bias_gap or bias_tooth:
-        teeth = teeth + (bias_gap, bias_tooth)
-        if not np.all(teeth > 0):
-            raise ValueError(
-                "bias_gap={} / bias_tooth={} drive a grating gap or tooth to {:.4f} um; the "
-                "teeth would invert.".format(bias_gap, bias_tooth, np.nanmin(teeth)))
+        # A bias that would invert a gap/tooth clamps to 0 instead of raising: an
+        # over-aggressive bias just fills in that tooth rather than aborting the build.
+        teeth = np.clip(teeth + (bias_gap, bias_tooth), 0, np.inf)
     lam = float(params["wavelength"])
     Z = float(params["focus_distance"])
     neff = float(params["neff_slab"])
@@ -216,7 +215,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     return polys, port
 
 
-def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64):
+def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, layer=None, width=None):
     """
     Focusing grating coupler built from a photonicspipeline element's stored parameters.
 
@@ -251,13 +250,33 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64):
     -------
     gf.Component
     """
-    polys, port = _focusing_grating_geometry(
-        params, num_points=num_points, bias_tooth=bias_tooth, bias_gap=bias_gap)
     c = gf.Component()
-    device_layer = layer(str(params.get("layer_name", "wg")))
+
+    polys, port = _focusing_grating_geometry(
+        params,
+        num_points=num_points,
+        bias_tooth=bias_tooth,
+        bias_gap=bias_gap
+    )
+
+    if layer is None:
+        device_layer = get_layer(params.get("layer_name", Layers.wg))
+    else:
+        device_layer = layer
+
     for poly in polys:
         c.add_polygon(poly, layer=device_layer)
-    c.add_port("o1", center=tuple(float(v) for v in port["center"]),
-               width=port["width"], orientation=port["orientation"], layer=device_layer)
+
+    if width is not None:
+        width = port["width"]
+
+    c.add_port(
+        "o1",
+        center=tuple(float(v) for v in port["center"]),
+        width=port["width"],
+        orientation=port["orientation"],
+        layer=device_layer
+    )
     c.ports["o1"].info["pathlength"] = 0.0              # terminal element; no through length
+
     return c
