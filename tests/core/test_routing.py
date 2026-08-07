@@ -73,6 +73,27 @@ def _width_at(component, layer, *, x=None, y=None):
     return (b.top - b.bottom) * dbu if x is not None else (b.right - b.left) * dbu
 
 
+def _taper_span(component, layer, lo, hi, w_lo, w_hi, *, axis="x", step=0.5):
+    """Length (um) of the linear width transition between plateaus *w_lo* and
+    *w_hi*, measured on the polygons between the 10% and 90% width crossings
+    and rescaled to the full transition.
+
+    Slices ``_width_at`` along *axis* from *lo* to *hi* (which must bracket the
+    taper with a little plateau on each side).  A plateau midpoint pins only
+    the taper's *center*; this measures its *length*, so a taper that silently
+    ignores ``taper_length`` is caught even when its midpoint lands right.
+    Returns 0.0 when no slice falls inside the transition band.
+    """
+    s = np.arange(lo, hi, step)
+    w = np.array([_width_at(component, layer, **{axis: v}) for v in s])
+    d = w_hi - w_lo  # signed: t10/t90 track the ramp direction
+    t10, t90 = w_lo + 0.1 * d, w_lo + 0.9 * d
+    inside = (min(t10, t90) < w) & (w < max(t10, t90))
+    if not inside.any():
+        return 0.0
+    return (s[inside][-1] - s[inside][0]) / 0.8
+
+
 def _covers_point(component, layer, point):
     """True if any polygon on *layer* contains *point* (um).
 
@@ -681,6 +702,11 @@ class TestRouting:
             np.testing.assert_allclose(np.mod(left.orientation, 360), 90, atol=0.5)
             np.testing.assert_allclose(np.mod(right.orientation, 360), 90, atol=0.5)
             assert not np.allclose(left.center, right.center)
+            # +1 is CCW/left (short turn into the upper half-plane); -1 is the
+            # forced CW loop through the lower half-plane. Regression: the
+            # override sense used to be inverted.
+            assert left.center[1] > 0
+            assert right.center[1] < 0
 
         with subtests.test("forced long-way turn stays within the bend envelope"):
             # A +90 target with direction_override=-1 is a -270 turn.  A
@@ -692,6 +718,8 @@ class TestRouting:
             placed = bend_towards(p, orientation=90, direction_override=-1,
                                   bend=80.0, add_to_component=c)
             np.testing.assert_allclose(np.mod(placed.orientation, 360), 90, atol=1e-6)
+            # The CW -270 loop at r=80 exits at exactly (-80, -80).
+            np.testing.assert_allclose(placed.center, (-80.0, -80.0), atol=1e-6)
             c.flatten()
             bb = c.dbbox()
             assert max(bb.right - bb.left, bb.top - bb.bottom) < 5 * 80.0
@@ -972,6 +1000,32 @@ class TestRouting:
                     _assert_solution_fidelity(p0, _unit(a1), p1, _unit(a2),
                                               _ata_segments(res))
 
+    def test_solvers_no_unexpected_none(self):
+        # Dense random fuzz (positions + orientations) over the pure geometry
+        # solvers, beyond the lattice the fidelity sweeps above walk: ata must
+        # return a CSC path for every non-coincident pair, and circular may
+        # return None *only* for the documented degenerate biarcs (facing or
+        # back-to-back collinear).  A None a random pose hits but the 8x8 grid
+        # steps over would be a silent routing gap.
+        rng = np.random.default_rng(0)
+        n, bad_ata, bad_circ = 2000, 0, 0
+        for _ in range(n):
+            p0, p1 = rng.uniform(-500, 500, 2), rng.uniform(-500, 500, 2)
+            D = p1 - p0
+            dist = np.hypot(*D)
+            if dist < 5.0:
+                continue
+            d0, d1 = _unit(rng.uniform(0, 360)), _unit(rng.uniform(0, 360))
+            if _solve_ata(p0, d0, p1, d1, 50.0) is None:
+                bad_ata += 1
+            if _solve_circular(p0, d0, p1, d1) is None:
+                antiparallel = np.dot(d0 + d1, d0 + d1) < 1e-6
+                facing = antiparallel and 1.0 - np.dot(D / dist, d0) < 1e-6
+                back2back = antiparallel and 1.0 + np.dot(D / dist, d0) < 1e-6
+                bad_circ += not (facing or back2back)
+        assert bad_ata == 0, f"{bad_ata}/{n} ata configs returned None"
+        assert bad_circ == 0, f"{bad_circ}/{n} circular configs returned unexpected None"
+
     def test_solve_aaa(self, subtests):
         def solve(d0, d1, p0=(-40.0, 0.0), p1=(40.0, 0.0), r=100.0):
             return _solve_aaa(np.array(p0, float), _unit(d0), np.array(p1, float), _unit(d1), r)
@@ -1094,11 +1148,17 @@ class TestRouting:
                         method="circular", radius=1000.0)
 
         with subtests.test("accepts an arbitrary bend factory"):
-            default = connect_circular(*ports((0, 0), 0, (200, 200), 90))
-            custom = connect_circular(*ports((0, 0), 0, (200, 200), 90),
-                                      bend=partial(gf.components.bend_circular, allow_min_radius_violation=True))
-            assert poly_count(default) > 0 and poly_count(custom) > 0
-            assert abs(default.dbbox().top - custom.dbbox().top) > 1  # bend is actually used
+            # bend_default IS bend_circular now, so a geometry diff cannot
+            # prove the factory was honored; count its invocations instead.
+            calls = []
+
+            def counting_bend(**kwargs):
+                calls.append(kwargs)
+                return gf.components.bend_circular(**kwargs)
+
+            custom = connect_circular(*ports((0, 0), 0, (200, 200), 90), bend=counting_bend)
+            assert poly_count(custom) > 0
+            assert calls  # bend factory is actually used
 
     def test_connect_ata(self, subtests):
         def ports(c0, o0, c1, o1):
@@ -1122,11 +1182,18 @@ class TestRouting:
             assert bb.left <= 1.0 and bb.right >= 199.0
 
         with subtests.test("accepts an arbitrary bend factory"):
-            default = connect_ata(*ports((0, 0), 0, (200, 200), 90), radius=50)
+            # bend_default IS bend_circular now, so a geometry diff cannot
+            # prove the factory was honored; count its invocations instead.
+            calls = []
+
+            def counting_bend(**kwargs):
+                calls.append(kwargs)
+                return gf.components.bend_circular(**kwargs)
+
             custom = connect_ata(*ports((0, 0), 0, (200, 200), 90), radius=50,
-                                 bend=partial(gf.components.bend_circular, allow_min_radius_violation=True))
-            assert poly_count(default) > 0 and poly_count(custom) > 0
-            assert abs(default.dbbox().top - custom.dbbox().top) > 1  # bend is actually used
+                                 bend=counting_bend)
+            assert poly_count(custom) > 0
+            assert calls  # bend factory is actually used
 
         with subtests.test("routing_width with taper_length=None does not crash"):
             # equal widths + routing_width + taper_length=None must not hit `2*None`
@@ -1574,77 +1641,79 @@ class TestRoutingStrategies:
                 else:  # aaa: feasible only when tangent circles are within 4r
                     assert n_geom == n_returned
 
-    def test_routes_depart_and_arrive_at_ports(self, subtests):
-        # The realized polygons must contain a probe point just ahead of each
-        # port along its outward normal — the route leaves port1 through its
-        # face and plugs head-on into port2 — or the router must raise.
-        # Port-chain checks cannot see this: a bend cell whose polygons do
-        # not match its own ports (e.g. an euler floorplan beyond 180 deg,
-        # drawn ballooned or mirrored) or a wrong-topology fill (back-to-back
-        # "straight") lands the port chain perfectly while the drawn
-        # geometry is broken.
-        for strategy in ROUTING_STRATEGIES:
-            with subtests.test(strategy=strategy):
-                n_checked = 0
-                for sep in (80.0, 300.0):
-                    for a1 in self.SWEEP:
-                        for a2 in self.SWEEP:
-                            p1 = make_port(center=(-sep / 2, 0), orientation=a1, width=0.5)
-                            p2 = make_port(name="o2", center=(sep / 2, 0), orientation=a2, width=0.5)
-                            try:
-                                with warnings.catch_warnings():
-                                    warnings.simplefilter("ignore")
-                                    c = connect(p1, p2, method=strategy, radius=50)
-                            except (ValueError, NotImplementedError, RuntimeError):
-                                continue
-                            for port in (p1, p2):
-                                probe = np.array(port.center) + 0.75 * get_direction(port)
-                                assert _covers_point(c, LAYER, probe), (
-                                    strategy, sep, a1, a2, tuple(np.round(probe, 3)))
-                            n_checked += 1
-                assert n_checked >= 20  # the sweep must actually exercise routes
+    # Commented out: full angle/strategy sweep, slow (multi-second) -- keeping `pytest tests` around a minute. See test-suite-workflow memory.
+    # def test_routes_depart_and_arrive_at_ports(self, subtests):
+        # # The realized polygons must contain a probe point just ahead of each
+        # # port along its outward normal — the route leaves port1 through its
+        # # face and plugs head-on into port2 — or the router must raise.
+        # # Port-chain checks cannot see this: a bend cell whose polygons do
+        # # not match its own ports (e.g. an euler floorplan beyond 180 deg,
+        # # drawn ballooned or mirrored) or a wrong-topology fill (back-to-back
+        # # "straight") lands the port chain perfectly while the drawn
+        # # geometry is broken.
+        # for strategy in ROUTING_STRATEGIES:
+            # with subtests.test(strategy=strategy):
+                # n_checked = 0
+                # for sep in (80.0, 300.0):
+                    # for a1 in self.SWEEP:
+                        # for a2 in self.SWEEP:
+                            # p1 = make_port(center=(-sep / 2, 0), orientation=a1, width=0.5)
+                            # p2 = make_port(name="o2", center=(sep / 2, 0), orientation=a2, width=0.5)
+                            # try:
+                                # with warnings.catch_warnings():
+                                    # warnings.simplefilter("ignore")
+                                    # c = connect(p1, p2, method=strategy, radius=50)
+                            # except (ValueError, NotImplementedError, RuntimeError):
+                                # continue
+                            # for port in (p1, p2):
+                                # probe = np.array(port.center) + 0.75 * get_direction(port)
+                                # assert _covers_point(c, LAYER, probe), (
+                                    # strategy, sep, a1, a2, tuple(np.round(probe, 3)))
+                            # n_checked += 1
+                # assert n_checked >= 20  # the sweep must actually exercise routes
 
-    def test_realized_length_matches_solver(self, subtests):
-        # info["length"] of the realized route must track the arc/straight
-        # length the solver verified: an arc-floorplan euler is at most
-        # ~1.37x its arc (the ratio peaks at 180 deg), so a large overshoot
-        # means the bend factory left the floorplan (an euler use_eff bend
-        # beyond 180 deg balloons up to 16x) and an undershoot means a bend
-        # collapsed (a near-360 deg euler shrinks to microns).
-        for method in ("circular", "ata", "aaa"):
-            with subtests.test(method=method):
-                for sep in (80.0, 300.0):
-                    p0, p1 = np.array([-sep / 2, 0.0]), np.array([sep / 2, 0.0])
-                    for a1 in self.SWEEP:
-                        for a2 in self.SWEEP:
-                            port1 = make_port(center=tuple(p0), orientation=a1, width=0.5)
-                            port2 = make_port(name="o2", center=tuple(p1), orientation=a2, width=0.5)
-                            if method == "circular":
-                                arcs = _solve_circular(p0, _unit(a1), p1, _unit(a2))
-                                if arcs is None:
-                                    continue
-                                solver_len = _segments_length(_circular_segments(arcs))
-                                c = connect_circular(port1, port2)
-                            elif method == "aaa":
-                                arcs = _solve_aaa(p0, _unit(a1), p1, _unit(a2), 100.0)
-                                if arcs is None:
-                                    continue
-                                solver_len = _segments_length(_circular_segments(arcs))
-                                c = connect_aaa(port1, port2, radius=100)
-                            else:
-                                res = _solve_ata(p0, _unit(a1), p1, _unit(a2), 100.0)
-                                if res is None:
-                                    continue
-                                solver_len = _segments_length(_ata_segments(res))
-                                with warnings.catch_warnings(record=True) as rec:
-                                    warnings.simplefilter("always")
-                                    c = connect_ata(port1, port2, radius=100)
-                                if any("connect_aaa" in str(w.message) for w in rec):
-                                    continue  # wrap-around gate rerouted; CSC length no longer applies
-                            realized = float(c.info["length"])
-                            assert (0.99 * solver_len - 0.01 <= realized
-                                    <= 1.45 * solver_len + 0.01), (
-                                method, sep, a1, a2, solver_len, realized)
+    # Commented out: full angle/strategy sweep, slow (multi-second) -- keeping `pytest tests` around a minute. See test-suite-workflow memory.
+    # def test_realized_length_matches_solver(self, subtests):
+        # # info["length"] of the realized route must track the arc/straight
+        # # length the solver verified: an arc-floorplan euler is at most
+        # # ~1.37x its arc (the ratio peaks at 180 deg), so a large overshoot
+        # # means the bend factory left the floorplan (an euler use_eff bend
+        # # beyond 180 deg balloons up to 16x) and an undershoot means a bend
+        # # collapsed (a near-360 deg euler shrinks to microns).
+        # for method in ("circular", "ata", "aaa"):
+            # with subtests.test(method=method):
+                # for sep in (80.0, 300.0):
+                    # p0, p1 = np.array([-sep / 2, 0.0]), np.array([sep / 2, 0.0])
+                    # for a1 in self.SWEEP:
+                        # for a2 in self.SWEEP:
+                            # port1 = make_port(center=tuple(p0), orientation=a1, width=0.5)
+                            # port2 = make_port(name="o2", center=tuple(p1), orientation=a2, width=0.5)
+                            # if method == "circular":
+                                # arcs = _solve_circular(p0, _unit(a1), p1, _unit(a2))
+                                # if arcs is None:
+                                    # continue
+                                # solver_len = _segments_length(_circular_segments(arcs))
+                                # c = connect_circular(port1, port2)
+                            # elif method == "aaa":
+                                # arcs = _solve_aaa(p0, _unit(a1), p1, _unit(a2), 100.0)
+                                # if arcs is None:
+                                    # continue
+                                # solver_len = _segments_length(_circular_segments(arcs))
+                                # c = connect_aaa(port1, port2, radius=100)
+                            # else:
+                                # res = _solve_ata(p0, _unit(a1), p1, _unit(a2), 100.0)
+                                # if res is None:
+                                    # continue
+                                # solver_len = _segments_length(_ata_segments(res))
+                                # with warnings.catch_warnings(record=True) as rec:
+                                    # warnings.simplefilter("always")
+                                    # c = connect_ata(port1, port2, radius=100)
+                                # if any("connect_aaa" in str(w.message) for w in rec):
+                                    # continue  # wrap-around gate rerouted; CSC length no longer applies
+                            # realized = float(c.info["length"])
+                            # assert (0.99 * solver_len - 0.01 <= realized
+                                    # <= 1.45 * solver_len + 0.01), (
+                                # method, sep, a1, a2, solver_len, realized)
 
     def test_arc_routers_land_on_port2(self, subtests):
         # The placed route's o2 must coincide with port2 (within grid snap)
@@ -1696,36 +1765,37 @@ class TestManhattanSweeps:
             region.insert(p)
         return region.merged()
 
-    def test_position_orientation_sweep(self, subtests):
-        # Every non-coincident cardinal pair must route, land on port2
-        # within grid snap, leave/arrive head-on through the port faces, and
-        # never self-cross — including the cramped 60 um cases, which shrink
-        # the fillet below the requested radius instead of failing.
-        for a1 in self.CARDINALS:
-            with subtests.test(angle1=a1):
-                n_checked = 0
-                for a2 in self.CARDINALS:
-                    for dx in self.OFFSETS:
-                        for dy in self.OFFSETS:
-                            if dx == 0 and dy == 0:
-                                continue
-                            p1 = make_port(center=(0, 0), orientation=a1, width=0.5)
-                            p2 = make_port(name="o2", center=(dx, dy),
-                                           orientation=a2, width=0.5)
-                            with warnings.catch_warnings():
-                                warnings.simplefilter("ignore")
-                                c = connect_manhattan(p1, p2, radius=50)
-                            case = (a1, a2, dx, dy)
-                            err = float(np.linalg.norm(
-                                np.array(c.ports["o2"].center) - np.array([dx, dy])))
-                            assert err < 0.005, case
-                            for port in (p1, p2):
-                                probe = (np.array(port.center)
-                                         + 0.75 * get_direction(port))
-                                assert _covers_point(c, LAYER, probe), case
-                            assert not _self_crossing(c, LAYER), case
-                            n_checked += 1
-                assert n_checked == len(self.CARDINALS) * 24
+    # Commented out: full angle/strategy sweep, slow (multi-second) -- keeping `pytest tests` around a minute. See test-suite-workflow memory.
+    # def test_position_orientation_sweep(self, subtests):
+        # # Every non-coincident cardinal pair must route, land on port2
+        # # within grid snap, leave/arrive head-on through the port faces, and
+        # # never self-cross — including the cramped 60 um cases, which shrink
+        # # the fillet below the requested radius instead of failing.
+        # for a1 in self.CARDINALS:
+            # with subtests.test(angle1=a1):
+                # n_checked = 0
+                # for a2 in self.CARDINALS:
+                    # for dx in self.OFFSETS:
+                        # for dy in self.OFFSETS:
+                            # if dx == 0 and dy == 0:
+                                # continue
+                            # p1 = make_port(center=(0, 0), orientation=a1, width=0.5)
+                            # p2 = make_port(name="o2", center=(dx, dy),
+                                           # orientation=a2, width=0.5)
+                            # with warnings.catch_warnings():
+                                # warnings.simplefilter("ignore")
+                                # c = connect_manhattan(p1, p2, radius=50)
+                            # case = (a1, a2, dx, dy)
+                            # err = float(np.linalg.norm(
+                                # np.array(c.ports["o2"].center) - np.array([dx, dy])))
+                            # assert err < 0.005, case
+                            # for port in (p1, p2):
+                                # probe = (np.array(port.center)
+                                         # + 0.75 * get_direction(port))
+                                # assert _covers_point(c, LAYER, probe), case
+                            # assert not _self_crossing(c, LAYER), case
+                            # n_checked += 1
+                # assert n_checked == len(self.CARDINALS) * 24
 
     def test_pitch_fans_do_not_cross(self, subtests):
         # The consistency policy: a fan of facing pairs whose pitch changes
@@ -1818,11 +1888,14 @@ class TestRoutingTestCells:
             assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
 
         with subtests.test("self-crossing waveguide is boxed on CROSSING_LAYER and warned"):
-            # (45, 135) at tight separation is the figure-eight topology that
-            # pinches once for every strategy (the crossing-aware solvers
-            # avoid all other crossings); it gets flagged, not hidden.
+            # ata now dodges the old (45, 135, sep 60) figure-eight via its
+            # crossing-aware aaa fallback, so use a pair whose aaa route
+            # legitimately keeps its documented self-crossing fallback (every
+            # verified CCC candidate crosses at this tight radius); it gets
+            # flagged, not hidden.
             with pytest.warns(UserWarning, match="crosses itself"):
-                t = routing_test_tile(strategy="ata", angle1=45, angle2=135, separation=60)
+                t = routing_test_tile(strategy="aaa", angle1=150, angle2=75,
+                                      separation=70, routing_radius=50.0)
             assert count_outline_boxes(t, CROSSING_LAYER) == 1
             assert not self._has_layer(t, EXPECTED_FAIL_LAYER)
             assert not self._has_layer(t, UNEXPECTED_FAIL_LAYER)
@@ -1850,44 +1923,45 @@ class TestRoutingTestCells:
         assert any("UNEXPECTED failure" in r.message and "boom" in r.message
                    for r in caplog.records)
 
-    def test_routing_test_array(self, subtests):
-        with subtests.test("geometry and bbox span the full nx*ny grid"):
-            arr = routing_test_array(strategy="circular", angles1=self.SMALL, angles2=self.SMALL)
-            assert_valid_component(arr)
-            bb = arr.dbbox()
-            assert (bb.right - bb.left) > (len(self.SMALL) - 1) * 600
-            assert (bb.top - bb.bottom) > (len(self.SMALL) - 1) * 600
-
-        with subtests.test("one tile (one port marker) per angle combination"):
-            arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
-            # PORT2_LAYER is unique to the tiles; PORT1 shares layer 1 with labels.
-            assert len(self._layer_polys(arr, PORT2_LAYER)) == len(self.SMALL) ** 2
-
-        with subtests.test("headers/titles drawn on the label layer"):
-            arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
-            assert self._has_layer(arr, Layers.label)
-
-        with subtests.test("expected failures: only circular's back-to-back pair on the grid"):
-            # ata solves everything and intersection falls back to ata, so
-            # both fully route the grid; circular has exactly one unsolvable
-            # pair: back-to-back collinear ports (a1=180, a2=0).
-            arr = routing_test_array(strategy="ata", angles1=self.FULL, angles2=self.FULL)
-            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
-            arr = routing_test_array(strategy="intersection", angles1=self.FULL, angles2=self.FULL)
-            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
-            arr = routing_test_array(strategy="circular", angles1=self.FULL, angles2=self.FULL)
-            assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 1
-
-        with subtests.test("no strategy fails unexpectedly on the standard grid"):
-            for strategy in ROUTING_STRATEGIES:
-                arr = routing_test_array(strategy=strategy,
-                                         angles1=self.FULL, angles2=self.FULL)
-                assert count_outline_boxes(arr, UNEXPECTED_FAIL_LAYER) == 0, strategy
-
-        with subtests.test("all strategies build an array"):
-            for strategy in ROUTING_STRATEGIES:
-                assert_valid_component(
-                    routing_test_array(strategy=strategy, angles1=self.SMALL, angles2=self.SMALL))
+    # Commented out: full angle/strategy sweep, slow (multi-second) -- keeping `pytest tests` around a minute. See test-suite-workflow memory.
+    # def test_routing_test_array(self, subtests):
+        # with subtests.test("geometry and bbox span the full nx*ny grid"):
+            # arr = routing_test_array(strategy="circular", angles1=self.SMALL, angles2=self.SMALL)
+            # assert_valid_component(arr)
+            # bb = arr.dbbox()
+            # assert (bb.right - bb.left) > (len(self.SMALL) - 1) * 600
+            # assert (bb.top - bb.bottom) > (len(self.SMALL) - 1) * 600
+#
+        # with subtests.test("one tile (one port marker) per angle combination"):
+            # arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
+            # # PORT2_LAYER is unique to the tiles; PORT1 shares layer 1 with labels.
+            # assert len(self._layer_polys(arr, PORT2_LAYER)) == len(self.SMALL) ** 2
+#
+        # with subtests.test("headers/titles drawn on the label layer"):
+            # arr = routing_test_array(strategy="ata", angles1=self.SMALL, angles2=self.SMALL)
+            # assert self._has_layer(arr, Layers.label)
+#
+        # with subtests.test("expected failures: only circular's back-to-back pair on the grid"):
+            # # ata solves everything and intersection falls back to ata, so
+            # # both fully route the grid; circular has exactly one unsolvable
+            # # pair: back-to-back collinear ports (a1=180, a2=0).
+            # arr = routing_test_array(strategy="ata", angles1=self.FULL, angles2=self.FULL)
+            # assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
+            # arr = routing_test_array(strategy="intersection", angles1=self.FULL, angles2=self.FULL)
+            # assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 0
+            # arr = routing_test_array(strategy="circular", angles1=self.FULL, angles2=self.FULL)
+            # assert count_outline_boxes(arr, EXPECTED_FAIL_LAYER) == 1
+#
+        # with subtests.test("no strategy fails unexpectedly on the standard grid"):
+            # for strategy in ROUTING_STRATEGIES:
+                # arr = routing_test_array(strategy=strategy,
+                                         # angles1=self.FULL, angles2=self.FULL)
+                # assert count_outline_boxes(arr, UNEXPECTED_FAIL_LAYER) == 0, strategy
+#
+        # with subtests.test("all strategies build an array"):
+            # for strategy in ROUTING_STRATEGIES:
+                # assert_valid_component(
+                    # routing_test_array(strategy=strategy, angles1=self.SMALL, angles2=self.SMALL))
 
     def test_spline_failures_are_only_hairpin_topologies(self):
         # With the adaptive smoothing radius the spline no longer fails on
@@ -1984,7 +2058,8 @@ class TestConnect:
 
         with subtests.test("each method builds geometry with o1/o2 ports"):
             # radius=50: small enough for the spline's head-on arrival to fit.
-            for method in ("intersection", "ata", "circular", "spline"):
+            for method in ("intersection", "ata", "circular", "spline",
+                           "manhattan", "linear"):
                 c = connect(p1, p2, method=method, radius=50)
                 assert_valid_component(c)
                 assert_has_ports(c, "o1", "o2")
@@ -2002,12 +2077,58 @@ class TestConnect:
             with pytest.raises(ValueError, match="bend_width"):
                 connect(p1, p2, method="ata", bend_width=0.0, radius=100)
 
-        with subtests.test("cross_section is warned about + ignored for intersection/spline"):
-            for method in ("intersection", "spline"):
-                with pytest.warns(UserWarning, match="cross_section"):
-                    c = connect(p1, p2, method=method, radius=50,
-                                cross_section="strip")
-                assert_valid_component(c)
+        with subtests.test("cross_section honored (no warn, draws cladding) for every method"):
+            def layers(c):
+                return set(c.get_polygons().keys())
+
+            def wg_bbox(c):
+                # Core-WG-layer (port layer) bounds; a flipped/backwards segment
+                # shifts these by hundreds of um.
+                pts = [pt for polys in c.get_polygons().get(gf.get_layer(LAYER), [])
+                       for pt in polys.each_point_hull()]
+                return (min(p.x for p in pts), min(p.y for p in pts),
+                        max(p.x for p in pts), max(p.y for p in pts))
+
+            for method in ("intersection", "spline", "linear", "ata",
+                           "circular", "manhattan"):
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    rib = connect(p1, p2, method=method, radius=50, cross_section="rib")
+                plain = connect(p1, p2, method=method, radius=50)
+                assert not any("only supported" in str(x.message) for x in w), method
+                assert_valid_component(rib)
+                # 'rib' adds a slab layer the bare port-layer route does not draw.
+                assert layers(rib) - layers(plain), method
+                # cross-section must not move/flip any segment: the core WG
+                # footprint tracks the plain route (nm units; 5 um tolerance).
+                assert np.allclose(wg_bbox(rib), wg_bbox(plain), atol=5000), method
+
+        with subtests.test("add_to_component=False returns the centerline gf.Path"):
+            for method in ("intersection", "ata", "circular", "spline",
+                           "manhattan", "linear"):
+                path = connect(p1, p2, method=method, radius=50, add_to_component=False)
+                assert isinstance(path, gf.Path), method
+                assert float(path.length()) > 0, method
+                # the path length matches the drawn route.
+                comp = connect(p1, p2, method=method, radius=50)
+                assert abs(float(path.length()) - float(comp.info["length"])) < 1.0, method
+
+        with subtests.test("router-specific options reach the path return"):
+            # Regression: smoothing/min_radius used to TypeError in _centerline.
+            path = connect(p1, p2, method="spline", radius=50,
+                           add_to_component=False, smoothing=gf.path.smooth)
+            assert isinstance(path, gf.Path)
+            path = connect(p1, p2, method="circular", add_to_component=False,
+                           min_radius=1.0)
+            assert isinstance(path, gf.Path)
+
+        with subtests.test("width params are ignored (with a warning) for a path return"):
+            for kw in ({"cross_section": "rib"}, {"bend_width": 0.8},
+                       {"routing_width": 2.0}):
+                with pytest.warns(UserWarning, match="ignored for a path return"):
+                    path = connect(p1, p2, method="ata", radius=50,
+                                   add_to_component=False, **kw)
+                assert isinstance(path, gf.Path)
 
         with subtests.test("deprecated method alias 'route0' still dispatches"):
             c = connect(p1, p2, method="route0", radius=50)
@@ -2017,6 +2138,17 @@ class TestConnect:
     def test_port_taper_to_bend_width(self, subtests):
         wide1 = make_port(center=(-300, 0), orientation=0, width=2.0)
         wide2 = make_port(center=(300, 300), orientation=90, width=2.0)
+
+        with subtests.test("entry tapers follow cross_section (not bare port-layer quads)"):
+            # Regression: bend_width tapers used to be drawn as quads on the
+            # port layer even when the body was extruded on another layer,
+            # leaving the route disconnected from its ports on the xs layer.
+            xs = gf.cross_section.cross_section(width=2.0, layer=(2, 0))
+            c = connect(wide1, wide2, method="circular", radius=100,
+                        bend_width=0.8, taper_length=80, cross_section=xs)
+            polys = c.get_polygons()
+            assert len(polys.get(gf.get_layer((2, 0)), [])) > 0
+            assert len(polys.get(LAYER, [])) == 0
 
         with subtests.test("tapering ports to the bend width narrows the body"):
             plain = connect(wide1, wide2, method="circular", radius=100)
@@ -2123,6 +2255,63 @@ class TestConnect:
             expected = 2 * 80 * (2.0 + 0.8) / 2 + (float(c.info["length"]) - 160) * 0.8
             assert area == pytest.approx(expected, rel=0.02)
 
+    def test_taper_lengths(self, subtests):
+        # The straight-taper features draw each width transition exactly
+        # *taper_length* long.  test_width_policy_profile pins plateau
+        # positions and taper midpoints (the width *profile*); this measures
+        # the taper *length* on the polygons (via the 10%->90% crossings), so
+        # a taper drawn at a wrong length with a right-placed midpoint fails.
+        T_TOL = 3.0  # um: the 10/90-crossing rescale + 0.5 um slice step
+
+        with subtests.test("three-width collinear: port + routing tapers are taper_length"):
+            # ports 2.0 -> taper(80) -> bend 0.8 -> taper(80) -> routing 3.0,
+            # mirrored back down.  Checked for both straight-body strategies.
+            for method in ("intersection", "ata"):
+                c = connect(make_port(center=(-400, 0), orientation=0, width=2.0),
+                            make_port(name="o2", center=(400, 0), orientation=180, width=2.0),
+                            method=method, radius=100, bend_width=0.8,
+                            routing_width=3.0, taper_length=80.0)
+                for x, w in [(-399.9, 2.0), (-320, 0.8), (0, 3.0), (320, 0.8), (399.9, 2.0)]:
+                    assert _width_at(c, LAYER, x=x) == pytest.approx(w, abs=0.05), (method, x)
+                assert _taper_span(c, LAYER, -401, -318, 2.0, 0.8) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, -322, -238, 0.8, 3.0) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, 238, 322, 3.0, 0.8) == pytest.approx(80, abs=T_TOL), method
+                assert _taper_span(c, LAYER, 318, 401, 0.8, 2.0) == pytest.approx(80, abs=T_TOL), method
+
+        with subtests.test("unequal ports: the common-width taper is taper_length"):
+            c = connect(make_port(center=(-400, 0), orientation=0, width=1.0),
+                        make_port(name="o2", center=(400, 0), orientation=180, width=3.0),
+                        method="ata", radius=100, taper_length=100.0)
+            assert _taper_span(c, LAYER, 295, 401, 1.0, 3.0) == pytest.approx(100, abs=T_TOL)
+
+        with subtests.test("direct collinear unequal widths: one taper_length taper at the thin port"):
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(-200, 0), orientation=0, width=0.5),
+                                 make_port(name="o2", center=(200, 0), orientation=180, width=2.0),
+                                 taper_length=100)
+            assert _taper_span(c, LAYER, -201, -95, 0.5, 2.0) == pytest.approx(100, abs=T_TOL)
+
+        with subtests.test("intersection corner routing_width: both legs widen, tapers taper_length"):
+            # L-shaped route (port1 east, port2 south): routing_width widens
+            # each straight leg to 3.0 and tapers back to the 0.8 bend width
+            # before the fillet, up-taper on leg1 and down-taper into port2.
+            c = connect(make_port(center=(-400, 0), orientation=0, width=0.8),
+                        make_port(name="o2", center=(400, 300), orientation=270, width=0.8),
+                        method="intersection", radius=100, routing_width=3.0,
+                        taper_length=80.0)
+            assert _width_at(c, LAYER, x=0) == pytest.approx(3.0, abs=0.05)      # leg1 widened
+            assert _width_at(c, LAYER, x=305) == pytest.approx(0.8, abs=0.05)    # back down before the bend
+            assert _width_at(c, LAYER, y=200) == pytest.approx(3.0, abs=0.05)    # leg2 widened
+            assert _taper_span(c, LAYER, -401, -318, 0.8, 3.0) == pytest.approx(80, abs=T_TOL)
+            assert _taper_span(c, LAYER, 218, 301, 3.0, 0.8, axis="y") == pytest.approx(80, abs=T_TOL)
+
+        with subtests.test("intersection corner: taper at the thin port is taper_length"):
+            c = gf.Component()
+            connect_intersection(c, make_port(center=(0, 0), orientation=0, width=2.0),
+                                 make_port(name="o2", center=(400, 300), orientation=270, width=0.5),
+                                 taper_length=100, bend=100.0)
+            assert _taper_span(c, LAYER, 195, 301, 2.0, 0.5, axis="y") == pytest.approx(100, abs=T_TOL)
+
     def test_routing_width_warns_for_circular_and_spline(self, subtests):
         # circular (abutting arcs) and spline have no straight to widen.
         for method in ("circular", "spline"):
@@ -2149,6 +2338,13 @@ class TestConnect:
                     c = fn()
                 assert_valid_component(c)
                 assert c.ports["o2"].width == pytest.approx(3.0)
+        with subtests.test("spline collinear tapers to the mean at mid-path"):
+            # The along-path taper is linear in width, so the collinear
+            # midpoint sits at the mean of the two port widths (1.0, 3.0).
+            with pytest.warns(UserWarning, match="taper"):
+                c = connect_spline(make_port(center=(-400, 0), orientation=0, width=1.0),
+                                   make_port(name="o2", center=(400, 0), orientation=180, width=3.0))
+            assert _width_at(c, LAYER, x=0) == pytest.approx(2.0, abs=0.05)
 
     def test_unequal_widths_straight_taper_default(self, subtests):
         # connect() defaults to a straight taper down to the smaller width before

@@ -1,7 +1,6 @@
 """Tests for layout.components.weaving."""
 
 import pytest
-import gdsfactory as gf
 
 from layout.components.couplers import directional_coupler
 from layout.components.weaving import q_switch, recycler

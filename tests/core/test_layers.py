@@ -1,6 +1,5 @@
 """Tests for layout.core.layers."""
 
-import pytest
 
 from tests.helpers import load_module
 

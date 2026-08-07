@@ -15,6 +15,7 @@ from __future__ import annotations
 __all__ = ["text"]
 
 import math
+import warnings
 
 import gdsfactory as gf
 from gdsfactory.component import Component
@@ -22,6 +23,8 @@ from gdsfactory.typings import Coordinate, LayerSpec
 from kfactory import kdb
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import unary_union
+
+from layout.core.layers import Layers
 
 _WIDTH_RATIO = 0.8   # character width / height
 _THICK_RATIO = _WIDTH_RATIO / 5   # stroke thickness / height
@@ -73,7 +76,7 @@ def _char_polys(
     chamfer = width / 6
 
     if cut is True:
-        cut = thick
+        cut = thick / 2
 
     geoms: list[Polygon] = []
     cu = c.upper()
@@ -81,7 +84,7 @@ def _char_polys(
     if cu == "A":
         p = [(left, 0), (left, top - chamfer), (left + chamfer, top), (right, top), (right, 0)]
         geoms.append(_thicken(p, thick))
-        geoms.append(_rect(thick, mid - bot, width - thick, mid + bot))
+        geoms.append(_rect(thick + cut, mid - bot, width - thick, mid + bot))
 
     elif cu == "B":
         p = [
@@ -102,8 +105,8 @@ def _char_polys(
 
     elif cu == "D":
         p = [
-            (thick, bot), (right - chamfer, bot), (right, bot + chamfer),
-            (right, top - chamfer), (right - chamfer, top), (left, top), (left, 0),
+            (left, mid-cut-thick), (left, bot), (right - chamfer, bot), (right, bot + chamfer),
+            (right, top - chamfer), (right - chamfer, top), (left, top), (left, mid-thick),
         ]
         geoms.append(_thicken(p, thick))
 
@@ -318,9 +321,12 @@ def _char_polys(
     elif c == "8":
         p = [
             (left, mid-thick), (left, top - chamfer), (left + chamfer, top),
-            (right - chamfer, top), (right, top - chamfer),
-            (right, bot + chamfer), (right - chamfer, bot),
-            (left + chamfer, bot), (left, bot + chamfer), (left, mid-thick),
+            (right - chamfer, top), (right, top - chamfer), (right, mid+cut+thick),
+        ]
+        geoms.append(_thicken(p, thick))
+        p = [
+            (right, mid+thick), (right, bot + chamfer), (right - chamfer, bot),
+            (left + chamfer, bot), (left, bot + chamfer), (left, mid-cut-thick),
         ]
         geoms.append(_thicken(p, thick))
         geoms.append(_rect(thick, mid - thick / 2, width - thick, mid + thick / 2))
@@ -523,15 +529,15 @@ def _char_polys(
         ]
         geoms.append(_thicken(p, thick))
 
-    elif c == "&":
-        # Ampersand: upper loop with a tail sweeping to the lower right.
-        p = [
-            (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
-            (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
-            (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
-            (left + 2 * chamfer, bot), (right - chamfer, mid),
-        ]
-        geoms.append(_thicken(p, thick))
+    # elif c == "&":
+    #     # Ampersand: upper loop with a tail sweeping to the lower right.
+    #     p = [
+    #         (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
+    #         (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
+    #         (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
+    #         (left + 2 * chamfer, bot), (right - chamfer, mid),
+    #     ]
+    #     geoms.append(_thicken(p, thick))
 
     elif c == "_":
         # Underscore: a low horizontal bar on the baseline.
@@ -557,6 +563,8 @@ def _emit_char(line_c, ch, x, metrics, layer_idx, dbu, scale=1.0, y_off=0.0):
         geoms = _char_polys(ch, thick * scale, height * scale, width * scale)
         for geom in geoms:
             _add_geom(line_c, geom, x, y_off, layer_idx, dbu)
+    if not geoms and not ch.isspace():
+        warnings.warn(f"text: no glyph for {ch!r}; it is drawn as blank space")
     return x + width * scale + space
 
 
@@ -566,7 +574,7 @@ def text(
     size: float = 10.0,
     position: Coordinate = (0, 0),
     justify: str = "left",
-    layer: LayerSpec = "WG",
+    layer: LayerSpec = Layers.label,
 ) -> Component:
     """Custom geometric text component matching the pGDS font.
 
@@ -660,6 +668,8 @@ def text(
         refs.append((ref, line_width))
 
     justify = justify.lower()
+    if justify not in ("left", "center", "right"):
+        raise ValueError(f"text: justify must be 'left', 'center' or 'right', got {justify!r}")
     for ref, line_width in refs:
         if justify == "center":
             ref.move((-line_width / 2, 0))

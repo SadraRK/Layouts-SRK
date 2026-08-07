@@ -1,7 +1,6 @@
 """Tests for layout.core.asml.barcode."""
 
 import pytest
-import gdsfactory as gf
 
 from layout.core.asml.barcode import asml_barcode
 from tests.helpers import assert_valid_component

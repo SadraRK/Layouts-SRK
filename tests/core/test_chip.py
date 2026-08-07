@@ -1,7 +1,6 @@
 """Tests for layout.core.chip."""
 
 import numpy as np
-import pytest
 import gdsfactory as gf
 
 from tests.helpers import assert_valid_component, load_module

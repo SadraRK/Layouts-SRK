@@ -1,5 +1,3 @@
-import base64
-
 import gdsfactory as gf
 from gdsfactory import logger
 
@@ -7,7 +5,11 @@ import numpy as np
 import tqdm
 from kfactory import kdb
 
-from layout.core.layers import Layers
+from layout.core.layers import Layers, layer as resolve_layer
+
+
+# Global counter for QR codes, used to generate unique data strings.
+qr_counter = np.int16(0)
 
 
 @gf.cell
@@ -17,9 +19,9 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
     if pixel_type == "square":
         a = size/2
         c.add_polygon([(a, a), (a, -a), (-a, -a), (-a, a)], layer)
-    elif pixel_type == "lines":
-        line_width = size/6.
-        spacing = line_width
+    elif pixel_type == "lines" or pixel_type == "hatch":
+        line_width = size / 10.
+        spacing = size / 3. - line_width
         num_lines = int(size / (line_width + spacing))
         for i in range(num_lines):
             y = (i - (num_lines-1)/2.) * (line_width + spacing)
@@ -28,9 +30,22 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
                     (-size / 2, y - line_width / 2),
                     (-size / 2, y + line_width / 2),
                     (size / 2, y + line_width / 2),
-                    (size / 2, y - line_width / 2)],
+                    (size / 2, y - line_width / 2)
+                ],
                 layer
             )
+            if pixel_type == "hatch":
+                c.add_polygon(
+                    [
+                        (y - line_width / 2, -size / 2),
+                        (y + line_width / 2, -size / 2),
+                        (y + line_width / 2, size / 2),
+                        (y - line_width / 2, size / 2)
+                    ],
+                    layer
+                )
+    else:
+            raise ValueError(f"pixel: pixel_type must be 'square' or 'lines', got {pixel_type!r}")
 
     return c
 
@@ -39,7 +54,7 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
 @gf.cell
 def qrcode(
     data: str = "mask01",
-    psize: float = 1,
+    scale: float = 5,
     layer=Layers.wg,
     pixel_type: "str | None" = None,
 ) -> gf.Component:
@@ -51,35 +66,30 @@ def qrcode(
         String to encode.  A ``"??"`` placeholder is replaced by the matrix
         dimension (see `get_coordinate_qrcode_data`), so a reader can
         recover the physical scale from the payload.
-    psize : float
+    scale : float
         Pixel pitch in um.
     layer : LayerSpec
         Layer to draw the pixels on.
     pixel_type : str OR None
         ``"square"`` or ``"lines"`` (see `pixel`); ``None`` picks a default
-        by *layer* (``"square"`` for layers without one).
+        by *layer* (``"lines"`` for layers without one).
     """
     import qrcode as qr
 
     pixel_type_default = {
-        Layers.label: "lines",
-        Layers.wg: "lines",
-        Layers.gold1: "square",
-        Layers.gold2: "square",
-        Layers.poleelectrode: "square",
+        resolve_layer(name): kind
+        for name, kind in [("label", "hatch"), ("wg", "hatch"), ("metal1", "square"),
+                           ("metal2", "square"), ("poleelectrode", "square")]
     }
     if pixel_type is None:
-        pixel_type = pixel_type_default.get(layer, "square")
+        pixel_type = pixel_type_default.get(resolve_layer(layer), "hatch")
 
-    pix = pixel(size=psize, layer=layer, pixel_type=pixel_type)
+    pix = pixel(size=scale, layer=layer, pixel_type=pixel_type)
 
-    # The "??" placeholder carries the matrix dimension inside the payload,
-    # and stamping it can itself change the dimension — re-encode until the
-    # stamped dimension matches the placed matrix (the replacement preserves
-    # length, so this converges immediately).
+    # The "??" placeholder carries the matrix dimension inside the data.
     N = 0
     stamped = data
-    while True:
+    for _ in range(3):  # Do at most 3 iterations.
         q = qr.QRCode(border=0, error_correction=qr.constants.ERROR_CORRECT_H)
         q.add_data(stamped)
         matrix = q.get_matrix()
@@ -87,6 +97,8 @@ def qrcode(
             break
         N = len(matrix)
         stamped = data.replace("??", f"{N:02d}")
+    else:
+        logger.warning("qrcode: data string length did not converge.")
 
     c = gf.Component()
     N = float(len(matrix))
@@ -95,11 +107,10 @@ def qrcode(
     for i, row in enumerate(matrix):
         for j, value in enumerate(row):
             if value:
-                c.add_ref(pix).move(((i - N/2 + .5) * psize, (j - M/2 + .5) * psize))
+                c.add_ref(pix).move(((i - N/2 + .5) * scale, (j - M/2 + .5) * scale))
 
-    compressed_data = base64.urlsafe_b64encode(stamped.encode()).decode()
     c.add_label(
-        text=f"__qr__\n{compressed_data}\n{stamped}",
+        text=f"__qr__\n{stamped}",
         layer=(layer[0], 1),
         position=(0, 0),
     )
@@ -112,14 +123,19 @@ def get_coordinate_qrcode_data(
     scale: int = 5,
     pattern_name: str = "TODO",
 ):
-    version = 2
+    version = 3
 
     delim = "\n"
 
+    global qr_counter
+    qr_counter += 1
+    # index_data = base64.urlsafe_b64encode(bytes([qr_counter])).decode()
+
     return (
         f"{pattern_name}{delim}"
-        f"x={int(coordinate[0]):+09d}{delim}"
-        f"y={int(coordinate[1]):+09d}{delim}"
+        f"n={qr_counter}{delim}"
+        # f"x={int(coordinate[0]):+09d}{delim}"
+        # f"y={int(coordinate[1]):+09d}{delim}"
         f"s={scale}{delim}"
         f"d=??{delim}"
         f"v={version}"
@@ -128,26 +144,37 @@ def get_coordinate_qrcode_data(
 
 
 def add_coordinate_qrcode(
-    parent: gf.Component,
+    component: gf.Component,
     coordinate: tuple[float, float] = (0, 0),
-    scale: int = 5,
-    pattern_name: str = "TODO",
-    layer=Layers.label,
+    pattern_name: str = "unnamed_pattern",
+    **kwargs
 ):
+    """
+    Adds a QR code with coordinate data to a component.
+
+    Parameters
+    ----------
+    component:
+        The parent component to add the QR code to.
+    coordinate:
+        The (x, y) coordinate for the QR code.
+    pattern_name:
+        The name of the pattern.
+    **kwargs:
+        Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
+    """
     coordinate = (int(coordinate[0]), int(coordinate[1]))
 
     string = get_coordinate_qrcode_data(
         coordinate=coordinate,
-        scale=scale,
+        scale=kwargs.get("scale", 5),
         pattern_name=pattern_name,
     )
 
-    parent.add_ref(
+    component.add_ref(
         qrcode(
             data=string,
-            psize=scale,
-            layer=layer,
-            pixel_type=None,
+            **kwargs
         )
     ).move(coordinate)
 
@@ -156,20 +183,29 @@ def add_coordinate_qrcode(
 def qrcode_array(
     array_shape: tuple[int, int] | None = (5, 5),
     array_pitch: tuple[float, float] = (5e3, 5e3),
-    array_offset: tuple[float, float] = (0, 0),
-    scale: int = 5,
+    array_offset: tuple[float, float] | None = None,
     pattern_name: str = "unnamed_pattern",
-    layer=Layers.label,
     component: gf.Component | None = None,
     avoid_layers=None,
+    **kwargs,
 ):
     """
-    Makes an array of QR codes with coordinates.
-    The QR code data contains the pattern name, x and y coordinates, scale, and version.
-    The QR codes are placed in a grid defined by array_shape, array_pitch, and array_offset.
+    Makes an array of QR codes. If a component is provided, the QR codes are placed inside the component,
+    only in locations that do not overlap with the component's geometry.
 
-    If array_shape is a gf.Component, then only place QR codes where there would be no
-    overlaps with existing geometry in the component.
+    Parameters
+    ----------
+    array_shape: tuple[int, int] | None
+        The shape of the QR code array (rows, columns).
+        If None and a component is provided, the shape is determined by the extent of the component and the array_pitch.
+    array_pitch: tuple[float, float]
+        The pitch of the QR code array (x_pitch, y_pitch).
+    array_offset: tuple[float, float] OR None
+        Centre of the array; defaults to *component*'s bbox centre, else the origin.
+    pattern_name: str
+        The name of the pattern.
+    **kwargs
+        Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
     """
     c = gf.Component() #"qr_" + pattern_name)
 
@@ -177,32 +213,34 @@ def qrcode_array(
 
     if component is not None:
         if avoid_layers is None:
-            avoid_layers = component.layers
-
-        layers = [l for l in component.layers if l in avoid_layers]
+            layers = list(component.layers)
+        else:
+            # Compare through layer(), since either side may be a name, tuple or member.
+            wanted = {resolve_layer(l) for l in avoid_layers}
+            layers = [l for l in component.layers if resolve_layer(l) in wanted]
         geometry = component.get_polygons(
             merge=False,
             layers=layers,
         )
 
+        # Cover and centre on the component; n positions span (n-1)*pitch, hence the +1.
+        bb = component.dbbox()
         if array_shape is None:
-            # Size according to the extent of the component
-            bb = component.dbbox()
             array_shape = (
-                int(np.ceil((bb.right - bb.left) / array_pitch[0])),
-                int(np.ceil((bb.top - bb.bottom) / array_pitch[1])),
+                int(np.ceil((bb.right - bb.left) / array_pitch[0])) + 1,
+                int(np.ceil((bb.top - bb.bottom) / array_pitch[1])) + 1,
             )
+        if array_offset is None:
+            array_offset = ((bb.left + bb.right) / 2, (bb.bottom + bb.top) / 2)
 
         # Get the size of a single QR code
         qr = qrcode(
             data=get_coordinate_qrcode_data(
                 coordinate=(0, 0),
-                scale=scale,
+                scale=kwargs.get("scale", 5),
                 pattern_name=pattern_name,
             ),
-            psize=scale,
-            layer=layer,
-            pixel_type=None,
+            **kwargs
         )
 
         qr_bbox = qr.dbbox()  # um, centered on origin
@@ -227,13 +265,15 @@ def qrcode_array(
                 round((qr_bbox.right + coordinate[0]) / dbu),
                 round((qr_bbox.top + coordinate[1]) / dbu),
             )
-            # No overlap → safe to place.
+            # No overlap implies safe to place.
             return (avoid_region & kdb.Region(box)).is_empty()
 
 
     if array_shape is None:
         raise ValueError(
             "qrcode_array: array_shape must be provided if component is not provided")
+    if array_offset is None:
+        array_offset = (0.0, 0.0)
 
     # Now actually place the QRs.
     XX = np.arange(float(array_shape[0]))
@@ -257,8 +297,7 @@ def qrcode_array(
                 c,
                 coordinate,
                 pattern_name=pattern_name,
-                layer=layer,
-                scale=scale,
+                **kwargs,
             )
             placed += 1
 

@@ -1,0 +1,18 @@
+{
+  "__schema__": "layout.pdk.tech/1",
+  "name": "taperedfiber/ln250",
+  "stack": {
+    "film_material": "MgOLN",
+    "film_thickness": 0.25,
+    "etch_depth": 0.25,
+    "slab_thickness": 0.0,
+    "sidewall_angle": 30.0,
+    "cladding_material": "Air",
+    "cladding_thickness": 0.0,
+    "box_thickness": 0.0,
+    "substrate_material": "Air"
+  },
+  "layers": [
+    "wg"
+  ]
+}

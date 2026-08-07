@@ -249,6 +249,12 @@ def get_intersection(port1, port2):
     return port1.center + t1 * np.array([np.cos(theta1), np.sin(theta1)])
 
 
+def _one_target(caller: str, other, x, y) -> None:
+    """Require exactly one of the ``other`` / ``x=`` / ``y=`` target forms."""
+    if (other is not None) + (x is not None) + (y is not None) != 1:
+        raise ValueError(f"{caller}: give exactly one of other=, x=, y=")
+
+
 def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     """Measure from *port* to a target: another port/point, or an axis line.
 
@@ -269,9 +275,7 @@ def measure(port, other=None, *, x=None, y=None, along: bool = False) -> float:
     ``ValueError`` if the port runs parallel to it).  Feed the result to
     `extend` — or use `extend_to` — to walk a port up to a target.
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("measure: give exactly one of other=, x=, y=")
+    _one_target("measure", other, x, y)
 
     p = np.asarray(port.center, dtype=float)
     if not along:
@@ -392,9 +396,7 @@ def mirrored(port, other=None, *, x=None, y=None) -> _GfPort:
     participle also because kfactory already uses ``port.mirror`` for the
     boolean mirror flag, which must not be shadowed.)
     """
-    n_targets = (other is not None) + (x is not None) + (y is not None)
-    if n_targets != 1:
-        raise ValueError("mirrored: give exactly one of other=, x=, y=")
+    _one_target("mirrored", other, x, y)
 
     if x is not None:
         anchor = np.array([float(x), 0.0])
@@ -461,12 +463,35 @@ def _connected_output_port(comp, port, in_name="o2", out_name="o1") -> _GfPort:
 
 # Single-step drawing primitives
 
+def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = None):
+    """Draw a straight between two ports.
+
+    ``cross_section is None`` fills a ``route_quad`` on ``p_from.layer``;
+    otherwise the cross-section is extruded, stamped to the port width
+    (tapered when ``p_from`` and ``p_to`` widths differ).
+    """
+    if cross_section is None:
+        gf.routing.route_quad(component, p_from, p_to.copy(), layer=p_from.layer)
+        return
+    xs = gf.get_cross_section(cross_section)
+    path = gf.path.Path([p_from.center, p_to.center])
+    if np.isclose(p_from.width, p_to.width):
+        extruded = gf.path.extrude(path, cross_section=xs.copy(width=p_from.width))
+    else:
+        extruded = gf.path.extrude_transition(path, gf.path.transition(
+            xs.copy(width=p_from.width), xs.copy(width=p_to.width), width_type="linear"))
+    # The path is already in absolute coordinates, so a plain add_ref places the
+    # straight correctly — no connect (which would flip a segment whose p_from
+    # faces away from p_to, e.g. connect_intersection's second leg).
+    component.add_ref(extruded)
+
+
 def extend(
     port,
     distance: float = 10,
-    new_width: float = None,
+    new_width: "float | None" = None,
     add_to_component: "gf.Component | None" = None,
-    cross_section: CrossSectionSpec = None,
+    cross_section: "CrossSectionSpec | None" = None,
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 
@@ -508,26 +533,7 @@ def extend(
     new_port.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + abs(distance)
 
     if add_to_component is not None:
-        if cross_section is None:
-            gf.routing.route_quad(add_to_component, port, new_port.copy(), layer=new_port.layer)
-        else:
-            path = gf.path.Path([port.center, new_port.center])
-            if np.isclose(new_width, port.width):
-                extruded = gf.path.extrude(path, cross_section=cross_section)
-            else:
-                # Taper the cross-section from the port width to new_width so
-                # the drawn geometry matches the returned port.
-                xs = gf.get_cross_section(cross_section)
-                transition = gf.path.transition(
-                    xs.copy(width=port.width), xs.copy(width=new_width), width_type="linear")
-                extruded = gf.path.extrude_transition(path, transition)
-            r = add_to_component.add_ref(extruded)
-            # connect only positions the straight at the port; a path extruded
-            # from a cross-section carries its own ports (layer/width/type from
-            # the cross-section, not the port), so tolerate every mismatch — the
-            # geometry is already correct.
-            r.connect("o1", port, allow_type_mismatch=True,
-                      allow_width_mismatch=True, allow_layer_mismatch=True)
+        _draw_straight(add_to_component, port, new_port, cross_section)
 
     return new_port
 
@@ -622,7 +628,7 @@ def bend_towards(
 
     # Honor a forced turn direction by taking the long way around to the
     # same final orientation (e.g. a +90 left turn becomes a -270 right turn).
-    if direction_override and np.sign(angle) != np.sign(direction_override):
+    if direction_override and np.sign(angle) == np.sign(direction_override):
         angle -= 360 * np.sign(angle)
 
     # A long-way turn is realized as chained equal sub-bends (see _split_angle).

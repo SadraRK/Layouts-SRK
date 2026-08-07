@@ -11,7 +11,7 @@ from gdsfactory import logger
 
 from layout.components.couplers import directional_coupler
 from layout.components.modulators import am_bent, am_pm_pm
-from layout.components.rf import coplanar, coplanar_pads
+from layout.components.rf import coplanar, coplanar_pads, rf_default
 from layout.core.layers import Layers
 from layout.core.ports import _component_length
 from layout.core.routing import connect_intersection
@@ -54,8 +54,10 @@ def q_switch(
     connect_bend = partial(gf.components.bend_euler, radius=(dcy_full)/2, p=.1)
     pl_common.append(connect_intersection(c, dc1.ports["lr"], dc2.ports["ur"], bend=connect_bend))
 
-    c.add_port("in", port=dc1.ports["ur"], layer=Layers.wg)
-    c.add_port("out", port=dc2.ports["lr"], layer=Layers.wg)
+    # add_ports (not add_port): Component.add_port(port=...) rebuilds a bare
+    # DPort and drops the accumulated pathlength in .info.
+    c.add_ports([dc1.ports["ur"].copy(name="in", layer=Layers.wg),
+                 dc2.ports["lr"].copy(name="out", layer=Layers.wg)])
 
     # Modulator DC side
     dc2_inside = dc2.ports["ul"].bend_by(-10, add_to_component=c)
@@ -177,8 +179,10 @@ def recycler(
     delay_bend = partial(gf.components.bend_circular, radius=100)
     delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend)
     delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend)
+    # Both entry bends sit on the long (delay) arm — the short arm is only
+    # the dc1.o4 -> dc2.o1 connect below.
     arm1.append(delay1.pathlength - dc1.ports["o3"].pathlength)
-    arm2.append(delay2.pathlength - dc2.ports["o2"].pathlength)
+    arm1.append(delay2.pathlength - dc2.ports["o2"].pathlength)
 
     delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
 
@@ -220,10 +224,9 @@ def recycler(
 
     logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
 
-    c.add_port("ul", port=dc1.ports["ul"])
-    c.add_port("ll", port=dc1.ports["ll"])
-    c.add_port("ur", port=dc2.ports["ur"])
-    c.add_port("lr", port=dc2.ports["lr"])
+    # add_ports (not add_port): see the note in q_switch.
+    c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
+                 dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr")])
 
     return c
 
@@ -303,11 +306,12 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # Bind the RF drawing target, bend and cross-section once; the chain then
     # needs none of them repeated per step.
+    # rf_default, not rf.cross_section: a port stores one section, so it would lose the grounds.
     rf = am1.ports["rf1"]
-    p = rf.bind(c, bend=rf_bend, cross_section=rf.cross_section).extend(15e3).bend_by(45)
+    p = rf.bind(c, bend=rf_bend, cross_section=rf_default).extend(15e3).bend_by(45)
     p = p.extend(np.sqrt(2) * (pad_pitch*2 - p.center[1] - (1 - np.sqrt(2)/2)*rf_radius)).bend_by(-45)
     p = p.extend(pm_length/2 - p.center[0])
-    c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
+    c.add_ref(coplanar_pads()).connect("rf1", p)
 
     dy = np.abs(am1.ports["wg1"].center[1] - am1.ports["wg2"].center[1])
 
@@ -392,7 +396,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # Heater connections
     nicr_base = 100
-    pad1 = gf.components.pad(size=(400, 150), layer=Layers.gold1)
+    pad1 = gf.components.pad(size=(400, 150), layer=Layers.metal1)
     pad2 = gf.components.pad(size=(nicr_base, nicr_base), layer=Layers.nicr)
     pad3 = gf.components.pad(size=(70, 6), layer=Layers.nicr)
     for i in [0, 1, 2]:
@@ -429,7 +433,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                 (center[0], center[1]+heater_width/2),
                 (center[0], center[1] - 200),
             ])
-        c.add_ref(path.extrude(width=heater_width, layer=Layers.gold1))
+        c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
         center = np.array(p_heater_bends[i].center, dtype=float)
         center[0] += nicr_base/2
@@ -455,7 +459,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                 mid,
                 target
             ])
-        c.add_ref(path.extrude(width=heater_width, layer=Layers.gold1))
+        c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
 
 

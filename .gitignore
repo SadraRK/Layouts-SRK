@@ -4,16 +4,17 @@
 *.h5
 *.zip
 *.mat
-*.gds
 *.lyp
 *.pdf
 *.csv
-*.json
+# *.json
 *.gds
 *~
 results/
 !layout/core/logos/cal.gds
 !layout/core/logos/mj.gds
+!layout/core/logos/harq.gds
+!layout/core/logos/ionq.gds
 !layout/core/asml/2025_ucb_asml_template_external.gds
 
 # MacOS
@@ -140,3 +141,4 @@ dmypy.json
 # Pyre type checker
 .pyre/
 profile.pyspy
+result/

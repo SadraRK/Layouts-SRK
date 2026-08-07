@@ -11,8 +11,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
 from layout.components.resonators import racetrack, ring_point
@@ -165,7 +165,7 @@ def YFAv8(version="qswitch", multi=False):
         # 50 ohm termination
         p = am2.ports["rf2"]
         p = p.extend(pm_length/2 + p.center[0], add_to_component=c, cross_section=p.cross_section)
-        c.add_ref(coplanar_pads(rf_amp=None)).connect("rf1", p)
+        c.add_ref(coplanar_pads()).connect("rf1", p)
 
         # Optical in
         p_ul = am2.ports["ul"].bend_to(240, add_to_component=c)
@@ -215,7 +215,7 @@ def YFAv8(version="qswitch", multi=False):
         period_span *= 5
 
     bragg = c.add_ref(
-        dispersive_element(bragg=partial(ramped_chirped_bragg, period_span=period_span))
+        dispersive_element(bragg_spec=partial(bragg_ramped_chirped, period_span=period_span))
     )
 
     if bragg_mir:
@@ -390,9 +390,9 @@ def YFAv8(version="qswitch", multi=False):
 
     # Logos
     for x in [-1, 0, 1]:
-        c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, 0))
+        c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, 0))
         if version != "recycling" and x == -1:
-            c.add_ref(get_cal(width=200, layer=Layers.gold1)).move((x * 15e3, -2925))
+            c.add_ref(get_cal(width=200, layer=Layers.metal1)).move((x * 15e3, -2925))
 
 
     if version == "recycling" and multi:
@@ -417,7 +417,7 @@ def grating_tests():
             x = xx[i]
             dev = c.add_ref(
                 test_grating(
-                    device=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
+                    device_spec=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
                     reduce_etaloning=i // 3,
                     label=f"grating\nreduce_etaloning={i // 3}\n\nring\nmetal={metal_options[i % 3]}\ngap={gap_options[j]:.2f}"
                 )
@@ -431,8 +431,8 @@ def grating_tests():
             x = xx[i+6]
             dev = c.add_ref(
                 test_grating(
-                    grating=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
-                    device=ring_point,
+                    grating_spec=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
+                    device_spec=ring_point,
                     reduce_etaloning=False,
                     label=f"grating\nbias_period={bias[i]:.2f}\nbias_gap={bias[j]:.2f}"
                 )
