@@ -236,7 +236,7 @@ def test_xing():
                         ),
                     ),
                     pitch=(1000, 1e3/3),
-                    sweep=(None, {"test_device_num": np.arange(3)*3}),
+                    sweep=(None, {"test_device_num": np.flip(np.arange(3)*3)}),
                     label=name_ + f"\nwavelength={wl}\ns={s}",
                 )
             ).move((500*(2*i-1), 500*(2*j-1)))

@@ -798,7 +798,7 @@ if True:
                             cavity=None,
                             grating=partial(
                                 grating,
-                                bias_tooth=k*0.01,
+                                bias_period=k*0.01,
                                 bias_gap=l*0.01,
                             ),
                             name="gt"+_index2hex(k)+_index2hex(l)

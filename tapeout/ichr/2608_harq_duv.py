@@ -142,12 +142,12 @@ if real:
 else:
     phc1 = (5000, 3000)
     phc2 = (5000, 3000)
-phc1 = asml_metadata(phc1, "PhC", layer=(1,0))
-phc2 = asml_metadata(phc2, "PhC", layer=(1,0))
+phc1 = asml_metadata(phc1, "PhC_old", layer=(1,0))
+phc2 = asml_metadata(phc2, "PhC_new", layer=(1,0))
 
 # y = 13000. - 1750. - 250.
 fin.add_ref(phc1).move((3500., -13000+1300))
-fin.add_ref(phc2).rotate(90).move((0., 8300))
+fin.add_ref(phc2).rotate(-90).move((0., 8300))
 
 # Loss
 if real:

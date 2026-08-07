@@ -69,12 +69,6 @@ for polarity in ["pos", "neg"]:
     for i, wl, invdes_file in zip(range(2), [1.3, 1.55], ["gc_1300nm_invdes_f300.json", "gc_1550nm_invdes_f300.json"]):
         invdes = partial(load_component, invdes_dir, invdes_file)
 
-        # invdes_grating = partial(
-        #     grating,
-        #     # wavelength=wl,
-        #     layer=Layers.wg,
-        # )
-
         fin.add_ref(
             sweep(
                 partial(
