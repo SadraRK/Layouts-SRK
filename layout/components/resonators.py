@@ -10,6 +10,8 @@ from gdsfactory import logger
 
 from layout.core.layers import Layers
 from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
+from layout.core.ports import Port
+from layout.core.routing import connect
 
 
 # Physical constants and default parameters
@@ -219,8 +221,6 @@ def nonuniform_ring_racetrack_v3(width1: float = 1.2, width2: float = 1.2, ring_
 
     return c
 
-
-
 #Eulercurve Racetrack Resonator
 step=50
 
@@ -297,7 +297,6 @@ def racetrack(
             ).move(ring1_ref.center)
 
     # c.flatten()
-
     return c
 
 
@@ -380,7 +379,6 @@ def TestDeepRT():
 
             return c
 
-
 @gf.cell
 def ring_point(
     width_ring : float = 1.5,
@@ -446,5 +444,207 @@ def ring_point(
         port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=width_bus, orientation=-90*(i*2-1), layer=Layers.wg)
         # o1/o2 terminate the bus straight.
         port.info["pathlength"] = float(bus_length)
+
+    return c
+
+# length_ring in the spiral_ring function means the total ring length
+@gf.cell
+def spiral_ring(
+    width_ring: float = 1.5,
+    length_ring: float = 1000000,
+    spiral_spacing: float = 10,
+    length_contct_spiral: float = 50,
+    n_loops: int = 10,
+):
+    """
+    Creates a closed ring made from two identical spirals.
+
+    Parameters
+    ----------
+    length_ring:
+        Desired total length of the two spirals in µm.
+
+        The lengths of the extensions and connecting routes are ignored.
+    """
+
+    c = gf.Component()
+
+    cs = gf.CrossSection(
+        sections=[
+            gf.Section(
+                width=width_ring,
+                offset=0,
+                layer=Layers.wg,
+                port_names=("o1", "o2"),
+            ),
+        ],
+        radius=80,
+    )
+
+    # ---------------------------------------------------------
+    # 1. Generate two trial spirals
+    # ---------------------------------------------------------
+    trial_straight_1 = 100.0
+    trial_straight_2 = 200.0
+
+    trial_spiral_1 = gf.components.spiral(
+        length=trial_straight_1,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    trial_spiral_2 = gf.components.spiral(
+        length=trial_straight_2,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    # Actual optical path lengths of the trial spirals
+    trial_total_1 = float(trial_spiral_1.info["length"])
+    trial_total_2 = float(trial_spiral_2.info["length"])
+    # trial_total_1 = _measure_component_reference_length(trial_spiral_1)
+    # trial_total_2 = _measure_component_reference_length(trial_spiral_2)
+
+    # ---------------------------------------------------------
+    # 2. Find the linear relation:
+    #
+    # total_spiral_length = slope * straight_length + intercept
+    # ---------------------------------------------------------
+    slope = (
+        trial_total_2 - trial_total_1
+    ) / (
+        trial_straight_2 - trial_straight_1
+    )
+
+    intercept = trial_total_1 - slope * trial_straight_1
+
+    # Since there are two identical spirals
+    target_spiral_length = length_ring / 2
+
+    # Solve for the required straight-length input
+    required_straight_length = (
+        target_spiral_length - intercept
+    ) / slope
+
+    if required_straight_length <= 0:
+        raise ValueError(
+            f"Requested ring length {length_ring:.3f} µm is too short "
+            f"for n_loops={n_loops} and spacing={spiral_spacing} µm."
+        )
+
+    # ---------------------------------------------------------
+    # 3. Generate the final spiral
+    # ---------------------------------------------------------
+    spiral = gf.components.spiral(
+        length=required_straight_length,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    actual_spiral_length = float(spiral.info["length"])
+    actual_two_spiral_length = 2 * actual_spiral_length
+
+    # ---------------------------------------------------------
+    # 4. Add the two spiral references
+    # ---------------------------------------------------------
+    upper_ref = c << spiral
+    lower_ref = c << spiral
+
+    lower_ref.movey(
+        upper_ref.ymin
+        - length_contct_spiral
+        - lower_ref.ymax
+    )
+
+    up1 = upper_ref.ports["o1"]
+    up2 = upper_ref.ports["o2"]
+    lo1 = lower_ref.ports["o1"]
+    lo2 = lower_ref.ports["o2"]
+
+    dx = abs(
+        spiral.ports["o2"].center[0]
+        - spiral.ports["o1"].center[0]
+    )
+
+    # ---------------------------------------------------------
+    # 5. Add extensions and close the ring
+    #
+    # These lengths are intentionally ignored in length_ring.
+    # ---------------------------------------------------------
+    up1 = up1.extend(
+        dx + spiral_spacing,
+        add_to_component=c,
+    )
+
+    lo1 = lo1.extend(
+        dx,
+        add_to_component=c,
+    )
+
+    lo2 = lo2.extend(
+        spiral_spacing,
+        add_to_component=c,
+    )
+
+    connect(
+        up2,
+        lo1,
+        method="ata",
+        add_to_component=c,
+    )
+
+    connect(
+        up1,
+        lo2,
+        method="ata",
+        add_to_component=c,
+    )
+
+    # ---------------------------------------------------------
+    # 6. Add placement port
+    # ---------------------------------------------------------
+    ring_midpoint = (
+        c.xmax,
+        (up1.center[1] + lo2.center[1]) / 2,
+    )
+
+    c.add_port(
+        name="ring_coupler_center",
+        center=ring_midpoint,
+        width=width_ring,
+        orientation=180,
+        layer=Layers.wg,
+        port_type="placement",
+    )
+
+    # ---------------------------------------------------------
+    # 7. Save and print length information
+    # ---------------------------------------------------------
+    c.info["target_two_spiral_length"] = length_ring
+    c.info["actual_two_spiral_length"] = actual_two_spiral_length
+    c.info["single_spiral_length"] = actual_spiral_length
+    c.info["straight_length_input"] = required_straight_length
+    c.info["length_error"] = actual_two_spiral_length - length_ring
+
+    print("----- Spiral length calculation -----")
+    print(f"Trial 1 straight length:  {trial_straight_1:.3f} µm")
+    print(f"Trial 1 total length:     {trial_total_1:.3f} µm")
+    print(f"Trial 2 straight length:  {trial_straight_2:.3f} µm")
+    print(f"Trial 2 total length:     {trial_total_2:.3f} µm")
+    print(f"Slope:                    {slope:.6f}")
+    print(f"Intercept:                {intercept:.3f} µm")
+    print()
+    print(f"Target ring length:       {length_ring:.3f} µm")
+    print(f"Target per spiral:        {target_spiral_length:.3f} µm")
+    print(f"Required straight input:  {required_straight_length:.3f} µm")
+    print(f"Actual per spiral:        {actual_spiral_length:.3f} µm")
+    print(f"Actual two spirals:       {actual_two_spiral_length:.3f} µm")
+    print(
+        f"Two-spiral length error:  "
+        f"{actual_two_spiral_length - length_ring:.3f} µm"
+    )
 
     return c

@@ -5,9 +5,11 @@ import numpy as np
 from functools import partial
 
 import gdsfactory as gf
+# from gdsfactory.typings import CrossSectionSpec # Ran add it, maybe can be deleted (Not sure if you define your cross)
 
 from layout.core.layers import Layers
 from layout.core.ports import Port
+from layout.core.routing import connect
 
 # Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
@@ -184,3 +186,57 @@ def directional_coupler_straight(
         raise NotImplementedError(
             "directional_coupler_straight: dy= (fan-out to a target port "
             "separation) is not implemented; use angle_out= instead")
+    
+
+@gf.cell
+def mzi_coupler_4port(
+    layer=Layers.wg,
+    coupler_spec=directional_coupler,
+    arm_length: float = 200.0,
+    delta_length: float = 0.0,
+    # cross_section: CrossSectionSpec = "strip",
+) -> gf.Component:
+    """Four-port Mach-Zehnder coupler.
+
+    Ports:
+        o1: upper-left external port
+        o2: lower-left external port
+        o3: lower-right external port
+        o4: upper-right external port
+
+    The upper path can be used as the bus waveguide.
+    The lower path can be connected to a resonator.
+    """
+    c = gf.Component()
+
+    dc1 = c.add_ref(coupler_spec())
+    dc2 = c.add_ref(coupler_spec())
+
+    # Put the second directional coupler on the right.
+    dc2.dmove((arm_length, 0))
+
+    connect(dc1.ports["o4"], dc2.ports["o1"], method="ata", add_to_component=c)
+    connect(dc1.ports["o3"], dc2.ports["o2"], method="ata", add_to_component=c)
+     
+    # p = dc1.ports["o4"]
+
+    # p = p.extend(100, add_to_component=c)
+    # p = p.bend_south(add_to_component=c)
+
+    # External ports.
+    c.add_port("o1", port=dc1.ports["o1"])
+    c.add_port("o2", port=dc1.ports["o2"])
+    c.add_port("o3", port=dc2.ports["o3"])
+    c.add_port("o4", port=dc2.ports["o4"])
+
+    return c
+
+if __name__ == "__main__":
+    gf.gpdk.PDK.activate()
+
+    c = mzi_coupler_4port()
+
+    print(c.ports)      # Check ports
+    # print(c.references) # Check hierarchy
+
+    c.show()
