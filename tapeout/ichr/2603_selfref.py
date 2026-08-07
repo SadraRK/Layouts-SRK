@@ -23,7 +23,7 @@ import gdsfactory as gf
 gf.gpdk.PDK.activate()
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0] #+ f".v{version}"
+name = os.path.splitext(os.path.basename(__file__))[0] #+ f".v{version}"
 print(name)
 
 shape = (2e4, 2e4+4e3)
@@ -184,7 +184,8 @@ def selfref_set(**kwargs):
 
 fin = gf.Component("TOP")
 fname = name
-fname_out = "gds/" + fname + ".gds"
+fname_out = os.path.join("gds", name + ".gds")
+os.makedirs("gds", exist_ok=True)
 
 # Pattern outline
 fin.add_ref(gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0,0)))
