@@ -32,6 +32,36 @@
         "source": "/home/ichr/github/photonicspipeline-scratchpad/grating-coupler/finalized/ln300e150cSiO2w780",
         "note": "Stack and neff_slab from the 2D adjoint grating campaign; single_mode_width and bend_radius are placeholders pending a mode solve."
       }
+    },
+    "980nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.5
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.7221365994550826
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
+    },
+    "1064nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.7
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.6944776669725705
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
     }
   }
 }

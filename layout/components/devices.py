@@ -160,6 +160,95 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
     return component
 
 
+#: A segmented block names its per-segment length array; a coupler block names its one length.
+_SEGMENT_KEY = "L"
+
+
+def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
+    """Draw a two-rail device whose cross-section varies segment by segment.
+
+    The counterpart to :func:`render_design` for devices that are not one coupling length:
+    an adiabatic coupler or mode-evolution taper stores ``a`` (mean or first rail width),
+    ``b`` (the width asymmetry), a ``gap`` or ``spacing``, and a per-segment length array
+    ``L``. Any of the cross-section knobs may be a scalar (held) or an array (walked).
+
+    Unlike :func:`render_design` this needs no bend shape: the propagation axis is straight
+    and every turn the device makes is already in the swept ``gap``/``spacing``. So the rebuild
+    reproduces the designed geometry rather than substituting this library's fan-out, and the
+    only difference from the stored polygons is the outline sampling.
+
+    ``bias_width``/``bias_spacing`` keep their meanings from
+    :func:`layout.components.couplers.directional_coupler`: the width fattens each rail about
+    its own centre, the spacing moves the rails apart.
+    """
+    lengths = np.atleast_1d(np.asarray(design[_SEGMENT_KEY], dtype=float)).ravel()
+    if not lengths.size or not np.all(lengths > 0):
+        raise ValueError(
+            "Segmented design of {!r} needs a positive per-segment length array.".format(
+                element_name or "this element"))
+    n = lengths.size
+
+    def field(key, default=None):
+        if key not in design:
+            if default is None:
+                raise ValueError(
+                    "Segmented design of {!r} is missing {!r}.".format(
+                        element_name or "this element", key))
+            value = default
+        else:
+            value = design[key]
+        return np.broadcast_to(np.asarray(value, dtype=float).ravel(), (n,)).astype(float)
+
+    a, b = field("a"), field("b", 0.0)
+    if bool(np.all(field("differential_asymmetry", 0.0))):
+        first, second = a - b / 2, a + b / 2
+    else:
+        first, second = a, a + b
+    first = first + bias_width
+    second = second + bias_width
+
+    if "gap" in design:
+        pitch = (first + second) / 2 + field("gap") - bias_width
+    elif "spacing" in design:
+        pitch = field("spacing")
+    else:
+        raise ValueError(
+            "Segmented design of {!r} needs a gap or a spacing.".format(
+                element_name or "this element"))
+    pitch = pitch + bias_spacing
+
+    offset = field("oy", 0.0)
+    if bool(np.all(field("centered", 1.0))):
+        centre_1, centre_2 = offset - pitch / 2, offset + pitch / 2
+    else:
+        centre_1, centre_2 = offset, offset + pitch
+
+    # Sample the outline at segment centres and stop there, which is pp's ``crop_ends``: a
+    # segment states its cross-section at its middle, so the half-segment beyond the first and
+    # last centres is not geometry the device claims. Centre on the origin to match ``origin=0.5``.
+    # The result is a ribbon -- one edge out, the other back -- which is what a bias is arithmetic on.
+    edges = np.concatenate(([0.0], np.cumsum(lengths)))
+    x = 0.5 * (edges[:-1] + edges[1:])
+    x = x - 0.5 * (x[0] + x[-1])
+
+    component = gf.Component()
+    gds_layer = layers.layer(str(design.get("layer_name", "wg")))
+    rails = ((first, centre_1, "o1", "o3"),
+             (second, centre_2, "o2", "o4"))
+    for width, centre, west, east in rails:
+        upper = np.column_stack((x, centre + width / 2))
+        lower = np.column_stack((x[::-1], (centre - width / 2)[::-1]))
+        component.add_polygon(np.vstack((upper, lower)), layer=gds_layer)
+        for name, index, orientation in ((west, 0, 180.0), (east, -1, 0.0)):
+            component.add_port(name, center=(float(x[index]), float(centre[index])),
+                               width=float(width[index]), orientation=orientation,
+                               layer=gds_layer, port_type="optical")
+
+    logger.debug("rendered segmented design {!r}: {} segments, {:.3f} um long",
+                 element_name, n, float(x[-1] - x[0]))
+    return component
+
+
 def _arms(data, element_name):
     """Every ribbon in the payload, as ``(layer name, centres, halves, end port names)``."""
     ports = data.get("ports", {})
@@ -251,8 +340,12 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     if not data.get("polygons"):
         # No frozen geometry: either a parametric element, or a file with nothing in it at
         # all -- which used to load as ports and no polygons, silently drawing nothing.
-        if data.get("design"):
-            return render_design(data["design"], bias_width, bias_spacing, element_name)
+        design = data.get("design")
+        if design:
+            # A per-segment length array means a walked cross-section, not one coupling length.
+            renderer = (render_segments if np.asarray(design.get(_SEGMENT_KEY)).size > 1
+                        else render_design)
+            return renderer(design, bias_width, bias_spacing, element_name)
         raise ValueError(
             "Element {!r} carries neither polygons nor a design block, so there is nothing "
             "to draw.".format(element_name or "this element"))

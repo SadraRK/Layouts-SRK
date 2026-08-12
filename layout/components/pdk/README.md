@@ -164,6 +164,23 @@ must match the simulated one exactly, the element has to carry its polygons, as 
 An element with neither polygons nor a design block is an error — drawing nothing silently is the
 one failure a layout library must never have.
 
+#### Segmented blocks: a walked cross-section
+
+A device that is not one coupling length — an adiabatic coupler, a mode-evolution taper — stores
+its cross-section *per segment* instead: `a` (mean or first rail width), `b` (the width
+asymmetry), a `gap` or `spacing`, and a per-segment length array `L`. Any cross-section knob may
+be a scalar (held along the device) or an array (walked); `differential_asymmetry`, `centered` and
+`oy` carry their pp meanings. `layout.components.devices.render_segments` draws it, and
+`render_device` picks it over `render_design` when `L` has more than one entry.
+
+This block does **not** have the coupler block's caveat. Its propagation axis is straight and every
+turn the device makes is already in the swept `gap`, so there is no bend for the library to
+substitute: the rebuild reproduces the stored polygons exactly (`mux_780+1550nm_adiabatic` rebuilds
+to the same 389.3320 µm bounding box and the same four ports, to the last digit), rather than
+restyling them. The outline is sampled at segment centres and stops there, which is pp's
+`crop_ends`: a segment states its cross-section at its middle, so the half-segment past the first
+and last centres is not geometry the device claims.
+
 An imported 2×2 coupler is numbered the pp way — `o1`/`o3` on the lower guide — which is
 transposed from this library's `o3 = upper right`. Use `couplers.coupler_element(tech, stem, ...)`
 to get it in the library's convention, with `ll`/`ul`/`ur`/`lr` aliases, so it can stand in for

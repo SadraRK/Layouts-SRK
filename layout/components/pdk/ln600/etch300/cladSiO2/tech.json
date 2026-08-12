@@ -18,6 +18,36 @@
     "ring"
   ],
   "wavelengths": {
+    "780nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.5
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.9993394019865802
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
+    },
+    "980nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.6
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.927359738165225
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
+    },
     "1000nm": {
       "design": {
         "single_mode_width": {
@@ -31,6 +61,21 @@
       "provenance": {
         "source": "/home/ichr/github/photonicspipeline-scratchpad/grating-coupler/finalized/ln600e300cSiO2w1000",
         "note": "Stack and neff_slab from the 2D adjoint grating campaign; single_mode_width and bend_radius are placeholders pending a mode solve."
+      }
+    },
+    "1064nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.6
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.9007420560328976
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
       }
     },
     "1300nm": {
