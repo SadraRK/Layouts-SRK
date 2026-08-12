@@ -109,6 +109,8 @@ def test_grating(
     c1 = np.array(g1.center)
     c2 = np.array(g2.center)
 
+    d = None
+
     if device_spec is not None:
         d = c.add_ref(device_spec(**kwargs))
 
@@ -157,10 +159,10 @@ def test_grating(
                         connect(p1, ptop, add_to_component=c, **bend_kwargs)
                 else:
                     # Gratings stay entirely on the left side.
-                    bend_kwargs.setdefault("radius", 75)
-                    radius = bend_kwargs.get("radius", 75)
-                    base[0] -= 2 * radius
-                    # base[1] += padding
+                    bend_kwargs.setdefault("radius", 50)
+                    radius = bend_kwargs.get("radius", 50)
+                    base[0] -= 3 * radius
+                    base[1] += 2*padding
                     g1.move((base[0] - separation[0], base[1]))
                     g2.move((base[0], base[1] + separation[1]))
 
