@@ -20,6 +20,7 @@ def bragg(
     period=.407,
     duty_cycle=0.25,
     layer=Layers.wg,
+    markers=True,
 ):
     return bragg_ramped_chirped(
         width=width,
@@ -31,6 +32,7 @@ def bragg(
         period_span=0,
         duty_cycle=duty_cycle,
         layer=layer,
+        markers=markers,
     )
 
 @gf.cell
@@ -44,6 +46,7 @@ def bragg_ramped_chirped(
     period_span=.02,
     duty_cycle=0.25,
     layer=Layers.wg,
+    markers=True,
 ):
     c = gf.Component()
 
@@ -98,13 +101,13 @@ def bragg_ramped_chirped(
     for name in ("o1", "o2"):
         c.ports[name].info["pathlength"] = float(np.max(x) - np.min(x))
 
-    if True:
+    if markers:
         marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer)
 
         rampx = -np.min(x)
         mean = (np.max(x) + np.min(x)) / 2
 
-        for xpos in [0, mean, np.max(x) - rampx]:
+        for xpos in [0, np.max(x) - rampx]: # , mean
             for ypos in [-7, 7]:
                 c.add_ref(marker).move((xpos, ypos))
 

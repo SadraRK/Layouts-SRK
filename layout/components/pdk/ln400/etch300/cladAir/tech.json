@@ -29,40 +29,38 @@
         "neff_slab": 1.9791468120908664
       },
       "provenance": {
-        "source": "/home/ichr/github/photonicspipeline-scratchpad/grating-coupler/finalized/ln400e300cairw1000",
-        "note": "Stack and neff_slab from the 2D adjoint grating campaign; single_mode_width and bend_radius are placeholders pending a mode solve."
+        "source": "finalized/ln400e300cairw1000",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
       }
     },
     "1300nm": {
       "design": {
         "single_mode_width": {
-          "wg": 1.003
+          "wg": 0.67
         },
         "bend_radius": {
-          "min": 150.0
+          "min": 100
         },
         "neff_slab": 1.8960233530013122
       },
       "provenance": {
-        "source": "/home/ichr/github/photonicspipeline-scratchpad/grating-coupler/finalized/ln400e300cairw1300",
-        "note": "Stack and neff_slab from the 2D adjoint grating campaign; single_mode_width and bend_radius filled from the coupler mode solve (see single_mode_width_note).",
-        "single_mode_width_note": "TE single-mode width = 2nd-TE-mode slab cutoff (res40 MgOLN_e mode solve, n_slab~1.58161); bend_radius.min set to the coupler S-bend radius."
+        "source": "finalized/ln400e300cairw1300",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
       }
     },
     "1550nm": {
       "design": {
         "single_mode_width": {
-          "wg": 1.259
+          "wg": 0.8
         },
         "bend_radius": {
-          "min": 150.0
+          "min": 100
         },
         "neff_slab": 1.8332975055335528
       },
       "provenance": {
-        "source": "/home/ichr/github/photonicspipeline-scratchpad/grating-coupler/finalized/ln400e300cairw1550",
-        "note": "Stack and neff_slab from the 2D adjoint grating campaign; single_mode_width and bend_radius filled from the coupler mode solve (see single_mode_width_note).",
-        "single_mode_width_note": "TE single-mode width = 2nd-TE-mode slab cutoff (res40 MgOLN_e mode solve, n_slab~1.53947); bend_radius.min set to the coupler S-bend radius."
+        "source": "finalized/ln400e300cairw1550",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
       }
     }
   }
