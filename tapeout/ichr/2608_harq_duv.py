@@ -1,4 +1,5 @@
 import sys, os
+
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 import csv
 from functools import partial
@@ -8,6 +9,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core.markers import calipermarker
 from layout.core.layers import Layers
 from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
 
@@ -59,7 +61,7 @@ def device_pairs(devices, ground_widths=(1., 15.)):
 
 fin = gf.Component("BASE")
 
-real = True
+real = 2
 
 def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
     gds_path=f"gds/2608_harq_duv_{name}.gds"
@@ -89,7 +91,7 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
 
     dev1 = asml_metadata(dev, name, layer=layer, shrink=shrink)
 
-    print(dev1)
+    # print(dev1)
 
     return dev1
 
@@ -102,6 +104,7 @@ if True:
 
     devices = device_pairs(load_devices())#[-2:]
     pnc_pitch = [1, 5, 25]
+
 
     # SC patterns
     for i, (narrow, wide) in enumerate(devices):
@@ -124,6 +127,7 @@ if True:
         fin.add_ref(
             get_harq_gds(name=f"PnC_P{p}", layer=Layers.wg_doubleetch, shrink=(1000, 0))
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
+
 
 # PnC tests
 if real:
@@ -175,16 +179,54 @@ yfa = asml_metadata(yfa, "YFA", layer={Layers.wg, Layers.label})
 fin.add_ref(yfa).move((0, 300))
 
 # Tapered
-if False:
+if True:
     tapered = import_gds("gds/2608_tapered.gds")
+    tapered2 = import_gds("gds/2608_tapered_test.gds")
 else:
     tapered = (22000, 2000)
-tapered = asml_metadata(tapered, "Tapered", layer={Layers.wg, Layers.label})
+    tapered2 = (2000, 2000)
+tapered = asml_metadata(tapered, "Tapered", layer={Layers.wg, Layers.label}, shrink=(20e3, 4e3))
 fin.add_ref(tapered).move((0, -9500+300))
+tapered2 = asml_metadata(tapered2, "Tapered_Test", layer=Layers.wg, shrink=(40e3, 40e3))
+fin.add_ref(tapered2).move((9000, -9500+300-2000))
 
+@gf.cell
+def single_marker(marker=True):
+    name_ = "2608_harq" + ("_marker" if marker else "_blank")
+    c = gf.Component()
+
+    c.add_ref(
+        gf.components.rectangle(
+            size=(2000,2000),
+            centered=True,
+            layer=(0,0),
+        )
+    )
+
+    if marker:
+        c.add_ref(
+            calipermarker(layer1=Layers.wg, layer2=None)
+        )
+    else:
+        c.add_ref(
+            gf.components.rectangle(
+                size=(2000,2000),
+                centered=True,
+                layer=Layers.wg,
+            )
+        )
+
+    return c
 
 if True:
-    save_asml_mask(fin, "gds/2608_harq_duv.gds", name="2608_harq")
+    marker = asml_metadata(single_marker(marker=True), name="2608_harq_marker")
+    fin.add_ref(marker).move((-10e3, -11200))
+    marker2 = asml_metadata(single_marker(marker=False), name="2608_harq_blank")
+    fin.add_ref(marker2).move((0, 11800))
+
+if True:
 
     if real == 2:
         save_asml_mask(fin, "gds/2608_harq_duv_compiled.gds", name="2608_harq", compile=True)
+    else:
+        save_asml_mask(fin, "gds/2608_harq_duv.gds", name="2608_harq")

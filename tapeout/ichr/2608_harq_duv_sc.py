@@ -139,13 +139,30 @@ def resonator_pair_chip(
     grating_400_300 = partial(
         load_component,
         "ln400/etch300/cladAir",
-        "gc_1300nm_invdes_f300.json",
+        "gc_1300nm_invdes_f250.json",
     )
     grating_600_500 = partial(
         load_component,
         "ln600/etch500/cladAir",
-        "gc_1300nm_invdes_f300.json",
+        "gc_1300nm_invdes_f250.json",
     )
+
+    coupler_400_300 = partial(
+        load_component,
+        "ln400/etch300/cladAir",
+        "dc_1300nm_magic_f476_TE.json",
+    )
+    coupler_600_500 = partial(
+        load_component,
+        "ln600/etch500/cladAir",
+        "dc_1300nm_magic_f384_TE.json",
+    )
+
+    gratings = {
+        400: grating_400_300,
+        300: grating,
+        600: grating_600_500,
+    }
 
 
     # MZI sweeps
@@ -169,12 +186,18 @@ def resonator_pair_chip(
                         test_grating,
                         device_spec=partial(
                             mzi,
+                            coupler_spec=partial(
+                                (coupler_400_300 if version == 400 else coupler_600_500),
+                                # bias_width=bias_width,
+                                # bias_spacing=bias_spacing,
+                            ),
                             type="vertical",
-                            distance=130,
+                            distance=140,
                             unbalance_length=200,
                             unbalance_width=1.0,
                             bend_kwargs=dict(radius=40, taper_length=10, method="ata"),
                         ),
+                        grating_spec=(grating_400_300 if version == 400 else grating_600_500),
                         ports=("o2", "o3"),
                         bend_kwargs=dict(radius=40, taper_length=10),
                     ),
@@ -213,10 +236,10 @@ def resonator_pair_chip(
             N = 5
             M = 9
 
-            bias_period = np.arange(N) * .05
-            bias_period -= np.mean(bias_period)
+            bias_tooth = np.arange(N) * .02
+            bias_tooth -= np.mean(bias_tooth)
 
-            bias_gap = np.arange(M) * .05
+            bias_gap = np.arange(M) * .02
             bias_gap -= np.mean(bias_gap)
 
             c.add_ref(
@@ -224,11 +247,12 @@ def resonator_pair_chip(
                     partial(
                         test_grating,
                         device_spec=None,
+                        grating_spec=gratings[version],
                         ports=("o2", "o1"),
                         bend_kwargs=dict(radius=60),
                     ),
                     pitch=(200, 200),
-                    sweep=({"bias_period": bias_period}, {"bias_gap": bias_gap}),
+                    sweep=({"bias_tooth": bias_tooth}, {"bias_gap": bias_gap}),
                     label=f"Grating\nversion={version}nm",
                 )
             )
@@ -237,7 +261,7 @@ def resonator_pair_chip(
 
         grating_sweeps = (
             (400, (-2400, 0)),
-            (500, (0, 0)),
+            (300, (0, 0)),
             (600, (2400, 0)),
         )
 
@@ -259,6 +283,7 @@ def resonator_pair_chip(
                             test_grating,
                             device_spec=partial(
                                 ring_point,
+                                bus_width=0.5,
                                 width=1.0,
                                 metal=metal,
                                 metal_width=1.0,

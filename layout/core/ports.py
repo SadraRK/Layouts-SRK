@@ -32,7 +32,8 @@ Duck-typing is used throughout: directions (``bend_towards``, the factory,
 ``copy``) accept an angle in degrees, a 2-vector or a Port; points
 (``measure``, ``rotate`` centers, ``copy(center=...)``) accept a Port or
 ``(x, y)``; ``get_intersection`` accepts a ``(point, direction)`` ray; a bare
-number for ``bend`` means an euler bend of that radius.
+number for ``bend`` means an euler bend of that radius (and ``radius=`` on
+any ``bend_*`` overrides whatever radius that bend resolves to).
 
 Drawing helpers accumulate traversed length on the returned port as
 ``port.info["pathlength"]`` (read it via the ``pathlength`` property; it is
@@ -558,10 +559,23 @@ def extend_to(port, other=None, *, x=None, y=None, allow_backwards=False, **kwar
     return extend(port, d, **kwargs)
 
 
+def _with_radius(bend, radius: float):
+    """*bend* with its ``radius=`` overridden.
+
+    Flattened rather than nested (``partial(partial(f, radius=200),
+    radius=50)`` resolves correctly but hides the effective radius from the
+    ``keywords["radius"]`` lookups that read a factory's baked radius).
+    """
+    if isinstance(bend, partial):
+        return partial(bend.func, *bend.args, **{**bend.keywords, "radius": radius})
+    return partial(bend, radius=radius)
+
+
 def bend_towards(
     port,
     orientation: float = 0,
     bend=None,
+    radius: "float | None" = None,
     direction_override: int = 0,
     add_to_component: "gf.Component | None" = None,
     cross_section: CrossSectionSpec = None,
@@ -590,6 +604,12 @@ def bend_towards(
         number means "the default Euler bend with this radius".  ``None``
         (default) uses the port's bound bend (see `bind`), falling back to
         an Euler bend of radius 200.
+    radius : float OR None
+        Bend radius.  When not ``None`` it overrides the radius of whatever
+        *bend* resolves to (the explicit factory, the port's bound bend or
+        the default), so a chain can keep one bend factory and vary its
+        radius per call; ``None`` (default) leaves the factory's own radius
+        alone.  Raises if *bend* is a factory that takes no ``radius``.
     direction_override : int
         When non-zero, forces the turn direction (+1 left / CCW, -1 right /
         CW) instead of computing it automatically from *orientation*.
@@ -612,6 +632,11 @@ def bend_towards(
     if np.isscalar(bend):
         # Duck-typed: a bare number is a bend radius for the default euler.
         bend = partial(gf.components.bend_euler_all_angle, radius=float(bend))
+    if radius is not None:
+        if float(radius) <= 0:
+            raise ValueError(
+                f"bend_towards: radius must be positive, got {radius!r}")
+        bend = _with_radius(bend, float(radius))
     if cross_section is None:
         cross_section = _bound_value(port, "bind_cross_section")
 

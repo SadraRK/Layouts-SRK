@@ -162,9 +162,10 @@ def mzi(
             for i, (p1, p2) in enumerate(pairs):
                 for j, p in enumerate((p1, p2)):
                     if i == 1: p = p.extend(ddy/2, add_to_component=c)
-                    p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=c)
-                    p = p.extend((unbalance_length[i] or 0)/2, add_to_component=c)
-                    p = p.extend(unbalance_taper, new_width=coupler_width, add_to_component=c)
+                    if True: # unbalance_length[i]:
+                        p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=c)
+                        p = p.extend((unbalance_length[i] or 0)/2, add_to_component=c)
+                        p = p.extend(unbalance_taper, new_width=coupler_width, add_to_component=c)
 
                     pairs[i][j] = p
 

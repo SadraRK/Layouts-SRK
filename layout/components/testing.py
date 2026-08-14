@@ -85,6 +85,7 @@ def test_grating(
     ports=None, # ("o1", "o2")
     separation=(-50, 50),
     shape=None,
+    shift_grating_x=0,
     label: str = "test_grating",
     bend_kwargs={},
     **kwargs,
@@ -126,7 +127,8 @@ def test_grating(
         if shape is None:
             if p1.orientation == 180 and p2.orientation == 180:
                 # Device is pointing towards the left so gratings all go on the left.
-                g1.connect("o1", p2, allow_width_mismatch=True)
+                g1.connect("o1", p2.extend(10), allow_width_mismatch=True)
+                connect(g1.ports["o1"], p2, method="linear", add_to_component=c, **bend_kwargs)
                 g2.move(np.array(g1.center) - c1 + np.array(separation))
                 connect(g2.ports["o1"], p1, add_to_component=c, **bend_kwargs)
 
@@ -161,7 +163,7 @@ def test_grating(
                     # Gratings stay entirely on the left side.
                     bend_kwargs.setdefault("radius", 50)
                     radius = bend_kwargs.get("radius", 50)
-                    base[0] -= 3 * radius
+                    base[0] -= 3 * radius - shift_grating_x
                     base[1] += 2*padding
                     g1.move((base[0] - separation[0], base[1]))
                     g2.move((base[0], base[1] + separation[1]))

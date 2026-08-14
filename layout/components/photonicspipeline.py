@@ -94,11 +94,14 @@ def _render(renderer, params, kwargs, stem, **fixed):
 
 
 def _cache_suffix(kwargs):
-    """Name-safe spelling of renderer overrides: two biases must be two cells, not one reused."""
-    if not kwargs:
-        return ""
-    return "_" + "_".join("{}{}".format(k, v).replace("-", "m").replace(".", "p")
-                          for k, v in sorted(kwargs.items()))
+    """Name-safe spelling of renderer overrides: two biases must be two cells, not one reused.
+
+    A zero (or ``None``) option is the renderer's own default, so it names the plain cell
+    rather than a second copy of it -- ``coupler_element`` and the sweep helpers pass every
+    bias on every call, and an unbiased placement should not mint ``..._bias_width0``.
+    """
+    return "".join("_{}{}".format(k, v).replace("-", "m").replace(".", "p")
+                   for k, v in sorted(kwargs.items()) if v)
 
 
 def load_element(pdk_name, element_name, **kwargs):

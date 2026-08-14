@@ -148,32 +148,32 @@ def test_dc_grating():
         "600/300/1500nm" : [
             "ln600/etch300/cladSiO2",
             "gc_1550nm_invdes_f300_bw100.json",
-            "dc_1550nm_analytic_f547_TE_magic.json",
+            "dc_1550nm_magic_f547_TE.json",
         ],
         "600/300/1300nm" : [
             "ln600/etch300/cladSiO2",
             "gc_1300nm_invdes_f250_bw100.json",
-            "dc_1300nm_analytic_f380_TE_magic.json",
+            "dc_1300nm_magic_f380_TE.json",
         ],
         "600/300/1000nm" : [
             "ln600/etch300/cladSiO2",
             "gc_1000nm_invdes_f250_bw100.json",
-            "dc_1064nm_analytic_f385_TE_magic.json",
+            "dc_1064nm_magic_f385_TE.json",
         ],
         "600/300/780nm" : [
             "ln600/etch300/cladSiO2",
             "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_analytic_f367_TE_magic.json",
+            "dc_780nm_magic_f367_TE.json",
         ],
         # "300/150/1000nm" : [
         #     "ln300/etch150/cladSiO2",
         #     "gc_1000nm_invdes_f200.json",
-        #     "dc_1000nm_magic_f292_TE.json",
+        #     "dc_1000nm_f292_TE.json",
         # ],
         "300/150/780nm" : [
             "ln300/etch150/cladSiO2",
             "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_analytic_f292_TE_magic.json",
+            "dc_780nm_magic_f292_TE.json",
         ],
     }
 
@@ -182,14 +182,18 @@ def test_dc_grating():
 
     c.add_ref(get_chip_outline(chip_shape=(2e3, 6e3), name=name_))
 
+    l = 0
+
     for j, (name__, (invdes_dir, invdes_file, directional_coupler_file)) in enumerate(pdk.items()):
         invdes = partial(load_component, invdes_dir, invdes_file)
         if callable(directional_coupler_file):
             coupler = directional_coupler_file
+            unbalance_length = 120
         else:
-            # coupler = partial(load_component, invdes_dir, directional_coupler_file)
+            coupler = partial(load_component, invdes_dir, directional_coupler_file)
+            unbalance_length = 300
             # coupler = None
-            coupler = directional_coupler_straight
+            # coupler = directional_coupler_straight
 
         # XX = np.arange(2) * 400.
         # XX -= np.mean(XX)
@@ -197,14 +201,27 @@ def test_dc_grating():
         YY = np.arange(5) * 200.
         YY -= np.mean(YY)
 
+        dd = np.arange(-1, 3) * .1
+
+        da = np.arange(5) * .05
+        da -= np.mean(da)
+
         for i, xx in enumerate(XX):
             for k, yy in enumerate(YY):
+                bias_width = da[k]
+                bias_spacing = dd[i]
                 c.add_ref(
                     test_grating(
                         device_spec=partial(
                             partial(
                                 mzi,
-                                coupler_spec=coupler,
+                                coupler_spec=partial(
+                                    coupler,
+                                    bias_width=bias_width,
+                                    bias_spacing=bias_spacing,
+                                ),
+                                unbalance_length=unbalance_length,
+                                unbalance_width=0.8,
                             ),
                             type="vertical",
                             bend_kwargs=dict(radius=50, taper_length=10, method="ata"),
@@ -212,9 +229,17 @@ def test_dc_grating():
                         grating_spec=invdes,
                         ports=("o2", "o3"),
                         bend_kwargs={"radius": 50, "taper_length": 10},
-                        label=name_ + f"\nwavelength={name__}\n",
+                        label=(
+                            name_ +
+                            f"\nwavelength={name__}"
+                            f"\nunbalance={unbalance_length}"
+                            f"\ndev={l}"
+                            f"\nbias_width={bias_width}"
+                            f"\nbias_spacing={bias_spacing}"
+                        )
                     )
                 ).move((xx, yy+Y[j]))
+                l += 1
 
         # Gratings
         for s in [-1, 1]:

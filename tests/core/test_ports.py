@@ -288,6 +288,33 @@ class TestInstalledMethods:
             d300 = np.linalg.norm(np.array(r300.center) - np.array(p.center))
             assert d300 > 2 * d100  # bigger radius -> bigger bend footprint
 
+        with subtests.test("radius= overrides the bend's own radius"):
+            fac = partial(gf.components.bend_circular_all_angle, radius=150)
+            baked = p.bend_towards(orientation=90, bend=fac)
+            forced = p.bend_towards(orientation=90, bend=fac, radius=300)
+            direct = p.bend_towards(
+                orientation=90,
+                bend=partial(gf.components.bend_circular_all_angle, radius=300))
+            assert forced.pathlength == pytest.approx(direct.pathlength)
+            assert forced.pathlength > baked.pathlength
+            np.testing.assert_allclose(forced.center, direct.center, atol=1e-6)
+            # also over a scalar bend and over the default
+            assert (p.bend_towards(orientation=90, bend=100, radius=300).pathlength
+                    == pytest.approx(p.bend_towards(orientation=90, radius=300).pathlength))
+            with pytest.raises(ValueError, match="radius must be positive"):
+                p.bend_towards(orientation=90, radius=0)
+
+        with subtests.test("cardinal and relative bends take radius="):
+            for turn in (p.bend_west, p.bend_east, p.bend_north, p.bend_south):
+                small = turn(radius=50)
+                big = turn(radius=200)
+                assert np.mod(small.orientation, 360) == pytest.approx(
+                    np.mod(big.orientation, 360))
+                # rel tolerance: the drawn bend snaps to the layout grid
+                assert big.pathlength == pytest.approx(4 * small.pathlength, rel=1e-3)
+            assert (p.bend_by(45, radius=200).pathlength
+                    == pytest.approx(4 * p.bend_by(45, radius=50).pathlength, rel=1e-3))
+
         with subtests.test("cardinal and relative bends"):
             assert np.mod(p.bend_east().orientation, 360) == pytest.approx(0)
             assert np.mod(p.bend_west().orientation, 360) == pytest.approx(180)

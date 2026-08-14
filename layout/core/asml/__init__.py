@@ -117,8 +117,10 @@ def save_asml_mask(component, filename, name="ASML", compile=False, rotate=False
             mask.rotate(-90)
         mask.flatten(merge=False)
         mask.remove_layers(ignore_layers)
+        mask.remove_layers([l for l in mask.layers if l[1] != 0])
+        mask.labels = []
         mask.remap_layers({
-            l : layer for l in mask.layers# if l not in ignore_layers
+            l : layer for l in mask.layers # if l[1] == 0
         })
         # mask.add_ref(mask.)
         mask.transform(kf.kdb.DCplxTrans(4.0, 0.0, False, 0.0, 0.0))
