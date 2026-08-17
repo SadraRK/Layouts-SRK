@@ -77,10 +77,13 @@ def _import_logo(filename, width=None, layer=Layers.wg):
 def get_cal(width=100, layer=Layers.metal1):
     return _import_logo("cal.gds", layer=layer, width=width)
 
-
 @gf.cell
 def get_mj(width=None, layer=Layers.wg):
     return _import_logo("mj.gds", layer=layer, width=width)
+
+@gf.cell
+def get_alp(width=None, layer=Layers.wg):
+    return _import_logo("alp.gds", layer=layer, width=width)
 
 @gf.cell
 def get_harq(width=None, layer=None):

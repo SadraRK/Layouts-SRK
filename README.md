@@ -14,19 +14,8 @@ Some of the older ones might not be compatible with the current version of `gdsf
 ## Features beyond `gdsfactory`
 
 
-(1) Connecting two devices with minimal effort.
+### Connecting two devices with minimal effort.
 
-```
-import gdsfactory as gf
-from layout.core.routing import connect
-
-c = gf.Component()
-
-dev1 = c.add_ref(my_device1())
-dev2 = c.add_ref(my_device2())
-
-connect(dev1.ports["o1"], dev2.ports["o1"], method="ata", add_to_component=c)
-```
 Supports the following 'methods' of connection (which sometimes fall back to each other):
 - ``"intersection"`` - rounds the intersection of the two ports.
 - ``"ata"`` - arc-tangent-arc (fixed radius).
@@ -34,11 +23,25 @@ Supports the following 'methods' of connection (which sometimes fall back to eac
 - ``"circular"`` - connects with two arcs of variable radius.
 - ``"spline"`` - bezier spline.
 - ``"manhattan"`` - connects with horizontal and vertical segments.
-- ``"linear"`` - doesn't round the curves, just connects the two ports with a straight line.
+- ``"linear"`` - doesn't round curves, just connects the two ports with a straight line.
 
-(2) Freeform drawing of waveguides. The `layout.core.ports` module upgrades all `gdsfactory` ports with additional features.
-Bend radius and other customizations can be specified by passing additional keyword arguments.
+```python
+import gdsfactory as gf
+from layout.core.routing import connect
+
+c = gf.Component()
+
+# Add device references, these contain port information.
+dev1 = c.add_ref(my_device1())
+dev2 = c.add_ref(my_device2())
+
+# Connect the devices with the arc-tangent-arc method.
+connect(dev1.ports["o1"], dev2.ports["o1"], method="ata", add_to_component=c)
 ```
+### Freeform drawing of waveguides.
+The `layout.core.ports` module upgrades all `gdsfactory` ports with additional features.
+Bend radius and other customizations can be specified by passing additional keyword arguments.
+```python
 import gdsfactory as gf
 from layout.core.ports import Port
 
