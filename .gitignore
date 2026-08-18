@@ -14,6 +14,9 @@ results/
 !layout/core/logos/*
 !layout/core/asml/2025_ucb_asml_template_external.gds
 
+# .csv for 2608.HARQ tapeout.
+!layout/tapeout/ichr/resonator_devices_combined.csv
+
 # MacOS
 *.DS_Store
 
