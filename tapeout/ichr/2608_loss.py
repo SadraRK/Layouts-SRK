@@ -17,7 +17,7 @@ from layout.core.logos import get_cal, get_mj
 name = __file__.split("/")[-1].split(".")[0]
 print(name)
 
-gf.gpdk.PDK.activate()
+#gf.gpdk.PDK.activate()
 
 for polarity in ["pos", "neg"]:
     name_ = name
@@ -98,4 +98,4 @@ for polarity in ["pos", "neg"]:
         )
         fin.name = name_
 
-    fin.write_gds(f"gds/{name_}.gds")
+    fin.write_gds(os.path.join(f"gds", f"{name_}.gds"))
