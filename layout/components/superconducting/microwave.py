@@ -8,17 +8,17 @@ import gdsfactory as gf
 
 from layout.core.layers import Layers
 
-from layout.components.rf import get_rf_cross_section
+from layout.components.rf import get_rf_crosssection
 
 
-feed_crosssection = get_rf_cross_section(
+feed_crosssection = get_rf_crosssection(
     width=160,  # Was 63 for Al, Ahmet simulations show that 160 is better for NbTiN
     gap=5.6,
     ground=150,
     layer=Layers.metal1,
 )
 
-resonator_crosssection = get_rf_cross_section(
+resonator_crosssection = get_rf_crosssection(
     width=1,
     gap=5,
     ground=1,
@@ -198,7 +198,7 @@ def klopfenstein_taper(
             center=(x[i], 0),
             orientation=orientation,
             port_type="electrical",
-            cross_section=get_rf_cross_section(
+            cross_section=get_rf_crosssection(
                 width=gf.snap.snap_to_grid2x(w[i]),      # ports must sit on the 2 nm grid
                 gap=gp[i],
                 ground=gf.snap.snap_to_grid2x(g[i]),

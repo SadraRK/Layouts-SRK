@@ -59,9 +59,10 @@ from layout.core.ports import (
     _split_angle, get_pathlength,
 )
 
-bend_euler = partial(gf.components.bend_euler_all_angle, angular_step=1)
+bend_euler = partial(gf.components.bend_euler_all_angle) #, angular_step=1)
 bend_circular = partial(gf.components.bend_circular_all_angle, angular_step=1)
-bend_default = bend_circular
+# bend_default = bend_circular
+bend_default = bend_euler
 
 
 # A straight fill is only drawn when the ports are anti-parallel and collinear
@@ -178,6 +179,9 @@ def connect_intersection(
         baked = getattr(bend, "keywords", {}).get("radius")
         if baked is not None:
             radius = float(baked)
+    # An explicit radius= (forwarded to bend_towards) overrides the bend's own.
+    if kwargs.get("radius") is not None:
+        radius = float(kwargs["radius"])
 
     warnings.warn(
         f"connect_intersection: falling back to connect_ata "
@@ -1285,8 +1289,9 @@ def _place_segments(
         # accumulated pathlength, matching extend/bend_towards/route_to.
         _copy_info(port1.info, end_port.info)
         end_port.info["pathlength"] = get_pathlength(port1) + float(path.length())
-        c.add_port("o1", port=port1)
-        c.add_port("o2", port=end_port)
+        # add_ports (not add_port): Component.add_port(port=...) rebuilds a
+        # bare DPort and drops everything just stashed in end_port.info.
+        c.add_ports([port1.copy(name="o1"), end_port.copy(name="o2")])
         c.info["length"] = float(path.length())
         return c
 
@@ -1349,8 +1354,8 @@ def _place_segments(
     # o2 continues port1's chain (info + accumulated pathlength).
     _copy_info(port1.info, end_port.info)
     end_port.info["pathlength"] = get_pathlength(port1) + float(total)
-    c.add_port("o1", port=port1)
-    c.add_port("o2", port=end_port)
+    # add_ports (not add_port): see the note in the tapering branch above.
+    c.add_ports([port1.copy(name="o1"), end_port.copy(name="o2")])
     c.info["length"] = float(total)
     return c
 

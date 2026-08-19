@@ -10,8 +10,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
 from layout.components.resonators import racetrack, ring_point
@@ -234,7 +234,7 @@ def YFAv8(version="qswitch", multi=False):
         period_span *= 5
 
     bragg = c.add_ref(
-        dispersive_element(bragg_spec=partial(ramped_chirped_bragg, period_span=period_span))
+        dispersive_element(bragg_spec=partial(bragg_ramped_chirped, period_span=period_span))
     )
 
     if bragg_mir:

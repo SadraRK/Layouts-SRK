@@ -8,10 +8,8 @@ from layout.components.resonators import (
     path,
     coupler_pulley,
     nonuniform_ring_racetrack_v4,
-    nonuniform_ring_racetrack_v3,
     racetrack,
     ring_point,
-    TestDeepRT,
 )
 from layout.core.layers import Layers
 from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
@@ -65,14 +63,6 @@ class TestResonators:
             long = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=200, taper_length=30, radius=40).dbbox()
             assert (long.right - long.left) > (short.right - short.left)
 
-    def test_nonuniform_ring_racetrack_v3(self, subtests):
-        # v3 builds its straights from a strip cross_section so the o1/o2 ports survive.
-        with subtests.test("returns component with geometry"):
-            assert_valid_component(nonuniform_ring_racetrack_v3(**_V_KW))
-
-        with subtests.test("has l/r/u/d ports"):
-            assert_has_ports(nonuniform_ring_racetrack_v3(**_V_KW), "l", "r", "u", "d")
-
     def test_racetrack(self, subtests):
         base = dict(radius=80, taper_length=50, coupler_length=20)
         with subtests.test("returns component with geometry and o1/o2 ports"):
@@ -81,8 +71,8 @@ class TestResonators:
             assert_has_ports(c, "o1", "o2")
 
         with subtests.test("deep adds via and doubleetch layers"):
-            shallow = {tuple(l) for l in racetrack(**base, deep=False).layers}
-            deep = {tuple(l) for l in racetrack(**base, deep=True).layers}
+            shallow = {tuple(l) for l in racetrack(**base, deep_etch=False).layers}
+            deep = {tuple(l) for l in racetrack(**base, deep_etch=True).layers}
             assert tuple(Layers.via) in deep and tuple(Layers.wg_doubleetch) in deep
             assert tuple(Layers.via) not in shallow
 
@@ -107,10 +97,6 @@ class TestResonators:
 
         with subtests.test("metal>0 adds gold"):
             assert tuple(Layers.metal1) in {tuple(l) for l in ring_point(radius=80, metal=10).layers}
-
-    def test_TestDeepRT(self, subtests):
-        with subtests.test("builds via v4 (v5 never existed)"):
-            assert isinstance(TestDeepRT(), gf.Component)
 
     def test_pathlengths(self, subtests):
         with subtests.test("path end ports report the strip length; helpers stay 0"):
@@ -142,15 +128,6 @@ class TestResonators:
             assert c.info["length"] == pytest.approx(expected, rel=1e-3)
             for port in c.ports:
                 assert port.pathlength == 0  # floating placement helpers
-
-        with subtests.test("v3 ring stamps the exact drawn loop length on info"):
-            c = nonuniform_ring_racetrack_v3(**_V_KW)
-            bend = gf.components.bend_euler(
-                radius=_V_KW["radius"], angle=180, p=1,
-                width=_V_KW["width1"], layer=Layers.ring)
-            expected = (2 * _V_KW["ring_x_len"] + 2 * bend.info.length
-                        + 4 * _V_KW["taper_length"])
-            assert c.info["length"] == pytest.approx(expected, rel=1e-3)
 
         with subtests.test("ring_point bus ports report the bus length"):
             c = ring_point(radius=80, bus_length=150)

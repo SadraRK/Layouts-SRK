@@ -54,8 +54,10 @@ def q_switch(
     connect_bend = partial(gf.components.bend_euler, radius=(dcy_full)/2, p=.1)
     pl_common.append(connect_intersection(c, dc1.ports["lr"], dc2.ports["ur"], bend=connect_bend))
 
-    c.add_port("in", port=dc1.ports["ur"], layer=Layers.wg)
-    c.add_port("out", port=dc2.ports["lr"], layer=Layers.wg)
+    # add_ports (not add_port): Component.add_port(port=...) rebuilds a bare
+    # DPort and drops the accumulated pathlength in .info.
+    c.add_ports([dc1.ports["ur"].copy(name="in", layer=Layers.wg),
+                 dc2.ports["lr"].copy(name="out", layer=Layers.wg)])
 
     # Modulator DC side
     dc2_inside = dc2.ports["ul"].bend_by(-10, add_to_component=c)
@@ -222,10 +224,9 @@ def recycler(
 
     logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
 
-    c.add_port("ul", port=dc1.ports["ul"])
-    c.add_port("ll", port=dc1.ports["ll"])
-    c.add_port("ur", port=dc2.ports["ur"])
-    c.add_port("lr", port=dc2.ports["lr"])
+    # add_ports (not add_port): see the note in q_switch.
+    c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
+                 dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr")])
 
     return c
 

@@ -11,8 +11,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
@@ -55,57 +55,57 @@ for row in range(rows):
     for col in range(cols):
         rect_duty = (0.5 + 0.05 * col)
         cell_name = f"D({row},{col})_duty={rect_duty}"
-        
+
         if row == 0:
             device_cell = pad_electrode_metal(
-                range_x=(-700, 700), 
-                period=base_period, 
+                range_x=(-700, 700),
+                period=base_period,
                 name=cell_name,
                 pad_offset=((row%2*(-1))*200 + 100, 0),
                 center_rect_duty = rect_duty
             )
         elif row == 1:
             device_cell = ppln_electrode_metal(
-                range_x=(-700, 700), 
-                period=base_period, 
+                range_x=(-700, 700),
+                period=base_period,
                 name=cell_name,
                 pad_offset=((row%2*(-1))*200 + 100, 0),
                 center_rect_duty = rect_duty
             )
         elif row < 5:
             device_cell = ppln_electrode(
-                range_x=(-700, 700), 
-                period=base_period, 
+                range_x=(-700, 700),
+                period=base_period,
                 name=f"D({row},{col})",
                 pad_offset=((row%2*(-1))*200 + 100, 0)
             )
         elif row < 12:
             device_cell = ppln_electrode_metal(
-                range_x=(-700, 700), 
-                period=base_period, 
+                range_x=(-700, 700),
+                period=base_period,
                 name=cell_name,
                 pad_offset=((row%2*(-1))*200 + 100, 0),
                 center_rect_duty = rect_duty
             )
         else:
             device_cell = pad_electrode_metal(
-                range_x=(-700, 700), 
-                period=base_period, 
+                range_x=(-700, 700),
+                period=base_period,
                 name=cell_name,
                 pad_offset=((row%2*(-1))*200 + 100, 0),
                 center_rect_duty = rect_duty
             )
-        
+
         # Instantiate a reference, rotate the entire assembly, and move to grid spot
         device_ref = dev.add_ref(device_cell)
         device_ref.move((dx * col, dy * row - col * stagger))
-        
+
         # Track reference
         device_refs.append(device_ref)
 
 title_text = fname_out  # Change this to your desired title
 font_size = 100                 # Adjust font size as needed
-text_layer = Layers.title 
+text_layer = Layers.title
 
 # Create the text component
 title_comp = gf.components.text(text=title_text, size=font_size, layer=text_layer)

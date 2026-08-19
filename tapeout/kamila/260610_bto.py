@@ -11,8 +11,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
@@ -46,21 +46,21 @@ def edge_coupler(length=1000, width=3):
 # GENERATE ELECTRODE WITH CENTERED WAVEGUIDE
 def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
     """
-    Creates a flat component containing the electrode and a straight 
+    Creates a flat component containing the electrode and a straight
     waveguide running directly through its horizontal center axis.
     """
     c = gf.Component()
-    
+
     # 1. Add the electrode (spans from x = -700 to 700, total length 1400)
     electrode_ref = c.add_ref(ppln_electrode(range_x=(-700, 700), period=base_period, name=name))
-    
+
     # 2. Add a straight waveguide through the center
     c.add_ref(gf.components.rectangle(size=(wg_length, wg_width), centered=True, layer=Layers.wg))
-    
+
     # 3. Add ports to the waveguide ends so we can track their positions after transformation
     c.add_port(name="o1", center=(-wg_length/2, 0), orientation=180, width=wg_width, layer=Layers.wg)
     c.add_port(name="o2", center=(wg_length/2, 0), orientation=0, width=wg_width, layer=Layers.wg)
-    
+
     return c
 
 
@@ -91,20 +91,20 @@ for row in range(rows):
     angle = ((row) / (rows-1)) * 90
     for col in range(cols):
         cell_name = f"a{angle:.1f}_test_{row}_{col}"
-        
+
         # Build the combined device (Electrode + Waveguide centered)
         device_cell = make_device_with_waveguide(
-            base_period=base_period, 
-            name=cell_name, 
-            wg_width=wg_width, 
-            wg_length=1800  
+            base_period=base_period,
+            name=cell_name,
+            wg_width=wg_width,
+            wg_length=1800
         )
-        
+
         # Instantiate a reference, rotate the entire assembly, and move to grid spot
         device_ref = dev.add_ref(device_cell)
         device_ref.rotate(angle)
         device_ref.move((dx * col, dy * row - col * stagger))
-        
+
         # Track reference
         device_refs.append(device_ref)
 
@@ -113,38 +113,38 @@ chip.add_ref(dev)
 
 # --- GENERATE AN EDGE COUPLER PER ELECTRODE ALIGNED TO WAVEGUIDE Y-POSITIONS ---
 for device_ref in device_refs:
-    
+
     # === LEFT SIDE (INPUT) ROUTING ===
     # 1. Bend the left port to face West (180°)
     p_west = bend_west(device_ref.ports["o1"], add_to_component=chip)
-    
+
     # 2. Place Left Edge Input Coupler flush with the left chip boundary (x = -shape[0]/2)
     #    and dynamically align its Y position to the bent port's Y center
     ec_in = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
     ec_in.move((-shape[0]/2, p_west.center[1]))
-    
+
     # 3. Calculate the remaining horizontal distance to the edge coupler's inner port ("o2")
     dist_left = p_west.center[0] - ec_in.ports["o2"].center[0]
-    
+
     # 4. Extend the waveguide straight to the edge coupler port, tapering to ec_width (3 um)
     extend(p_west, distance=dist_left, new_width=ec_width, add_to_component=chip)
-    
-    
+
+
     # === RIGHT SIDE (OUTPUT) ROUTING ===
     # 5. Bend the right port to face East (0°)
     p_east = bend_east(device_ref.ports["o2"], add_to_component=chip)
-    
+
     # 6. Place Right Edge Output Coupler flush with the right chip boundary (x = shape[0]/2)
     #    and dynamically align its Y position to the bent port's Y center
     ec_out = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
     ec_out.move((shape[0]/2, p_east.center[1]))
-    
+
     # 7. Calculate the remaining horizontal distance to the edge coupler's inner port ("o1")
     dist_right = ec_out.ports["o1"].center[0] - p_east.center[0]
-    
+
     # 8. Extend the waveguide straight to the edge coupler port, tapering to ec_width (3 um)
     extend(p_east, distance=dist_right, new_width=ec_width, add_to_component=chip)
-    
+
 print("writing")
 chip.write_gds(fname_out)
 print("wrote")

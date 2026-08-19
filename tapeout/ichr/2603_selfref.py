@@ -11,8 +11,8 @@ from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
+from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
@@ -23,7 +23,7 @@ import gdsfactory as gf
 gf.gpdk.PDK.activate()
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0] #+ f".v{version}"
+name = os.path.splitext(os.path.basename(__file__))[0] #+ f".v{version}"
 print(name)
 
 shape = (2e4, 2e4+4e3)
@@ -184,7 +184,8 @@ def selfref_set(**kwargs):
 
 fin = gf.Component("TOP")
 fname = name
-fname_out = "gds/" + fname + ".gds"
+fname_out = os.path.join("gds", name + ".gds")
+os.makedirs("gds", exist_ok=True)
 
 # Pattern outline
 fin.add_ref(gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0,0)))
@@ -273,10 +274,10 @@ for j, y in tqdm.tqdm(enumerate(Y), total=len(Y), desc="Drawing Resonators"):
         name = f"w{width:.1f}_p{period*100:.1f}_c{coupler_length}"
 
         yy = y + i * 2*dy + 140
-        # fin.add_ref(ec_test(shift=x, device=partial(racetrack, width_arm=width, coupler_length=100))).move((0, yy))
+        # fin.add_ref(ec_test(shift=x, device=partial(racetrack, arm_width=width, coupler_length=100))).move((0, yy))
         fin.add_ref(ec_test(shift=x, device=partial(
             racetrack_ppln,
-            racetrack=partial(racetrack, width_arm=width, coupler_length=coupler_length),
+            racetrack=partial(racetrack, arm_width=width, coupler_length=coupler_length),
             ppln=partial(ppln_electrode, range_x=(-700, 700), period=base_period*period),
             name=name,
         ))).move((0, yy))

@@ -248,7 +248,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
     # print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} → dp={dp}, dd={dd}")
 
     # Apply coupling perturbation by changing the number of holes on the left mirror
-    n_mirrors_left += coupling_perturb
+    n_mirrors_left += coupling_perturb**2
     n_mirrors_left = max(n_mirrors_left, 0)  # Ensure non-negative number of holes
 
     # Apply period perturbation by changing the lattice constant of the holes
@@ -666,7 +666,7 @@ if True:
 
             kwargs = {
                 "class_name":edge_coupled_class[2*i + j// N],
-                "coupling_perturb": k*2,
+                "coupling_perturb": k,
                 "dilation_perturb": l-2,
                 # "period_perturb": 0,
             }
@@ -683,10 +683,20 @@ X = np.arange(-1500, 1500+1, 200)
 ymax = 1000
 Y = np.concatenate((np.arange(-ymax, -250, 15), np.arange(250-15, ymax-15, 15)))
 
-if False:
+if True:
     t = tqdm.tqdm(total=len(X)*len(Y), desc="Gratings")
 
     for i, x in enumerate(X):
+        height = 20
+
+        for y in [-220., 200.]:
+            label = text(
+                text=hex(i)[2:].upper(),
+                size=height,
+                layer=(1, 0),
+                justify="center",
+            )
+            fin.add_ref(label).move((float(x), y))
         for j, y in enumerate(Y):
                 N = len(Y) // 2
                 ii = i // 5
@@ -705,7 +715,7 @@ if False:
                 if i < 15:
                     kwargs = {
                         "class_name":edge_coupled_class[ii + 3*jj],
-                        "coupling_perturb": iii * 2,
+                        "coupling_perturb": iii,
                         "dilation_perturb": ll,
                         "period_perturb": kk*2,
                     }

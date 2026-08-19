@@ -1,0 +1,112 @@
+{
+ "key": "ln600e500cAir",
+ "wavelength": 1.55,
+ "a": 0.4886669487337863,
+ "d": 1.3274,
+ "gap": 0.8387330512662137,
+ "L_c": 41.837663397712504,
+ "L_c_xsec": 55.24485604037883,
+ "R": 100.0,
+ "R_declared": 100.0,
+ "fan_share": 0.2565049005839881,
+ "port_d": 3.5274,
+ "bar": 0.49999999999999933,
+ "cross": 0.5000000000000007,
+ "margin": 0.25173938645485966,
+ "Dn": 0.007014227708671622,
+ "theta_deg": 59.99999999999999,
+ "min_feature": 0.2,
+ "corners": {
+  "h": {
+   "values": [
+    0.5,
+    0.6,
+    0.7
+   ],
+   "cross": [
+    0.2825368538969063,
+    0.5000000000000007,
+    0.8489983353895143
+   ],
+   "slope": 0.0283230740746304
+  },
+  "wavelength": {
+   "values": [
+    1.519,
+    1.55,
+    1.581
+   ],
+   "cross": [
+    0.405693082081668,
+    0.5000127308721216,
+    0.594684764570067
+   ],
+   "slope": 0.07620632358403187
+  },
+  "e": {
+   "values": [
+    0.45,
+    0.5,
+    0.55
+   ],
+   "cross": [
+    0.762993841394198,
+    0.5000112556914246,
+    0.19679316331842278
+   ],
+   "slope": -0.056620067807577515
+  }
+ },
+ "technology": "ln600/etch500/cladAir",
+ "element": "dc_1550nm_analytic_f489_TE_magic",
+ "__meta__": {
+  "__schema__": "pp.pdk.element/1",
+  "description": "Magic-width symmetric 50:50 directional coupler, 1550 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
+  "kind": "device",
+  "technology": "ln600/etch500/cladAir",
+  "wavelength": 1.55
+ },
+ "trench": 0.2613827820765877,
+ "ports": {
+  "o1": {
+   "center": [
+    -50.19082099596499,
+    -1.7637
+   ],
+   "width": 0.488,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o2": {
+   "center": [
+    -50.19082099596499,
+    1.7637
+   ],
+   "width": 0.488,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o3": {
+   "center": [
+    50.190820995964984,
+    1.7636999999999998
+   ],
+   "width": 0.488,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o4": {
+   "center": [
+    50.190820995964984,
+    -1.7636999999999998
+   ],
+   "width": 0.488,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  }
+ }
+}

@@ -1,0 +1,67 @@
+{
+  "__schema__": "layout.pdk.tech/1",
+  "name": "ln400/etch300/cladAir",
+  "stack": {
+    "film_material": "LN",
+    "film_thickness": 0.4,
+    "etch_depth": 0.3,
+    "slab_thickness": 0.10000000000000003,
+    "sidewall_angle": 30.0,
+    "cladding_material": "Air",
+    "cladding_thickness": 0.0,
+    "box_thickness": 4.7,
+    "substrate_material": "SiO2"
+  },
+  "layers": [
+    "wg",
+    "grating",
+    "ring"
+  ],
+  "wavelengths": {
+    "1000nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.52
+        },
+        "bend_radius": {
+          "min": 100
+        },
+        "neff_slab": 1.9791468120908664
+      },
+      "provenance": {
+        "source": "finalized/ln400e300cairw1000",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
+      }
+    },
+    "1300nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.67
+        },
+        "bend_radius": {
+          "min": 100
+        },
+        "neff_slab": 1.8960233530013122
+      },
+      "provenance": {
+        "source": "finalized/ln400e300cairw1300",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
+      }
+    },
+    "1550nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.8
+        },
+        "bend_radius": {
+          "min": 100
+        },
+        "neff_slab": 1.8332975055335528
+      },
+      "provenance": {
+        "source": "finalized/ln400e300cairw1550",
+        "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
+      }
+    }
+  }
+}

@@ -5,9 +5,11 @@ import numpy as np
 from functools import partial
 
 import gdsfactory as gf
+# from gdsfactory.typings import CrossSectionSpec # Ran add it, maybe can be deleted (Not sure if you define your cross)
 
 from layout.core.layers import Layers
 from layout.core.ports import Port
+from layout.core.routing import connect
 
 # Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
 
@@ -70,8 +72,9 @@ def crossing_bent(
 
     # Each chained port accumulated the crossing waveguide plus its own bend;
     # the partner port across the crossing adds one more (equal) bend.
+    # add_ports, not add_port: see the note in directional_coupler.
     for name, port in [("o1", p1), ("o2", p2), ("o3", p3), ("o4", p4)]:
-        c.add_port(name, port=port.copy(pathlength=base.pathlength + 2*dlength))
+        c.add_ports([port.copy(pathlength=base.pathlength + 2*dlength, name=name)])
 
     return c
 
@@ -132,15 +135,64 @@ def directional_coupler(
 
         # Every port reports its full waveguide — both halves of its chain —
         # the same arm length for all four (half the total drawn waveguide).
+        # add_ports (not add_port) so the accumulated pathlength in .info
+        # survives -- Component.add_port(port=...) rebuilds a bare DPort and
+        # drops everything but center/width/orientation/layer/port_type.
         total = east.pathlength + west.pathlength
-        c.add_port(name_east, port=east.copy(pathlength=total))
-        c.add_port(name_west, port=west.copy(pathlength=total))
+        c.add_ports([east.copy(pathlength=total, name=name_east),
+                     west.copy(pathlength=total, name=name_west)])
 
     # Corner aliases for the o-numbered ports.
     for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
-        c.add_port(alias, port=c.ports[name])
+        c.add_ports([c.ports[name].copy(name=alias)])
 
     return c
+
+@gf.cell
+def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
+    """A pp 2x2 coupler element in this library's port convention.
+
+    pp numbers its east ports the other way round -- it writes ``o3`` at the *lower* right,
+    where :func:`directional_coupler` puts ``o4`` -- so an imported coupler handed straight to
+    :func:`directional_coupler_straight` or ``mzi`` crosses its own arms and then fails on the
+    corner names they index. This re-labels by geometry, so the two are interchangeable as a
+    ``coupler_spec``; ``bias_width``/``bias_spacing`` mean what they mean everywhere else.
+    """
+    from layout.components import pdk
+
+    element = pdk.load_element(pdk_name, element_name,
+                               bias_width=bias_width, bias_spacing=bias_spacing)
+    c = gf.Component()
+    ref = c.add_ref(element)
+
+    optical = [p for p in ref.ports if p.port_type == "optical"]
+    # An element already carrying corner aliases would count each guide twice; the numbered
+    # ports are the canonical set, so prefer them and re-assign those by geometry.
+    numbered = [p for p in optical if p.name[:1] == "o" and p.name[1:].isdigit()]
+    if len(numbered) == 4:
+        optical = numbered
+    if len(optical) != 4:
+        raise ValueError(
+            "Element {!r} has {} optical ports; a 2x2 coupler needs 4.".format(
+                element_name, len(optical)))
+    middle = np.mean([p.center for p in optical], axis=0)
+    corners = {}
+    for port in optical:
+        corner = ("u" if port.center[1] > middle[1] else "l") + \
+                 ("r" if port.center[0] > middle[0] else "l")
+        if corner in corners:
+            raise ValueError(
+                "Element {!r} puts two ports in the {} corner; its ports are not a 2x2 "
+                "grid.".format(element_name, corner))
+        corners[corner] = port
+
+    # The same o-numbering directional_coupler assigns, so either can stand in for the other.
+    for alias, corner in [("o1", "ll"), ("o2", "ul"), ("o3", "ur"), ("o4", "lr")]:
+        c.add_ports([corners[corner].copy(name=alias)])
+    for corner, port in corners.items():
+        c.add_ports([port.copy(name=corner)])
+    return c
+
 
 @gf.cell
 def directional_coupler_straight(
@@ -180,13 +232,14 @@ def directional_coupler_straight(
         bent = {"lr": lr, "ll": ll, "ur": ur, "ul": ul}
         for name, port in bent.items():
             other = partner[name]
-            c.add_port(name, port=port.copy(
-                pathlength=port.pathlength + bent[other].pathlength - start[other]
-            ))
+            c.add_ports([port.copy(
+                pathlength=port.pathlength + bent[other].pathlength - start[other],
+                name=name,
+            )])
 
         # Corner aliases for the o-numbered ports.
         for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
-            c.add_port(name, port=c.ports[alias])
+            c.add_ports([c.ports[alias].copy(name=name)])
 
         return c
 
@@ -194,3 +247,57 @@ def directional_coupler_straight(
         raise NotImplementedError(
             "directional_coupler_straight: dy= (fan-out to a target port "
             "separation) is not implemented; use angle_out= instead")
+    
+
+@gf.cell
+def mzi_coupler_4port(
+    layer=Layers.wg,
+    coupler_spec=directional_coupler,
+    arm_length: float = 200.0,
+    delta_length: float = 0.0,
+    # cross_section: CrossSectionSpec = "strip",
+) -> gf.Component:
+    """Four-port Mach-Zehnder coupler.
+
+    Ports:
+        o1: upper-left external port
+        o2: lower-left external port
+        o3: lower-right external port
+        o4: upper-right external port
+
+    The upper path can be used as the bus waveguide.
+    The lower path can be connected to a resonator.
+    """
+    c = gf.Component()
+
+    dc1 = c.add_ref(coupler_spec())
+    dc2 = c.add_ref(coupler_spec())
+
+    # Put the second directional coupler on the right.
+    dc2.dmove((arm_length, 0))
+
+    connect(dc1.ports["o4"], dc2.ports["o1"], method="ata", add_to_component=c)
+    connect(dc1.ports["o3"], dc2.ports["o2"], method="ata", add_to_component=c)
+     
+    # p = dc1.ports["o4"]
+
+    # p = p.extend(100, add_to_component=c)
+    # p = p.bend_south(add_to_component=c)
+
+    # External ports.
+    c.add_port("o1", port=dc1.ports["o1"])
+    c.add_port("o2", port=dc1.ports["o2"])
+    c.add_port("o3", port=dc2.ports["o3"])
+    c.add_port("o4", port=dc2.ports["o4"])
+
+    return c
+
+if __name__ == "__main__":
+    gf.gpdk.PDK.activate()
+
+    c = mzi_coupler_4port()
+
+    print(c.ports)      # Check ports
+    # print(c.references) # Check hierarchy
+
+    c.show()
