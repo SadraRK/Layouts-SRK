@@ -16,6 +16,9 @@ def tapered_fiber_linear(
     width2=.2,
     taper_length=None,
 ):
+    """
+    Just the part that couples with the fiber.
+    """
     c = gf.Component()
 
     if taper_length is None:
@@ -44,6 +47,10 @@ def tapered_fiber_linear(
 def tapered_fiber_3d(
     taper_spec=tapered_fiber_linear,
 ):
+    """
+    Part that couples to the fiber, plus the converter to the waveguide layer,
+    in this case the 3D design.
+    """
     c = gf.Component()
 
     taper = c.add_ref(
@@ -86,6 +93,10 @@ def tapered_fiber_coupler(
     label="1550",
     label2="test",
 ):
+    """
+    Tapered fiber coupler plus mode converter,
+    now with extra features like glue spots, alignment ticks, and logos.
+    """
     c = gf.Component()
 
     # Fiber taper.
@@ -254,7 +265,11 @@ def edge_coupler(
 def tapered_fiber_test(
     tapered_fiber_spec,
     spacing_y=300,
+    tapered_fiber_angle=10,
 ):
+    """
+    Same-side, U-shaped tapered fiber coupler test.
+    """
     c = gf.Component()
 
     ports = []
@@ -262,7 +277,7 @@ def tapered_fiber_test(
     for s in [-1, 1]:
         dev = c.add_ref(
             tapered_fiber_spec()
-        ).rotate(10*s).move((0, s*spacing_y/2))
+        ).rotate(tapered_fiber_angle*s).move((0, s*spacing_y/2))
         ports.append(dev.ports["o1"])
 
     connect(
@@ -315,6 +330,11 @@ def tapered_fiber_device(
     device_spec=None,
     **kwargs,
 ):
+    """
+    Full device with tapered fiber couplers and long waveguide inbetween,
+    potentially with a device like a mux or MZI in the middle for more
+    complicated DFG or SQZ experiments.
+    """
     c = gf.Component()
 
     taper_position = chip_length/2 - 1.5e3
@@ -506,10 +526,11 @@ def tapered_fiber_inout(
     edge_coupler_spec=edge_coupler,
     chip_length=5e3,
     tapered_fiber_angle=5,
-    taper_same_side=False,
-    device_spec=None,
     **kwargs,
 ):
+    """
+    Different-side tapered fiber in/out coupler test, connected by an S-bend waveguide.
+    """
     c = gf.Component()
 
     # taper_position = chip_length/2 - 1.5e3

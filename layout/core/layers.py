@@ -1,6 +1,9 @@
 """
 Layer information
 """
+from aenum import extend_enum
+
+import gdsfactory as gf
 from gdsfactory.typings import Layer
 from gdsfactory.technology.layer_views import LayerViews, LayerView
 from gdsfactory.technology.layer_map import LayerMap
@@ -41,6 +44,12 @@ class Layers(LayerMap):
     apolemarker:    Layer = (41, 0)
     apoleelectrode: Layer = (42, 0)
     apolewindow:    Layer = (43, 0)
+
+
+# PDK activation prunes kcl layers the PDK does not own, so join the generic layer map.
+for _member in Layers:
+    if _member.name not in gf.gpdk.PDK.layers.__members__:
+        extend_enum(gf.gpdk.PDK.layers, _member.name, _member.layer, _member.datatype)
 
 
 def layer(name):
