@@ -10,14 +10,14 @@ from gdsfactory import logger
 
 from gdsfactory.typings import ComponentFactory, LayerSpec
 
+from layout.core.constants import c0
 from layout.core.layers import Layers
 from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 from layout.core.ports import Port
 from layout.core.routing import connect
 
 
-# Physical constants and default parameters
-c0 = 299792458  # Speed of light in m/s
+# Default parameters
 RT_radius = 150
 RT_wg_ring3 = 1.2
 RT_wg_ring4 = 2.0

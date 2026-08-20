@@ -7,11 +7,72 @@ from functools import partial
 import gdsfactory as gf
 from gdsfactory import logger
 
+from layout.core.constants import c0, n_group_ln
 from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.core.routing import connect
 
 from layout.components.couplers import directional_coupler_straight
+
+def unbalance_fsr_nm(
+    fsr_nm: float,
+    wavelength_nm: float = 1550,
+    group_index: float = n_group_ln,
+) -> float:
+    """Returns the unbalance length in microns for a given FSR in nm.
+
+    Parameters
+    ----------
+    fsr_nm : float
+        Free spectral range in nm.
+    wavelength_nm : float
+        Wavelength in nm.
+    group_index : float
+        Group index of the waveguide.
+
+    Returns
+    -------
+    unbalance_length_um : float
+        Unbalance length in microns.
+
+    Raises
+    ------
+    ValueError
+        If the FSR is not positive.
+    """
+    if np.any(np.asarray(fsr_nm) <= 0):
+        raise ValueError(f"fsr_nm must be positive, got {fsr_nm}")
+    fsr_hz = c0 / (wavelength_nm * 1e-9)**2 * fsr_nm * 1e-9
+    unbalance_length_m = c0 / (fsr_hz * group_index)
+    return unbalance_length_m * 1e6
+
+def unbalance_fsr_thz(
+    fsr_thz: float,
+    group_index: float = n_group_ln,
+) -> float:
+    """Returns the unbalance length in microns for a given FSR in THz.
+
+    Parameters
+    ----------
+    fsr_thz : float
+        Free spectral range in THz.
+    group_index : float
+        Group index of the waveguide.
+
+    Returns
+    -------
+    unbalance_length_um : float
+        Unbalance length in microns.
+
+    Raises
+    ------
+    ValueError
+        If the FSR is not positive.
+    """
+    if np.any(np.asarray(fsr_thz) <= 0):
+        raise ValueError(f"fsr_thz must be positive, got {fsr_thz}")
+    unbalance_length_m = c0 / (fsr_thz * 1e12 * group_index)
+    return unbalance_length_m * 1e6
 
 @gf.cell
 def mzi(

@@ -82,6 +82,7 @@ def tapered_fiber_coupler(
     tapered_fiber_length=5e3,
     bend_radius=40,
     bend_side=1,
+    full_etch=True,
     label="1550",
     label2="test",
 ):
@@ -130,9 +131,9 @@ def tapered_fiber_coupler(
     # Ticks for aligning the tip of the fiber.
     for i in [-1, 1]:
         x1 = 0
-        w = 10
+        w = 15
         d1 = .25
-        d2 = 2.5
+        d2 = 5
         c.add_polygon(
             [
                 (x1+d1, i*w/2+d2),
@@ -182,7 +183,7 @@ def tapered_fiber_coupler(
     for x, layer, size in zip(
         [-20, glue_spot_offset+250],
         [Layers.wg, Layers.wg_doubleetch],
-        [5, 25],
+        [5, 20],
     ):
     # for x, layer, size in zip(
     #     [taper.ports["o1"].center[0]],
@@ -197,7 +198,29 @@ def tapered_fiber_coupler(
                     size=size,
                     justify="center",
                 )
-            ).move((x, (1*s - .5)*size + s*10))
+            ).move((x, (1*s - .5)*size + s*15))
+
+    if full_etch:
+        cc = gf.Component(c.name + "_full_etch")
+        full_etch_shift = 250
+        cc.add_ref(
+            gf.components.rectangle(
+                size=(open_length-full_etch_shift, 100),
+                centered=True,
+                layer=Layers.label,
+            )
+        ).move((full_etch_shift + (open_length-full_etch_shift)/2, 0))
+
+        ccc = gf.boolean(
+            cc,
+            c,
+            operation="not",
+            layer=Layers.label,
+            layer1=Layers.label,
+            layer2=Layers.wg_doubleetch,
+        )
+        c.add_ref(ccc)
+        c.remove_layers([Layers.wg_doubleetch])
 
     return c
 
@@ -477,59 +500,55 @@ def tapered_fiber_device(
 
     return c
 
-# @gf.cell
-# def tapered_sqz(
-#     tapered_fiber_nir=tapered_fiber_1550,
-#     tapered_fiber_vis=tapered_fiber_780,
-#     **kwargs
-# ):
-#     c = gf.Component()
+@gf.cell
+def tapered_fiber_inout(
+    tapered_fiber_spec,
+    edge_coupler_spec=edge_coupler,
+    chip_length=5e3,
+    tapered_fiber_angle=5,
+    taper_same_side=False,
+    device_spec=None,
+    **kwargs,
+):
+    c = gf.Component()
 
-#     c.add_ref(
-#         tapered_fiber_device(
-#             tapered_fiber_spec1=tapered_fiber_vis,
-#             tapered_fiber_spec2=tapered_fiber_nir,
-#             **kwargs
-#         )
-#     )
+    # taper_position = chip_length/2 - 1.5e3
+    taper_position = 200
 
-#     return c
+    ports = []
 
-# @gf.cell
-# def tapered_dfg(
-#     tapered_fiber_nir=tapered_fiber_1550,
-#     tapered_fiber_vis=tapered_fiber_780,
-#     mux_nir_vis=None,
-#     **kwargs
-# ):
-#     c = gf.Component()
+    for i in range(2):
+        j = 2*i - 1
+        ang = i*180
 
-#     c.add_ref(
-#         tapered_fiber_device(
-#             tapered_fiber_spec1=tapered_fiber_vis,
-#             tapered_fiber_spec2=tapered_fiber_nir,
-#             **kwargs
-#         )
-#     )
+        tf = c.add_ref(
+            tapered_fiber_spec(bend_side=+1, **kwargs)
+        ).rotate(180+ang+tapered_fiber_angle).move((j*taper_position, -j*100))
 
-#     return c
+        # Center connection
+        ports.append(tf.ports["o1"])
 
-# @gf.cell
-# def tapered_sqz_sfg(
-#     tapered_fiber_vis1=tapered_fiber_780,
-#     tapered_fiber_vis2=tapered_fiber_780,
-#     tapered_fiber_nir=None,
-#     interferometer=None,
-#     **kwargs
-# ):
-#     c = gf.Component()
+        # Output edge coupler
+        p = tf.ports["o2"].bend_towards(180+ang, add_to_component=c, radius=1000)
 
-#     c.add_ref(
-#         tapered_fiber_device(
-#             tapered_fiber_spec1=tapered_fiber_vis1,
-#             tapered_fiber_spec2=tapered_fiber_vis2,
-#             **kwargs
-#         )
-#     )
+        ec = c.add_ref(
+            edge_coupler_spec()
+        ).rotate(ang).move((j*chip_length/2, p.center[1]))
 
-#     return c
+        connect(
+            p,
+            ec.ports["o2"],
+            add_to_component=c,
+        )
+
+
+    connect(
+        ports[0],
+        ports[1],
+        method="circular",
+        add_to_component=c,
+    )
+
+    c.flatten()
+
+    return c
