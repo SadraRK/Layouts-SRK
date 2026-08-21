@@ -59,9 +59,10 @@ from layout.core.ports import (
     _split_angle, get_pathlength,
 )
 
-bend_euler = partial(gf.components.bend_euler_all_angle, angular_step=1)
+bend_euler = partial(gf.components.bend_euler_all_angle) #, angular_step=1)
 bend_circular = partial(gf.components.bend_circular_all_angle, angular_step=1)
-bend_default = bend_circular
+# bend_default = bend_circular
+bend_default = bend_euler
 
 
 # A straight fill is only drawn when the ports are anti-parallel and collinear
@@ -178,6 +179,9 @@ def connect_intersection(
         baked = getattr(bend, "keywords", {}).get("radius")
         if baked is not None:
             radius = float(baked)
+    # An explicit radius= (forwarded to bend_towards) overrides the bend's own.
+    if kwargs.get("radius") is not None:
+        radius = float(kwargs["radius"])
 
     warnings.warn(
         f"connect_intersection: falling back to connect_ata "

@@ -1,0 +1,99 @@
+{
+ "key": "sin250cAir",
+ "wavelength": 1.324,
+ "a": 0.9031073630669637,
+ "d": 1.31,
+ "gap": 0.40689263693303634,
+ "L_c": 14.651096867587412,
+ "L_c_xsec": 29.72944876694962,
+ "R": 100.0,
+ "R_declared": 100.0,
+ "fan_share": 0.518797322005123,
+ "port_d": 3.41,
+ "bar": 0.5000000000000001,
+ "cross": 0.4999999999999999,
+ "margin": 0.04944244939034451,
+ "Dn": 0.011133741583798701,
+ "theta_deg": 90.0,
+ "min_feature": 0.2,
+ "corners": {
+  "h": {
+   "values": [
+    0.15,
+    0.25,
+    0.35
+   ],
+   "cross": [
+    0.986465895222703,
+    0.4999999999999999,
+    0.12643529552172872
+   ],
+   "slope": -0.04300152998504871
+  },
+  "wavelength": {
+   "values": [
+    1.29752,
+    1.324,
+    1.35048
+   ],
+   "cross": [
+    0.3962223243116116,
+    0.4999999999999999,
+    0.6141295348442612
+   ],
+   "slope": 0.10286405331035198
+  }
+ },
+ "technology": "sin250/cladAir",
+ "element": "dc_1324nm_analytic_f407_TE_magic",
+ "__meta__": {
+  "__schema__": "pp.pdk.element/1",
+  "description": "Magic-width symmetric 50:50 directional coupler, 1324 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
+  "kind": "device",
+  "technology": "sin250/cladAir",
+  "wavelength": 1.324
+ },
+ "trench": 0.4068926369330363,
+ "ports": {
+  "o1": {
+   "center": [
+    -35.92551314747737,
+    -1.705
+   ],
+   "width": 0.904,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o2": {
+   "center": [
+    -35.92551314747737,
+    1.705
+   ],
+   "width": 0.904,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o3": {
+   "center": [
+    35.92551314747739,
+    1.705
+   ],
+   "width": 0.904,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o4": {
+   "center": [
+    35.92551314747739,
+    -1.705
+   ],
+   "width": 0.904,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  }
+ }
+}

@@ -11,18 +11,18 @@ from layout.core.layers import Layers
 from layout.core.layers import layer as get_layer
 
 @gf.cell
-def grating(period=.8, bias_period=0, bias_gap=0, width=0.8, layer=Layers.wg):
+def grating(period=.8, bias_tooth=0, bias_gap=0, width=0.8, layer=Layers.wg):
     """Elliptical uniform grating coupler with a single ``o1`` waveguide port."""
     c = gf.Component()
 
     grating = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
-            period=period+bias_period,
+            period=period+bias_tooth+bias_gap,
             n_periods=12,
             taper_length=20,
             taper_angle=20,
             wavelength=1.55,
-            bias_gap=bias_gap,
+            bias_gap=bias_gap-bias_tooth,
             cross_section=gf.cross_section.strip(width=width, layer=layer),
         )
     ).move((-24, 0))

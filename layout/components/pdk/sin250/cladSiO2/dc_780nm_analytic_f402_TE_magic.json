@@ -1,0 +1,99 @@
+{
+ "key": "sin250cSiO2",
+ "wavelength": 0.78,
+ "a": 0.4483415542802487,
+ "d": 0.85,
+ "gap": 0.4016584457197513,
+ "L_c": 35.21833448412247,
+ "L_c_xsec": 44.97865093890031,
+ "R": 100.0,
+ "R_declared": 100.0,
+ "fan_share": 0.2448563064085453,
+ "port_d": 2.25,
+ "bar": 0.5,
+ "cross": 0.5,
+ "margin": 0.23508809661534572,
+ "Dn": 0.004335390144646424,
+ "theta_deg": 90.0,
+ "min_feature": 0.2,
+ "corners": {
+  "h": {
+   "values": [
+    0.15,
+    0.25,
+    0.35
+   ],
+   "cross": [
+    0.9796171666914094,
+    0.5,
+    0.2615041003701029
+   ],
+   "slope": -0.03590565331606532
+  },
+  "wavelength": {
+   "values": [
+    0.7644,
+    0.78,
+    0.7956
+   ],
+   "cross": [
+    0.39412366663381826,
+    0.49998484001775106,
+    0.6163930023247902
+   ],
+   "slope": 0.17810042923956085
+  }
+ },
+ "technology": "sin250/cladSiO2",
+ "element": "dc_780nm_analytic_f402_TE_magic",
+ "__meta__": {
+  "__schema__": "pp.pdk.element/1",
+  "description": "Magic-width symmetric 50:50 directional coupler, 780 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
+  "kind": "device",
+  "technology": "sin250/cladSiO2",
+  "wavelength": 0.78
+ },
+ "trench": 0.40165844571975123,
+ "ports": {
+  "o1": {
+   "center": [
+    -40.96656761589257,
+    -1.125
+   ],
+   "width": 0.448,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o2": {
+   "center": [
+    -40.96656761589257,
+    1.125
+   ],
+   "width": 0.448,
+   "orientation": 180.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o3": {
+   "center": [
+    40.966567615892565,
+    1.1249999999999998
+   ],
+   "width": 0.448,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  },
+  "o4": {
+   "center": [
+    40.966567615892565,
+    -1.1249999999999998
+   ],
+   "width": 0.448,
+   "orientation": 0.0,
+   "layer": "wg",
+   "port_type": "optical"
+  }
+ }
+}

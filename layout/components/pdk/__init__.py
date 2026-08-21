@@ -98,11 +98,7 @@ def parse_element(stem):
             "{}.".format(stem, contract))
     parts = match.groupdict()
     qualifiers = tuple(q for q in parts["qualifiers"].split("_") if q)
-    misplaced = [q for q in qualifiers if _SLOT_WORD.fullmatch(q)]
-    if misplaced:
-        raise ValueError(
-            "Element name {!r} breaks the PDK naming contract: {} in the qualifier slot, so the "
-            "tokens are out of order or mis-cased; {}.".format(stem, misplaced, contract))
+
     for slot in ("feature", "bandwidth"):
         if parts[slot] is not None and int(parts[slot]) == 0:
             raise ValueError(

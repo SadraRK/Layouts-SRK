@@ -10,14 +10,14 @@ from gdsfactory import logger
 
 from gdsfactory.typings import ComponentFactory, LayerSpec
 
+from layout.core.constants import c0
 from layout.core.layers import Layers
 from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 from layout.core.ports import Port
 from layout.core.routing import connect
 
 
-# Physical constants and default parameters
-c0 = 299792458  # Speed of light in m/s
+# Default parameters
 RT_radius = 150
 RT_wg_ring3 = 1.2
 RT_wg_ring4 = 2.0
@@ -353,6 +353,7 @@ def racetrack(
     taper_length: float = 100,
     coupler_length: float = 35,
     deep_etch: bool = False,
+    also_via: bool = True,
     test_device_spec: "ComponentFactory | None" = None,
     test_device_num: int = 1,
     layer: LayerSpec = Layers.wg,
@@ -474,14 +475,21 @@ def racetrack(
 
     # Air cladded version
     if deep_etch:
-        for etch_layer, pad in [(Layers.via, 40), (Layers.wg_doubleetch, 60)]:
+        if deep_etch is True:
+            deep_etch = 1
+        cases = [(Layers.wg_doubleetch, 40)]
+        if also_via:
+            cases += [(Layers.via, 20),]
+        for etch_layer, pad in cases:
+            width = ring1_ref.xsize*deep_etch
+            shift = ring1_ref.xsize*(1-deep_etch)/2
             c.add_ref(
                 gf.components.rectangle(
-                    size=(ring1_ref.xsize+pad, ring1_ref.ysize+pad),
+                    size=(width+pad, ring1_ref.ysize+pad),
                     centered=True,
                     layer=etch_layer
                 )
-            ).move(ring1_ref.center)
+            ).move((ring1_ref.center[0] + shift, ring1_ref.center[1]))
 
     # c.flatten()
     return c
