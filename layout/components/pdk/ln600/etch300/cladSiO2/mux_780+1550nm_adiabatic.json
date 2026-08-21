@@ -6,7 +6,7 @@
    0.78,
    1.55
   ],
-  "description": "780/1550 wavelength mux, adiabatic differential-b coupler (1550 crosses, 780 stays): a=0.50 gap=1.20 b+-0.260 (10% tail either side of a +-0.147 core), L_coupler=325um, euler fans R=150um out to gap 3.0um -> 390.6um total. Rib LN600 (300nm etch, 60deg sidewall, buried SiO2); rails 0.370/0.630um drawn (0.716/0.976um at the rib base). res30, n_b=48 uniform grid, dense-z EME over 600 z-nodes, TE. Etch corners re-certified on photonicspipeline 873a579, budget 1.000 at every corner: 1550 delivered 0.971 nominal / 0.978 at etch-0.02 / 0.914 at etch+0.02; 780 leak -19.4 dB nominal / -16.4 dB worst corner. Fan T=0.9888 at 1550 and 0.9933 at 780 (b=0.26, R=150um), folded into the delivered figures; the fan and the dilate corners (1550 0.956-0.960, 780 within 0.4 dB) are cached pre-873a579 and NOT re-certified. CAVEAT 1: the 780 leak carries +-1.5 dB of method uncertainty -- it is unconverged in both grid axes, b-count and resolution, which pull opposite ways. CAVEAT 2: the b grid is sub-pixel -- a 0.0118um step moves a rail edge 2.95nm against a 33nm pixel at res30 -- so the walk is sampled below the geometry it renders. This aliasing is the leading suspect for CAVEAT 1 and wants a resolution/step fix, not more corners. Ports are 0.370 and 0.630um wide (the rails stay detuned through the fan); PDK routing single_mode_width is 0.80um, so width transitions are required on all four."
+  "description": "780/1550 wavelength mux, adiabatic coupler walking a differential width asymmetry through the anticrossing, TE. 1550 crosses and 780 stays; the transfer is set by the walk being slow, not by a length, so it does not need a beat to close. Rails are 0.370/0.630um drawn and need a width transition to the routing width."
  },
  "polygons": {
   "wg": {
@@ -33119,5 +33119,39 @@
   ],
   "differential_asymmetry": 1.0,
   "centered": 1.0
+ },
+ "performance": {
+  "delivered_1550_nominal": 0.971,
+  "delivered_1550_etch_minus": 0.978,
+  "delivered_1550_etch_plus": 0.914,
+  "leak_780_nominal_dB": -19.4,
+  "leak_780_worst_corner_dB": -16.4,
+  "L_coupler": 325.0,
+  "L_total": 390.7,
+  "crossing_wavelength": 1.55,
+  "staying_wavelength": 0.78
+ },
+ "uncertainty": {
+  "leak_780_method_uncertainty_dB": 1.5,
+  "b_grid_is_subpixel": 1.0,
+  "b_step": 0.0118,
+  "edge_motion_nm": 2.95,
+  "pixel_nm": 33.0,
+  "etch_corner": 0.02,
+  "dilate_corner": 0.02,
+  "fan_and_dilate_recertified": 0.0
+ },
+ "provenance": {
+  "resolution": 30.0,
+  "package_commit": "873a579 (etch corners); fan/dilate pre-873a579",
+  "model": "dense-z EME over 600 z-nodes on an OverlapSweep; full N-band cascade",
+  "sweeps": "round5_corners.json (u_* cached, f_* re-certified)",
+  "frame": "differential_asymmetry, b +-0.260 with a +-0.147 core and 10% total tail"
+ },
+ "caveats": {
+  "leak_780_unconverged_both_grid_axes": 1.0,
+  "fan_transmission_included_in_delivered": 1.0,
+  "fan_and_dilate_numbers_predate_package_fixes": 1.0,
+  "te_to_tm_conversion_band_1050_1350nm": 1.0
  }
 }

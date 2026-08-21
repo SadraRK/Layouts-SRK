@@ -6,7 +6,7 @@
    1.064,
    1.3
   ],
-  "description": "1064/1300 wavelength mux, symmetric directional coupler (1300 crosses, 1064 stays): a=0.50 spacing=1.00um (gap 0.50um), L_c=46.0um straight + euler S-bends R=150um out to spacing 3.5um = 123.4um total. Crossing arm sized to 3pi/2 of accumulated supermode phase INCLUDING the bends. Rib LN600 (300nm etch, 60deg sidewall, buried SiO2), res40, TE (this stack's guided fundamental is TM, so the polarization must be set). 1300 cross 1.0000 nominal / 0.9434 worst fab corner / 0.8547 worst corner x band edge; 1064 leak -33.6 dB nominal / -9.9 dB worst fab corner / -7.1 dB worst corner x band edge. Corners are etch +-0.025um and width dilation +-0.05um; band edges +-20nm. WIDTH SENSITIVITY 3.25 dB per 10nm of linewidth: leak -17.4 dB at +-50nm (measured) and -21.2 dB at +-20nm (INTERPOLATED between the measured a=0.45/0.50/0.55 -- +-20nm is sub-pixel at res40, where width carries a pixel factor of 2, so it needs res>=100 to measure). Apply the process's own linewidth tolerance to these; the m=1 mechanism must land on n*pi and is width-sensitive. Phase-only supermode model (cross+bar=1 by construction), so this carries no radiation or scattering loss -- the fan's own transmission is not included. Carries BOTH polygons and a design block. Polygons win in the loader and are the simulated geometry; the design block gives the full-precision cross-section plus the fan it was drawn with (bend=euler, R=150um, out to spacing 3.5um). render_design today rebuilds with a circular arc at its own bend_angle, which would NOT reproduce this fan or its phase, so strip the polygons only if that is acceptable. Ports are 0.50um wide; PDK routing single_mode_width is 0.80um, so a width transition is required on all four."
+  "description": "1064/1300 wavelength mux, symmetric directional coupler, TE. 1300 crosses and 1064 stays; the crossing arm must land on a multiple of pi, so the split is width-sensitive. Ports are 0.50um and need a width transition to the routing width."
  },
  "polygons": {
   "wg": {
@@ -2439,5 +2439,41 @@
   "n_bend": 24.0,
   "m": 1.0,
   "polarization": "TE"
+ },
+ "performance": {
+  "cross_nominal": 0.9999999999999996,
+  "cross_worst_corner": 0.9433637787203906,
+  "cross_worst_corner_edge": 0.8547006195319898,
+  "leak_nominal_dB": -33.60774112904985,
+  "leak_worst_corner_dB": -9.85382397860339,
+  "leak_worst_corner_edge_dB": -7.125073095454574,
+  "crossing_wavelength": 1.3,
+  "staying_wavelength": 1.064,
+  "L_c": 45.978680733962776,
+  "L_total": 123.39440070695191,
+  "branch_order": 1.0,
+  "spacing": 1.0
+ },
+ "uncertainty": {
+  "width_sensitivity_dB_per_10nm": 3.2498362146342936,
+  "leak_at_20nm_width_dB": -21.186134864920238,
+  "leak_at_50nm_width_dB": -17.35856005587838,
+  "leak_nominal_is_null_depth": 1.0,
+  "dn_resolution_ladder_run": 0.0,
+  "etch_corner": 0.025,
+  "width_corner": 0.05,
+  "band_edge": 0.02
+ },
+ "provenance": {
+  "resolution": 40.0,
+  "package_commit": "31b0c5f+supermode_pair_fix",
+  "model": "phase-only supermode (DirectionalCoupler); cross+bar=1 by construction",
+  "sweeps": "fan_sweeps/fan_wl*_e*_a*_res40.h5"
+ },
+ "caveats": {
+  "phase_only_no_radiation_loss": 1.0,
+  "fan_transmission_not_included": 1.0,
+  "fan_780_retention_unresolved": 0.0,
+  "width_20nm_figure_is_interpolated": 1.0
  }
 }

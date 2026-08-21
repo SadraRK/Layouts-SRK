@@ -1,0 +1,52 @@
+{
+  "__schema__": "layout.pdk.tech/1",
+  "name": "ln600/etch400/cladAir",
+  "stack": {
+    "film_material": "LN",
+    "film_thickness": 0.6,
+    "etch_depth": 0.4,
+    "slab_thickness": 0.2,
+    "sidewall_angle": 30.0,
+    "cladding_material": "Air",
+    "cladding_thickness": 0.0,
+    "box_thickness": 4.7,
+    "substrate_material": "SiO2"
+  },
+  "layers": [
+    "wg",
+    "grating",
+    "ring"
+  ],
+  "wavelengths": {
+    "1300nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.65
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.7122171590190225
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
+    },
+    "1550nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.85
+        },
+        "bend_radius": {
+          "min": 40.0
+        },
+        "neff_slab": 1.6564973360650903
+      },
+      "provenance": {
+        "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+        "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+      }
+    }
+  }
+}
