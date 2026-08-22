@@ -6,15 +6,21 @@ import sys, os
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+import gdsfactory as gf
+
 from layout.components.pdk import load_component
 from layout.components.resonators import racetrack, ring_point
 from layout.components.testing import sweep, test_grating
+from layout.components.interferometers import mzi
+from layout.components.couplers import y_junction
 
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
-
-import gdsfactory as gf
+from layout.core.ports import Port
+from layout.core.text import text
+from layout.core.logos import get_cal
+from layout.core.routing import connect
 
 name = __file__.split("/")[-1].split(".")[0]
 print(name)
@@ -144,36 +150,52 @@ def lc_electrodes(
 
 
         # Make bent tapers out at ends.
-        # for s in [-1, 1]:
-        #     bend = gf.components.bend_circular(
-        #         angle=20,
-        #         cross_section=gf.cross_section.strip(
-        #             width=width,
-        #             layer=Layers.metal1,
-        #         ),
-        #         radius=150 - width,
-        #     )
-        #     bent = c.add_ref(bend)
+        for s in [-1, 1]:
+            bend = gf.components.bend_circular(
+                angle=20,
+                cross_section=gf.cross_section.strip(
+                    width=width,
+                    layer=Layers.metal1,
+                ),
+                radius=150 - width,
+            )
+            bent = c.add_ref(bend)
 
-        #     if y == -1:
-        #         bent.mirror_y()
-        #     if s == -1:
-        #         bent.mirror_x()
+            if y == -1:
+                bent.mirror_y()
+            if s == -1:
+                bent.mirror_x()
 
-        #     bent.move("o1", (s*(length-(0 if resistive else gap))/2, ycen))
+            print(s*(length-(0 if resistive else gap))/2)
+
+            p = Port(
+                name="o" + str(s),
+                orientation=0 if s == 1 else 180,
+                center=(s*(length-(0 if resistive else gap))/2, ycen),
+                width=width,
+                layer=Layers.metal1,
+                port_type="electrical",
+            )
+
+            bent.connect(
+                "o1",
+                p,
+                allow_type_mismatch=True,
+                allow_layer_mismatch=True,
+            )
 
     if resistive:
         c.add_ref(
             gf.components.rectangle(
                 size=(length + 100, 20),
-                layer=Layers.via,
+                layer=Layers.metal_remove,
                 centered=True,
             )
         )
         for s in [-1, 1]:
             via = gf.components.rectangle(
                 size=(40, 55-20),
-                layer=Layers.via,
+                layer=Layers.metal_remove,
                 centered=True,
             )
             v = c.add_ref(via)
@@ -203,6 +225,17 @@ def waveguide(
         p = p.extend(length/2, add_to_component=c)
         p = p.extend(taper_length, new_width=edge_width, add_to_component=c)
         p = p.extend(edge_length, new_width=edge_width, add_to_component=c)
+
+    t = text(
+        text=f"{width:.1f}",
+        size=50,
+        layer=Layers.label,
+        justify="center",
+    )
+
+    for s in [-1, 1]:
+        c.add_ref(t).move((s*(length+edge_length)/2, -100))
+
 
     return c
 
@@ -271,7 +304,7 @@ def lc_nonlinear(
     )
     c.add_ref(
         gf.components.rectangle(
-            size=(length+50, 500),
+            size=(length+100, 500),
             layer=Layers.via,
             centered=True,
         )
@@ -283,18 +316,63 @@ def lc_nonlinear(
 
     return c
 
+
+def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
+    # p = port.copy(width=1.6)
+    port = port.extend(20, new_width=0.8, add_to_component=add_to_component)
+    if dy != 0:
+        port_ = port.extend(100).translated((0, dy))
+
+        connect(
+            port_.flipped(), port, method="circular",
+            add_to_component=add_to_component,
+            routing_width=routing_width,
+        )
+
+        port = port_
+
+    if port.orientation == 0:
+        distance = (chip_edge - 1e3) - port.center[0]
+    elif port.orientation == 180:
+        distance = (chip_edge - 1e3) + port.center[0]
+    else:
+        raise ValueError("Port orientation must be 0 or 180 for edge coupler.")
+    p = port.extend(distance) #, new_width=1)
+
+    connect(
+        p.flipped(), port, method="ata",
+        add_to_component=add_to_component,
+        routing_width=routing_width,
+    )
+
+    p = p.extend(500, new_width=3, add_to_component=add_to_component)
+    p = p.extend(1e3, add_to_component=add_to_component)
+
+
 @gf.cell
 def lc_nonlinear_chip(
     nonlinear_spec=lc_nonlinear,
+    widths=[1.6, 1.6],
+    chip_name="A",
 ):
     c = gf.Component()
 
-    name_ = name + "_gratings"
+    name_ = name + "_gratings_" + chip_name
 
     # Alignment marks in case there needs to be an MLA write or something
     c.add_ref(
         calipermarker_array(
-            chip_shape=(15e3, 5000),
+            chip_shape=(15e3, 4000),
+            arm_length=100,
+            layer1=Layers.wg,
+            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+        )
+    )
+
+    # Dicing marks
+    c.add_ref(
+        calipermarker_array(
+            chip_shape=(17e3, 7000),
             arm_length=100,
             layer1=Layers.wg,
             layer2=None,    # If this layer is filled in caliper verniers will also be drawn
@@ -303,7 +381,7 @@ def lc_nonlinear_chip(
 
     c.add_ref(
         qrcode_array(
-            array_shape=(4, 2),
+            array_shape=(6, 2),
             array_offset=(0, 0),
             array_pitch=(2000, 2000),
             pattern_name=name,
@@ -313,12 +391,14 @@ def lc_nonlinear_chip(
 
     for i in range(2):
         c.add_ref(
-            nonlinear_spec()
+            nonlinear_spec(
+                width=widths[i],
+            )
         ).rotate(180*i).move((0, -250 * (2*i-1)))
 
-    M = 12
+    M = 14
 
-    gaps = np.arange(M) * .1 + 0.5
+    gaps = np.arange(M) * .05 + 0.5
 
     invdes_dir = "ln600/etch300/cladSiO2/"
 
@@ -332,26 +412,28 @@ def lc_nonlinear_chip(
         invdes = partial(load_component, invdes_dir, invdes_file)
 
         # Rings
-        c.add_ref(
-            sweep(
-                partial(
-                    test_grating,
-                    device_spec=partial(
-                        ring_point,
-                        width=1.0,
-                        radius=150,
-                        bus_length=50,
+        for j in range(2):
+            c.add_ref(
+                sweep(
+                    partial(
+                        test_grating,
+                        device_spec=partial(
+                            ring_point,
+                            width=1.0,
+                            radius=150,
+                            bus_length=50,
+                        ),
+                        grating_spec=invdes,
+                        ports=("o2", "o1"),
+                        bend_kwargs=dict(radius=50, taper_length=40),
                     ),
-                    grating_spec=invdes,
-                    ports=("o2", "o1"),
-                    bend_kwargs=dict(radius=50, taper_length=40),
-                ),
-                pitch=(1e3/3, 1e3/3),
-                sweep=({"gap": gaps}),
-                label=name_+(f"\n" + f"wavelength={wl}"),
-            )
-        ).move((2.5e3 * (2*i-1), 0))
+                    pitch=(1e3/3, 1e3/3),
+                    sweep=({"gap": gaps}),
+                    label=name_+(f"\n" + f"wavelength={wl}\nlc={not j}"),
+                )
+            ).move((2.5e3 * (2*i-1), j * (1e3)))
 
+    # Racetracks
     race = test_grating(
         device_spec=partial(
             racetrack,
@@ -360,38 +442,38 @@ def lc_nonlinear_chip(
         grating_spec=invdes,
         ports=("o2", "o1"),
         bend_kwargs=dict(radius=50, taper_length=40),
+        label=name_+(f"\n" + f"wavelength={wl}"),
     )
 
     for j in [-1, 1]:
+        i = (1+j)//2
+        x = 6400
+        # Center
         c.add_ref(
             race
-        ).move((j*6000, 0))
-        c.add_ref(
-            race
-        ).move((j*6000, j*(1000*2/3)))
+        ).move((j*x, 0))
 
+        # Above
+        c.add_ref(
+            race
+        ).move((j*x, j*(1000*2/3)))
+
+        # Below
         for i in range(-1,2):
             c.add_ref(
                 race
-            ).move((j*6000, j*(-1000 - i*1e3/3)))
+            ).move((j*x, j*(-1000 - i*1e3/3)))
 
 
-        # print(inspect.getfullargspec(nonlinear_spec))
-        # print(inspect.getfullargspec(nonlinear_spec).defaults)
-
-        # width = inspect.getfullargspec(nonlinear_spec).defaults[0]
-        # length = inspect.getfullargspec(nonlinear_spec).defaults[1]
-
-        width = 1.6
+        # Other waveguides
         length = 15e3
-
         c.add_ref(
             waveguide(
-                width=width,
+                width=widths[i],
                 length=length,
                 taper_length=50,
             )
-        ).move((0, j*(2000)))
+        ).move((0, j*(2500)))
 
     c.add_ref(
         gf.components.rectangle(
@@ -400,6 +482,46 @@ def lc_nonlinear_chip(
             centered=True,
         )
     )
+
+    # Labels
+    c.add_ref(
+        text(
+            text=chip_name,
+            layer=Layers.metal1,
+            size=100,
+        )
+    )
+
+    c.add_ref(
+        get_cal()
+    )
+
+    # MZI
+    mzi_ = mzi(
+        type="horizontal-1arm",
+        unbalance_length=20,
+        coupler_spec=y_junction,
+        distance=1e3,
+        bend_kwargs=dict(radius=200, taper_length=40),
+    )
+    mzi1 = c.add_ref(mzi_).move((4e3, -1e3+1e3/6))
+    mzi2 = c.add_ref(mzi_).move((4e3, -1e3-1e3/6))
+
+    for dev in [mzi1, mzi2]:
+        for port in dev.ports:
+            make_ec(port, add_to_component=c, dy=0, chip_edge=17e3/2, routing_width=0.8)
+
+
+    t = text(
+        text=f"MZI",
+        size=50,
+        layer=Layers.label,
+        justify="center",
+    )
+
+    for s in [-1, 1]:
+        c.add_ref(t).move((s*(16.5e3)/2, -1e3-25))
+
 
     return c
 
@@ -422,10 +544,20 @@ c.add_ref(
     )
 )
 
-for i in range(-1, 2):
+widths = [
+    [1.4, 1.7],
+    [1.6, 1.5],
+    [1.8, 1.3],
+]
+names = ["A", "B", "C"]
+
+for i in range(3):
     c.add_ref(
-        lc_nonlinear_chip()
-    ).move((0, i*7e3))
+        lc_nonlinear_chip(
+            widths=widths[i],
+            chip_name=names[i],
+        )
+    ).move((0, (i-1)*7e3))
 
 c.write_gds(fname_out)
 

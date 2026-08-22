@@ -84,20 +84,37 @@ crossing_tapered = crossing_bent
 @gf.cell
 def y_junction(
     layer=Layers.wg,
-    width=2,
-    base_width=2,
-    taper_length=4,
+    width=.8,
+    gap=0,
+    taper_length=20,
+    radius=100,
+    bend_angle=10,
 ):
-    """Placeholder: draws a stock gdsfactory ``coupler`` (not a Y-junction).
+    """1x2 Y-junction: a stem tapering onto two branches that fan out.
 
-    The parameters are currently ignored and no ports are exposed.
+    A placeholder shape (linear taper, circular fan-out like
+    :func:`directional_coupler`) carrying the 1x2 port contract ``mzi``
+    reads: ``o1`` the stem (west), ``o2``/``o3`` the upper/lower branches
+    (east), aliased ``ur``/``lr``.
     """
     c = gf.Component()
-    coupler = gf.components.coupler(
-        gap=1,
-        length=58.5,
-    )
-    c.add_ref(coupler)
+    bend = partial(gf.components.bend_circular_all_angle, radius=radius)
+
+    stem = Port((-taper_length, 0), 0, width=width, layer=layer)
+    stem.extend(taper_length, new_width=2*width + gap, add_to_component=c)
+
+    # Each branch leaves the taper's end on its own side of the axis.
+    branches = {}
+    for sign, name in [(+1, "o2"), (-1, "o3")]:
+        branches[name] = (Port((0, sign * (gap + width) / 2), 0, width=width, layer=layer)
+                          .bend_by(sign * bend_angle, bend=bend, add_to_component=c))
+
+    # Every port reports stem-to-branch; add_ports so the pathlength survives.
+    total = taper_length + branches["o2"].pathlength
+    c.add_ports([stem.flipped().copy(pathlength=total, name="o1")]
+                + [p.copy(pathlength=total, name=n) for n, p in branches.items()])
+    for alias, name in [("ur", "o2"), ("lr", "o3")]:
+        c.add_ports([c.ports[name].copy(name=alias)])
 
     return c
 
@@ -248,6 +265,26 @@ def directional_coupler_straight(
             "directional_coupler_straight: dy= (fan-out to a target port "
             "separation) is not implemented; use angle_out= instead")
     
+
+@gf.cell
+def directional_coupler_rotated(
+    coupler_spec=directional_coupler,
+    **kwargs,
+) -> gf.Component:
+    """*coupler_spec* rotated 180 deg, with ports renamed to the corners they land on.
+
+    Diagonal corners swap (``ll`` <-> ``ur``, ``ul`` <-> ``lr``) and the
+    o-numbers follow (``o1`` ll, ``o2`` ul, ``o3`` ur, ``o4`` lr); both are
+    always emitted, read by o-number when the coupler has no corner aliases.
+    """
+    c = gf.Component()
+    ref = c.add_ref(coupler_spec(**kwargs)).rotate(180)
+    for new, o, old, old_o in [("ll", "o1", "ur", "o3"), ("ul", "o2", "lr", "o4"),
+                               ("ur", "o3", "ll", "o1"), ("lr", "o4", "ul", "o2")]:
+        port = ref.ports[old if old in ref.ports else old_o]
+        c.add_ports([port.copy(name=new), port.copy(name=o)])
+    return c
+
 
 @gf.cell
 def mzi_coupler_4port(

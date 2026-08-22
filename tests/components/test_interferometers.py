@@ -8,7 +8,7 @@ import pytest
 
 import gdsfactory as gf
 
-from layout.components.couplers import directional_coupler
+from layout.components.couplers import directional_coupler, y_junction
 from layout.components.interferometers import mzi
 from tests.helpers import assert_has_ports, assert_valid_component
 
@@ -122,6 +122,91 @@ class TestMzi:
         with subtests.test("distance=None falls back to a fixed 150 um pitch"):
             c = mzi(directional_coupler, type="vertical")
             assert (c.ports["o1"].center[1] - c.ports["o3"].center[1]) == pytest.approx(150)
+
+    def test_type_horizontal_1arm(self, subtests):
+        kw = dict(type="horizontal-1arm", distance=1000)
+
+        # First, before any @gf.cell cache hit skips a build entirely.
+        with subtests.test("built without a routing fallback across regimes"):
+            for u in (None, 0, 50, 500, -50, -500):
+                _no_warnings(**kw, unbalance_length=u)
+            _no_warnings(**kw, unbalance_length=500, heater_crosssection=5)
+
+        with subtests.test("returns a valid component with the same port names"):
+            c = mzi(directional_coupler, **kw, unbalance_length=500)
+            assert_valid_component(c)
+            assert_has_ports(c, "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")
+
+        with subtests.test("a positive unbalance keeps the lower arm straight"):
+            flat = mzi(directional_coupler, **kw, unbalance_length=None).dbbox()
+            bb = mzi(directional_coupler, **kw, unbalance_length=500).dbbox()
+            assert bb.top > flat.top
+            assert bb.bottom == pytest.approx(flat.bottom)
+
+        with subtests.test("a negative unbalance keeps the upper arm straight"):
+            flat = mzi(directional_coupler, **kw, unbalance_length=None).dbbox()
+            bb = mzi(directional_coupler, **kw, unbalance_length=-500).dbbox()
+            assert bb.bottom < flat.bottom
+            assert bb.top == pytest.approx(flat.top)
+
+        with subtests.test("the drawn arm-length difference equals the unbalance"):
+            for u in (5, 50, 200, 500, 900):
+                lengths = mzi(directional_coupler, **kw, unbalance_length=u).info["arm_lengths"]
+                assert lengths[0] - lengths[1] == pytest.approx(u, abs=1e-2)
+            lengths = mzi(directional_coupler, **kw, unbalance_length=-50).info["arm_lengths"]
+            assert lengths[1] - lengths[0] == pytest.approx(50, abs=1e-2)
+
+        with subtests.test("a bend-dominated unbalance shrinks the tilt, not the length"):
+            big = mzi(directional_coupler, **kw, unbalance_length=500).dbbox()
+            small = mzi(directional_coupler, **kw, unbalance_length=50).dbbox()
+            assert small.top < big.top
+
+        with subtests.test("a negative tuple entry is rejected"):
+            with pytest.raises(ValueError, match=">= 0"):
+                mzi(directional_coupler, **kw, unbalance_length=(-50, 0))
+
+        with subtests.test("asymmetric couplers warn about their unequal joins"):
+            with pytest.warns(UserWarning, match="asymmetric"):
+                mzi(directional_coupler, **kw, unbalance_length=200,
+                    coupler_spec2=partial(directional_coupler, width=1.2))
+
+    def test_y_junction(self, subtests):
+        with subtests.test("two junctions give a 1x1 with ports o1 (west) and o2 (east)"):
+            c = mzi(y_junction, distance=1000)
+            assert_valid_component(c)
+            assert [p.name for p in c.ports] == ["o1", "o2"]
+            assert c.ports["o1"].orientation == pytest.approx(180)
+            assert c.ports["o2"].orientation == pytest.approx(0)
+
+        with subtests.test("a junction on either side numbers the ports west to east"):
+            c = mzi(y_junction, coupler_spec2=directional_coupler, distance=1000)
+            assert_has_ports(c, "o1", "o2", "o3", "ur", "lr")
+            assert c.ports["o1"].center[0] < 0 < c.ports["o3"].center[0]
+            assert c.ports["o2"].center[1] > c.ports["o3"].center[1]
+            c = mzi(directional_coupler, coupler_spec2=y_junction, distance=1000)
+            assert_has_ports(c, "o1", "o2", "o3", "ll", "ul")
+            assert c.ports["o3"].center[0] > 0
+
+        with subtests.test("vertical junctions both leave westwards"):
+            c = mzi(y_junction, type="vertical", distance=1000)
+            assert [p.name for p in c.ports] == ["o1", "o2"]
+            assert all(p.orientation == pytest.approx(180) for p in c.ports)
+
+        with subtests.test("the arms still meet the unbalance, including horizontal-1arm"):
+            for kw in (dict(), dict(type="horizontal-1arm")):
+                lengths = mzi(y_junction, distance=1000, unbalance_length=300, **kw).info["arm_lengths"]
+                assert lengths[0] - lengths[1] == pytest.approx(300, abs=1e-2)
+
+        with subtests.test("a Y-2x2 mzi is itself a 1x2 coupler_spec"):
+            c = mzi(partial(mzi, y_junction, coupler_spec2=directional_coupler, distance=500),
+                    distance=1200, unbalance_length=200)
+            assert [p.name for p in c.ports] == ["o1", "o2"]
+
+        with subtests.test("built without a routing fallback"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                mzi(y_junction, distance=1000, unbalance_length=300, heater_crosssection=5)
+                mzi(y_junction)
 
     def test_heater(self, subtests):
         with subtests.test("None draws no electrical ports"):

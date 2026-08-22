@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+import gdsfactory as gf
 
 from layout.components.couplers import (
     crossing,
@@ -9,6 +10,7 @@ from layout.components.couplers import (
     crossing_tapered,
     directional_coupler,
     directional_coupler_straight,
+    directional_coupler_rotated,
     y_junction,
 )
 from layout.core.ports import Port
@@ -82,9 +84,56 @@ class TestCouplers:
             assert c.ports["lr"].center[0] > 0 and c.ports["ur"].center[0] > 0
             assert c.ports["ll"].center[0] < 0 and c.ports["ul"].center[0] < 0
 
+    def test_directional_coupler_rotated(self, subtests):
+        dc = directional_coupler()
+        c = directional_coupler_rotated()
+        with subtests.test("returns component with geometry"):
+            assert_valid_component(c)
+
+        with subtests.test("corner ports renamed to their new quadrants"):
+            assert c.ports["ur"].center[0] > 0 and c.ports["ur"].center[1] > 0
+            assert c.ports["ul"].center[0] < 0 and c.ports["ul"].center[1] > 0
+            assert c.ports["lr"].center[0] > 0 and c.ports["lr"].center[1] < 0
+            assert c.ports["ll"].center[0] < 0 and c.ports["ll"].center[1] < 0
+
+        with subtests.test("each port is the original diagonal corner rotated"):
+            for new, old in [("ll", "ur"), ("ul", "lr"), ("ur", "ll"), ("lr", "ul")]:
+                assert np.allclose(c.ports[new].center, -np.asarray(dc.ports[old].center))
+                assert (c.ports[new].orientation - dc.ports[old].orientation - 180) % 360 == pytest.approx(0)
+                assert c.ports[new].pathlength == pytest.approx(dc.ports[old].pathlength)
+
+        with subtests.test("o-numbers follow the corners"):
+            for o, corner in [("o1", "ll"), ("o2", "ul"), ("o3", "ur"), ("o4", "lr")]:
+                assert np.allclose(c.ports[o].center, c.ports[corner].center)
+
+        with subtests.test("wraps other coupler specs"):
+            c = directional_coupler_rotated(coupler_spec=directional_coupler_straight, angle_out=3)
+            assert_has_ports(c, "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")
+            assert c.ports["lr"].center[0] > 0 and c.ports["ll"].center[0] < 0
+
+        with subtests.test("coupler without corner aliases still gets them"):
+            c = directional_coupler_rotated(coupler_spec=gf.components.coupler)
+            assert_has_ports(c, "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")
+            assert c.ports["ll"].center[0] < 0 and c.ports["ll"].center[1] < 0
+            assert c.ports["ur"].center[0] > 0 and c.ports["ur"].center[1] > 0
+            assert np.allclose(c.ports["o1"].center, c.ports["ll"].center)
+
     def test_y_junction(self, subtests):
         with subtests.test("returns component with geometry"):
             assert_valid_component(y_junction())
+
+        with subtests.test("stem o1 leaves west, branches o2/o3 (ur/lr) east"):
+            c = y_junction()
+            assert_has_ports(c, "o1", "o2", "o3", "ur", "lr")
+            assert c.ports["o1"].orientation == pytest.approx(180)
+            assert c.ports["o1"].center[0] < 0 < c.ports["o2"].center[0]
+            assert c.ports["o2"].center[1] > 0 > c.ports["o3"].center[1]
+            assert c.ports["o2"].orientation == pytest.approx(10)
+
+        with subtests.test("branch fan-out is exact and symmetric"):
+            c = y_junction(bend_angle=20)
+            assert c.ports["o2"].orientation == pytest.approx(20)
+            assert c.ports["o3"].orientation == pytest.approx(340)
 
     def test_crossing_bent(self, subtests):
         with subtests.test("returns component with geometry"):
