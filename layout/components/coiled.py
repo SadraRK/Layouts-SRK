@@ -70,7 +70,6 @@ def _coiled(
     rho = bend180.length() / (np.pi * g / 2)  # bend length per unit arc length
     n, Ls, prev = 0, np.inf, np.inf
     while Ls > arm_length:
-        print(n, Ls)
         n += 1
         # Uneven strand counts put both ports on the east side.
         k1, k2 = ((n, n) if not same_side
@@ -142,16 +141,12 @@ def _coiled(
     yo = float(path.points[-1][1])
     path.move((0.0, 0.0), (-Ls / 2, -yo))
 
-    # (4) Extrude the path; a callable width is evaluated by pathlength.
+    # (4) Extrude the path; a callable width is sampled at each path point's
+    #     normalized pathlength.
     if callable(width):
-        total = float(length)
-
-        def width_function(t):
-            return width(np.asarray(t, dtype=float) * total)
-
         section = gf.Section(width=float(width(0.0)), layer=layer,
                              port_names=("o1", "o2"),
-                             width_function=width_function)
+                             width_function=width)
         cross_section = gf.CrossSection(sections=(section,))
     else:
         cross_section = gf.cross_section.cross_section(
@@ -200,8 +195,9 @@ def coiled(
     Parameters
     ----------
     width : float OR Callable
-        Waveguide width, or ``width(s)`` of the pathlength ``s`` (um) from
-        ``o1`` (ideally numpy-vectorized; fingerprinted into the cell name).
+        Waveguide width (um), or ``width(t)`` of the normalized pathlength
+        ``t`` in ``[0, 1]`` from ``o1`` (ideally numpy-vectorized;
+        fingerprinted into the cell name).  See :func:`width_profile`.
     length : float
         Total path length (um); stored in ``info["length"]``.
     arm_length : float
@@ -236,18 +232,41 @@ def coiled(
 
     fn = width
 
-    def width_profile(s):
-        s = np.asarray(s, dtype=float)
+    def profile(t):
+        t = np.asarray(t, dtype=float)
         try:
-            w = np.asarray(fn(s), dtype=float)
-            if w.shape == s.shape:
+            w = np.asarray(fn(t), dtype=float)
+            if w.shape == t.shape:
                 return w
         except (TypeError, ValueError):
             pass
-        return np.vectorize(fn, otypes=[float])(s)  # non-vectorized callable
+        return np.vectorize(fn, otypes=[float])(t)  # non-vectorized callable
 
     key = hashlib.sha1(
-        width_profile(np.linspace(0.0, float(length), 65)).tobytes()
+        profile(np.linspace(0.0, 1.0, 65)).tobytes()
     ).hexdigest()[:10]
-    return _coiled(width_profile, length, arm_length, arm_gap, arm_spacing,
+    return _coiled(profile, length, arm_length, arm_gap, arm_spacing,
                    same_side, turn_side, bend, layer, _width_key=key)
+
+
+def width_profile(points) -> Callable:
+    r"""Piecewise-linear width profile from ``(x, w)`` control points.
+
+    Parameters
+    ----------
+    points : (2, N) array_like
+        Rows ``(x, w)``: widths ``w`` (um) at increasing positions ``x`` in
+        any unit — ``x`` is rescaled to span ``[0, 1]``, so only relative
+        spacing matters.
+
+    Returns
+    -------
+    Callable
+        ``w(t)`` interpolating the control points over normalized pathlength
+        ``t`` in ``[0, 1]``; pass as *width* to :func:`coiled`.
+    """
+    x, w = np.asarray(points, dtype=float)
+    if x[-1] <= x[0] or np.any(np.diff(x) < 0):
+        raise ValueError("width_profile: x control points must be increasing")
+    x = (x - x[0]) / (x[-1] - x[0])
+    return lambda t: np.interp(t, x, w)
