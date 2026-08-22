@@ -89,7 +89,7 @@ def tapered_fiber_coupler(
     tapered_fiber_length=5e3,
     bend_radius=40,
     bend_side=1,
-    full_etch=True,
+    full_etch=False,
     label="1550",
     label2="test",
 ):
@@ -347,7 +347,7 @@ def tapered_fiber_device(
 
         p = tf2.ports["o1"].bend_west()
         tf2.move((0, -p.center[1]))
-        p = tf2.ports["o1"].bend_west(add_to_component=c, radius=200)
+        p = tf2.ports["o1"].bend_west(add_to_component=c, radius=500)
 
         ec2 = c.add_ref(
             edge_coupler_spec()
