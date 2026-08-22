@@ -29,6 +29,9 @@ gf.gpdk.PDK.activate()
 # Allow duplicate names since we have a lot of repeated structures for testing
 gf.config.allow_duplicate_cell_names = True
 
+# Whether in a 2 x 11 mm 1-column or 8 x 3 mm 4-column layout.
+VERTICAL_ORIENTATION = False
+
 def get_chip_outline(chip_shape=(2e3, 3e3), name="chip_outline"):
     fin = gf.Component(name+"_outline")
 
@@ -132,11 +135,11 @@ def test_bragg():
     return c
 
 # @gf.cell
-def test_dc_grating():
+def test_dc_grating(vertical=True):
     # 1550 (chunho), 1550, 1300, 1000
     # 300: 1000, 780
     pass
-    name_ = name + "_dc_grating"
+    name_ = name + "_dc_grating" + ("" if vertical else "_grid")
     c = gf.Component(name_)
 
     pdk = {
@@ -177,10 +180,16 @@ def test_dc_grating():
         ],
     }
 
-    Y = np.arange(6) * 1000.
-    Y -= np.mean(Y)
+    if vertical:
+        Y = np.arange(6) * 1000.
+        Y -= np.mean(Y)
+        X = 0 * Y
+        c.add_ref(get_chip_outline(chip_shape=(2e3, 6e3), name=name_))
+    else:
+        Y = [-1000, 0, 1000, -1000, 0, 1000]
+        X = [-1000, -1000, -1000, 1000, 1000, 1000]
 
-    c.add_ref(get_chip_outline(chip_shape=(2e3, 6e3), name=name_))
+        c.add_ref(get_chip_outline(chip_shape=(4e3, 3e3), name=name_))
 
     l = 0
 
@@ -224,11 +233,11 @@ def test_dc_grating():
                                 unbalance_width=0.8,
                             ),
                             type="vertical",
-                            bend_kwargs=dict(radius=50, taper_length=10, method="ata"),
+                            bend_kwargs=dict(radius=40, taper_length=10, method="ata"),
                         ),
                         grating_spec=invdes,
                         ports=("o2", "o3"),
-                        bend_kwargs={"radius": 50, "taper_length": 10},
+                        bend_kwargs={"radius": 40, "taper_length": 10},
                         label=(
                             name_ +
                             f"\nwavelength={name__}"
@@ -238,7 +247,7 @@ def test_dc_grating():
                             f"\nbias_spacing={bias_spacing}"
                         )
                     )
-                ).move((xx, yy+Y[j]))
+                ).move((xx+X[j], yy+Y[j]))
                 l += 1
 
         # Gratings
@@ -250,13 +259,13 @@ def test_dc_grating():
                         device_spec=None,
                         grating_spec=invdes,
                         # ports=("o2", "o1"),
-                        bend_kwargs=dict(radius=60),
+                        bend_kwargs=dict(radius=40),
                     ),
                     pitch=(1e3, 1e3/6),
                     sweep=({"bias_tooth": [0, 0.02]}, {"bias_gap": (2*s + np.array([-1, 0]))*0.01}),
                     label=name_+(f"_grating\n" + f"wavelength={name__}" + "\n" + f"s={s}"),
                 )
-            ).move((0, Y[j] + s*300))
+            ).move((X[j], Y[j] + s*300))
 
     return c
 
@@ -318,8 +327,14 @@ def test_xing():
 
 fin = gf.Component(name)
 
-fin.add_ref(test_xing()).move((0, 7000/2+1000))
-fin.add_ref(test_dc_grating()).move((0, 500))
-fin.add_ref(test_bragg()).move((0, -7000/2-1000+500))
+if VERTICAL_ORIENTATION:
+    fin.add_ref(test_xing()).move((0, 7000/2+1000))
+    fin.add_ref(test_dc_grating()).move((0, 500))
+    fin.add_ref(test_bragg()).move((0, -7000/2-1000+500))
+else:
+    fin.add_ref(test_xing()).move((-3e3,500))
+    fin.add_ref(test_dc_grating(VERTICAL_ORIENTATION)).move((0, 0))
+    fin.add_ref(test_bragg()).move((3e3,0))
 
-fin.write_gds("gds/{}.gds".format(name))
+
+fin.write_gds("gds/{}.gds".format(name + ("" if VERTICAL_ORIENTATION else "_horz")))
