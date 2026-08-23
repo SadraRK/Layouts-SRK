@@ -67,7 +67,7 @@ def device_pairs(devices, ground_widths=(1., 15.)):
 
 fin = gf.Component("BASE")
 
-real = 2
+real = 1
 
 def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
     gds_path=os.path.join(GDS, f"2608_harq_duv_{name}.gds")
@@ -146,18 +146,21 @@ fin.add_ref(
 
 
 # PhC
-if real:
-    phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))#.rotate(90)
-    phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))#.rotate(90)
-else:
-    phc1 = (5000, 3000)
-    phc2 = (5000, 3000)
-phc1 = asml_metadata(phc1, "PhC_old", layer=(1,0))
-phc2 = asml_metadata(phc2, "PhC_new", layer=(1,0))
+try:
+    if real:
+        phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))#.rotate(90)
+        phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))#.rotate(90)
+    else:
+        phc1 = (5000, 3000)
+        phc2 = (5000, 3000)
+    phc1 = asml_metadata(phc1, "PhC_old", layer=(1,0))
+    phc2 = asml_metadata(phc2, "PhC_new", layer=(1,0))
+    # y = 13000. - 1750. - 250.
+    fin.add_ref(phc1).move((3500., -13000+1300))
+    fin.add_ref(phc2).rotate(-90).move((0., 8300))
+except:
+    pass
 
-# y = 13000. - 1750. - 250.
-fin.add_ref(phc1).move((3500., -13000+1300))
-fin.add_ref(phc2).rotate(-90).move((0., 8300))
 
 # Loss
 if real:
