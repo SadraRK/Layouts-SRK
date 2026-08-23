@@ -687,7 +687,7 @@ def bend_towards(
         for _ in range(n_sub):
             b = add_to_component.add_ref_off_grid(extruded)
             # connect only positions the bend at the port; a bend extruded from
-            # a cross-section carries its own ports (a nicr heater bend, an RF
+            # a cross-section carries its own ports (a heater heater bend, an RF
             # bend), so tolerate layer/width/type mismatches — the geometry is
             # correct.
             b.connect("o2", cursor, allow_type_mismatch=True,

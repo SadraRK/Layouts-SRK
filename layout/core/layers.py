@@ -12,38 +12,46 @@ class Layers(LayerMap):
     """
     Defines all the layers from our processes
     """
+    # Chip outlines, labels, and markers.
     outline:        Layer = (0, 0)
-    label:          Layer = (1, 0)
-    globalmarker:   Layer = (2, 0)
+    label:          Layer = (1, 0) # Fast e-beam layer
+    globalmarker:   Layer = (2, 0) # Pre-written markers
     patternmarker:  Layer = (3, 0)
     aligncheck:     Layer = (4, 0)
     dieetch:        Layer = (5, 0)
     title:          Layer = (6, 0)
 
-    wg:             Layer = (10, 0)
-    wg_doubleetch:  Layer = (11, 0)
+    # Waveguide related.
+    wg:             Layer = (10, 0) # Slow e-beam layer
+    wg_doubleetch:  Layer = (11, 0) # Double-etched region
     grating:        Layer = (12, 0)
     ring:           Layer = (13, 0)
-    via:            Layer = (14, 0)
+    via:            Layer = (14, 0) # Oxide etch
     mc:             Layer = (15, 0)
     mc2:            Layer = (16, 0)
     shield:         Layer = (17, 0)
 
+    # Metal related.
     metal1:         Layer = (20, 0)
     metal2:         Layer = (21, 0)
-    nicr:           Layer = (22, 0)
+    heater:         Layer = (22, 0)
     metal_remove:   Layer = (23, 0)
 
+    # Poling related.
     polemarker:     Layer = (31, 0)
     poleelectrode:  Layer = (32, 0)
     polewindow:     Layer = (33, 0)
     poleetchwindow: Layer = (34, 0)
-
     poleelectrodetop:   Layer = (35, 0)
 
+    # Adaptive poling variants.
     apolemarker:    Layer = (41, 0)
     apoleelectrode: Layer = (42, 0)
     apolewindow:    Layer = (43, 0)
+
+    # Packaging-related.
+    packaging:      Layer = (50, 0)
+    fiber:          Layer = (51, 0)
 
 
 # PDK activation prunes kcl layers the PDK does not own, so join the generic layer map.
@@ -146,7 +154,7 @@ def generate_lyp(filename="layer_properties.lyp"):
     # Metal layers
     add_layer(layer_views, "metal1", Layers.metal1, "gold", "Gold electrode")
     add_layer(layer_views, "metal2", Layers.metal2, "goldenrod", "2nd Gold electrode")
-    add_layer(layer_views, "nicr", Layers.nicr, "#667FCC", "heater")
+    add_layer(layer_views, "heater", Layers.heater, "#667FCC", "heater")
     add_layer(layer_views, "metal_remove", Layers.metal_remove, "khaki", "Gold removal")
     # Poling Layers
     add_layer(layer_views, "polemarker", Layers.polemarker, "Cornsilk", "polemarker")
