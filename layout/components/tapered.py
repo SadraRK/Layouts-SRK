@@ -173,7 +173,7 @@ def tapered_fiber_coupler(
             (tapered_fiber_length, tapered_fiber_width/2),
             (0, 0),
         ],
-        layer=(2,0),
+        layer=Layers.fiber,
     )
 
     # Ticks for aligning the tip of the fiber.

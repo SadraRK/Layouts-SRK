@@ -357,7 +357,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
         heater_crosssection = gf.cross_section.cross_section(
             width=7,
             offset=j*(3+7/2.+2),
-            layer=Layers.nicr,
+            layer=Layers.heater,
         )
 
         for cs in [heater_crosssection, None]:
@@ -386,10 +386,10 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     pl.append(connect_intersection(c, p_long, p_heater_bends[1], routing_width=2))
 
     # Heater connections
-    nicr_base = 100
+    heater_base = 100
     pad1 = gf.components.pad(size=(400, 150), layer=Layers.metal1)
-    pad2 = gf.components.pad(size=(nicr_base, nicr_base), layer=Layers.nicr)
-    pad3 = gf.components.pad(size=(70, 6), layer=Layers.nicr)
+    pad2 = gf.components.pad(size=(heater_base, heater_base), layer=Layers.heater)
+    pad3 = gf.components.pad(size=(70, 6), layer=Layers.heater)
     for i in [0, 1, 2]:
         c.add_ref(pad1).move((-pm_length/2 - 60, 2*pad_pitch + 200*i))
 
@@ -405,8 +405,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
         c.add_ref(pad3).rotate(j*11).move(center)
 
         center = np.array(p_heater_bends0[i].center, dtype=float)
-        center[0] -= nicr_base/2
-        center[1] += j * (nicr_base-7+17)/2
+        center[0] -= heater_base/2
+        center[1] += j * (heater_base-7+17)/2
         c.add_ref(pad2).move(center)
 
         heater_width = 60
@@ -425,8 +425,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
         c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
         center = np.array(p_heater_bends[i].center, dtype=float)
-        center[0] += nicr_base/2
-        center[1] += j * (nicr_base-7+17)/2
+        center[0] += heater_base/2
+        center[1] += j * (heater_base-7+17)/2
         c.add_ref(pad2).move(center)
 
         target = (-pm_length/2, 2*pad_pitch + 100 - j * 55)

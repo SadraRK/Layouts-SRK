@@ -40,13 +40,24 @@ fin = gf.Component(name)
 fin.add_ref(gf.components.rectangle(size=(20e3, 20e3), centered=True, layer=(0, 0)))
 fin.add_ref(gf.components.rectangle(size=(30e3, 30e3), centered=True, layer=(0, 0)))
 
+# fin.add_ref(
+#     calipermarker_array(
+#         (20e3, 20e3),
+#         layer1=Layers.poleelectrode,
+#         layer2=Layers.polewindow,
+#     )
+# )
+
+# Global
 fin.add_ref(
     calipermarker_array(
-        (20e3, 20e3),
-        layer1=Layers.poleelectrode,
-        layer2=Layers.polewindow,
+        (24e3, 28e3),
+        layer1=Layers.wg,
+        layer2=None,
+        arm_length=100,
     )
-)
+).move((0, 0))
+
 
 for y, h in zip([-8e3, 2.5e3], [4e3, 13e3]):
     fin.add_ref(gf.components.rectangle(size=(20e3, h), centered=True, layer=(0, 0))).move((0, y))
