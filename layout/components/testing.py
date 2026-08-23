@@ -1,34 +1,47 @@
+"""Test-structure builders: parameter-sweep grids and grating-to-grating loopbacks."""
+
 import numpy as np
 import gdsfactory as gf
-from functools import partial
 
 from layout.components.gratings import grating
 from layout.core.layers import Layers
 from layout.core.routing import connect
 
-# @gf.cell
+
 def sweep(
     device_spec,
     pitch=(500, 500),
     sweep={},
     label="",
 ) -> gf.Component:
-    name = "sweep_" + label
-    c = gf.Component(name) # + str(device_spec))
+    """A centred grid of ``device_spec`` placements, one per point of a one- or two-axis sweep.
 
-    x_sweep = None
-    y_sweep = None
+    Not a ``@gf.cell``: the cell is named ``"sweep_" + label`` by hand.
+
+    Parameters
+    ----------
+    device_spec : callable
+        Called once per grid point with the swept parameter and a generated ``label`` naming
+        the device index and its swept values -- so it has to accept ``label``.
+    pitch : tuple of float
+        Column and row spacing, um.
+    sweep : dict OR tuple
+        A single-key ``{parameter: values}`` dict sweeps along x; a pair ``(x, y)`` of them
+        sweeps both axes.  An entry that is ``None``, empty or absent leaves that axis
+        alone, so the default builds a single placement.
+    """
+    name = "sweep_" + label
+    c = gf.Component(name)
 
     if isinstance(sweep, dict):
-        x_sweep = sweep
-    else:
-        try:
-            if isinstance(sweep[0], dict):
-                x_sweep = sweep[0]
-            if isinstance(sweep[1], dict):
-                y_sweep = sweep[1]
-        except Exception:
-            raise ValueError("sweep must be a dict or a tuple of dicts")
+        sweep = (sweep,)
+    try:
+        axes = tuple(sweep)[:2]
+    except TypeError as e:
+        raise ValueError("sweep must be a dict or a tuple of dicts") from e
+    axes += (None,) * (2 - len(axes))
+
+    x_sweep, y_sweep = (a if isinstance(a, dict) and a else None for a in axes)
 
     if x_sweep is not None:
         if len(x_sweep.keys()) != 1:
@@ -79,7 +92,7 @@ def sweep(
     return c
 
 @gf.cell
-def test_grating(
+def grating_sweep(
     device_spec=None,
     grating_spec=grating,
     ports=None, # ("o1", "o2")
@@ -90,11 +103,31 @@ def test_grating(
     bend_kwargs={},
     **kwargs,
 ):
-    """Grating-to-grating test structure, optionally through *device_spec*.
+    """Grating -> ``device_spec`` -> grating test structure, routed from the device's own ports.
 
-    With ``reduce_etaloning`` a short tap coupler with radiating tapers is
-    inserted so reflections do not etalon between the gratings.
+    ``ports`` names the two device ports the gratings attach to -- ``("o1", "o3")`` when the
+    device has an ``o3``, else ``("o1", "o2")`` -- and their orientations pick the shape:
+
+    * both facing west: the device points left, so both gratings go on its left, ``separation``
+      apart;
+    * one north and one south, bounding box narrower than 500 um: both gratings sit below the
+      device and one route loops around the right and over the top of the box to reach the
+      north-facing port;
+    * one north and one south, box 500 um or wider: both gratings stay clear off the left edge
+      (three bend radii, plus ``shift_grating_x``) and the two ports route straight to them.
+
+    Passing ``shape`` as ``(x, y)`` overrides all three: the device is moved 40 um clear of the
+    first grating and the route turns at ``(x, y/2)`` and ``(x/2, y)`` on its way to the second.
+    With no ``device_spec`` the two gratings are looped straight back to each other. ``label``
+    is drawn beside the input grating; its default names the grating and device cells instead.
+
+    *separation* is *added* to the output grating's offset from the input one -- the
+    opposite sign to :func:`layout.components.gratings.grating_loopback`, which subtracts
+    it, so ``separation=(0, 100)`` moves the output grating *up*.  Where the device ports
+    are vertical ``dx`` displaces the input grating along ``-x`` instead.
     """
+    bend_kwargs = dict(bend_kwargs)      # the branches below fill in defaults
+
     c = gf.Component()
     sub = gf.Component(label + c.name)
 
@@ -108,7 +141,6 @@ def test_grating(
     g2 = c.add_ref(gra).rotate(-90)
 
     c1 = np.array(g1.center)
-    c2 = np.array(g2.center)
 
     d = None
 
@@ -161,8 +193,7 @@ def test_grating(
                         connect(p1, ptop, add_to_component=c, **bend_kwargs)
                 else:
                     # Gratings stay entirely on the left side.
-                    bend_kwargs.setdefault("radius", 50)
-                    radius = bend_kwargs.get("radius", 50)
+                    radius = bend_kwargs.setdefault("radius", 50)
                     base[0] -= 3 * radius - shift_grating_x
                     base[1] += 2*padding
                     g1.move((base[0] - separation[0], base[1]))
@@ -183,8 +214,6 @@ def test_grating(
             pright = p1.copy(orientation=90, center=(shape[0], shape[1]/2))
             ptop = p1.copy(orientation=180, center=(shape[0]/2, shape[1]))
 
-            # d.connect(ports[0], g1.ports["o1"].extend(10), allow_width_mismatch=True)
-
             d.move((g1.ports["o1"].x+40, 0))
 
             p1 = d.ports[ports[0]]
@@ -200,7 +229,7 @@ def test_grating(
         connect(g1.ports["o1"], g2.ports["o1"], add_to_component=c, **bend_kwargs)
 
     # Label where the input grating is.
-    if label is "test_grating":
+    if label == "test_grating":
         label = str(g1.name) + "\n" + (str(d.name) if d else "")
 
     c.add_label(

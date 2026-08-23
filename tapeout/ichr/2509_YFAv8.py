@@ -4,6 +4,7 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core.paths import GDS
 from layout.core.markers import marker_ebl
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
@@ -15,11 +16,11 @@ from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
 from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
+from layout.components.gratings import grating, grating_loopback
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 if True:
@@ -434,7 +435,7 @@ def grating_tests():
         for j, y in enumerate(yy):
             x = xx[i]
             dev = c.add_ref(
-                test_grating(
+                grating_loopback(
                     device_spec=partial(ring_point, metal=metal_options[i % 3], gap=gap_options[j]),
                     reduce_etaloning=i // 3,
                     label=f"grating\nreduce_etaloning={i // 3}\n\nring\nmetal={metal_options[i % 3]}\ngap={gap_options[j]:.2f}"
@@ -448,7 +449,7 @@ def grating_tests():
         for j, y in enumerate(yy):
             x = xx[i+6]
             dev = c.add_ref(
-                test_grating(
+                grating_loopback(
                     grating_spec=partial(grating, bias_period=bias[i], bias_gap=bias[j]),
                     device_spec=ring_point,
                     reduce_etaloning=False,
@@ -521,4 +522,4 @@ for i, chip in enumerate(chips):
     # break
 
 fin.show()
-fin.write_gds(name + ".gds", precision=1e-10)
+fin.write_gds(os.path.join(GDS, name + ".gds"), precision=1e-10)

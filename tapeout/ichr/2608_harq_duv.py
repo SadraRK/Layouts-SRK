@@ -9,6 +9,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core.paths import GDS
 from layout.core.markers import calipermarker
 from layout.core.layers import Layers
 from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
@@ -69,7 +70,7 @@ fin = gf.Component("BASE")
 real = 2
 
 def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
-    gds_path=f"gds/2608_harq_duv_{name}.gds"
+    gds_path=os.path.join(GDS, f"2608_harq_duv_{name}.gds")
     if real and not os.path.exists(gds_path):
         print(f"Could not find {gds_path}, please run the generating file.")
         real = False
@@ -136,7 +137,7 @@ if True:
 
 # PnC tests
 if real:
-    pnc_tests = import_gds("gds/2608_harq_duv_PnC_tests.gds")#.rotate(90)
+    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))#.rotate(90)
 else:
     pnc_tests = (14000, 1000)
 fin.add_ref(
@@ -146,8 +147,8 @@ fin.add_ref(
 
 # PhC
 if real:
-    phc1 = import_gds("gds/2603_phc_sin_250.v4.gds")#.rotate(90)
-    phc2 = import_gds("gds/2608_phc_sin_250.gds")#.rotate(90)
+    phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))#.rotate(90)
+    phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))#.rotate(90)
 else:
     phc1 = (5000, 3000)
     phc2 = (5000, 3000)
@@ -160,8 +161,8 @@ fin.add_ref(phc2).rotate(-90).move((0., 8300))
 
 # Loss
 if real:
-    loss = import_gds("gds/2608_loss.gds")
-    loss_pos = import_gds("gds/2608_loss_pos.gds")
+    loss = import_gds(os.path.join(GDS, "2608_loss.gds"))
+    loss_pos = import_gds(os.path.join(GDS, "2608_loss_pos.gds"))
 else:
     loss = (2000, 3000)
     loss_pos = (2000, 3000)
@@ -176,7 +177,7 @@ fin.add_ref(loss_pos).move((7000, -5000+1300-8000))
 
 # YFA
 if real:
-    yfa = import_gds("gds/2608_yfa_duv.gds")
+    yfa = import_gds(os.path.join(GDS, "2608_yfa_duv.gds"))
 else:
     yfa = (2000, 11000)
 
@@ -185,8 +186,8 @@ fin.add_ref(yfa).move((0, 300))
 
 # Tapered
 if True:
-    tapered = import_gds("gds/2608_tapered.gds")
-    tapered2 = import_gds("gds/2608_tapered_test.gds")
+    tapered = import_gds(os.path.join(GDS, "2608_tapered.gds"))
+    tapered2 = import_gds(os.path.join(GDS, "2608_tapered_test.gds"))
 else:
     tapered = (22000, 2000)
     tapered2 = (2000, 2000)
@@ -232,6 +233,6 @@ if True:
 if True:
 
     if real == 2:
-        save_asml_mask(fin, "gds/2608_harq_duv_compiled.gds", name="2608_harq", compile=True)
+        save_asml_mask(fin, os.path.join(GDS, "2608_harq_duv_compiled.gds"), name="2608_harq", compile=True)
     else:
-        save_asml_mask(fin, "gds/2608_harq_duv.gds", name="2608_harq")
+        save_asml_mask(fin, os.path.join(GDS, "2608_harq_duv.gds"), name="2608_harq")

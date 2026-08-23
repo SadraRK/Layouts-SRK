@@ -9,6 +9,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core.paths import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
@@ -18,7 +19,7 @@ from layout.core.text import text
 from layout.components.resonators import ring_point
 from layout.components.gratings import grating
 from layout.components.interferometers import mzi
-from layout.components.testing import test_grating, sweep
+from layout.components.testing import grating_sweep, sweep
 from layout.components.pdk import load_component
 
 from layout.components.superconducting.transducers import transducer
@@ -57,7 +58,7 @@ def device_resonator(device, pnc_pitch=1.0):
     signal_width = device["signal_width_nm"] / 1000
     # device["coupler_slab_width_um"] = 15 # Force always 15.
     device["slab_width_um"] = 15 # Force always 15.
-    slab = partial(phononic_shield, gap=device["slab_width_um"], pitch=pnc_pitch)
+    slab = partial(phononic_shield, slab_width=device["slab_width_um"], pitch=pnc_pitch)
 
     return partial(
         resonator,
@@ -76,7 +77,7 @@ def device_resonator(device, pnc_pitch=1.0):
         phononic_shield_spec=slab,
         phononic_shield_bend_spec=slab,
         phononic_shield_coupler_spec=slab,
-        phononic_cap_spec=partial(phononic_cap, gap=device["slab_width_um"]),
+        phononic_cap_spec=partial(phononic_cap, slab_width=device["slab_width_um"]),
     )
 
 def device_pairs(devices, ground_widths=(1., 15.)):
@@ -183,7 +184,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        grating_sweep,
                         device_spec=partial(
                             mzi,
                             coupler_spec=partial(
@@ -245,7 +246,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        grating_sweep,
                         device_spec=None,
                         grating_spec=gratings[version],
                         ports=("o2", "o1"),
@@ -280,7 +281,7 @@ def resonator_pair_chip(
                 c.add_ref(
                     sweep(
                         partial(
-                            test_grating,
+                            grating_sweep,
                             device_spec=partial(
                                 ring_point,
                                 bus_width=0.5,
@@ -390,7 +391,7 @@ if True:
             resonator_coupled_spec2=partial(resonator_coupled, resonator_spec=device_resonator(wide)),
         )
 
-        dev.write_gds(f"gds/2608_harq_duv_{name}.gds")
+        dev.write_gds(os.path.join(GDS, f"2608_harq_duv_{name}.gds"))
 
     # Waveguide patterns (last device in list is the longest, so use that)
     dev = resonator_pair_chip(
@@ -398,7 +399,7 @@ if True:
         resonator_coupled_spec2=partial(resonator_coupled, resonator_spec=device_resonator(wide)),
     )
 
-    dev.write_gds(f"gds/2608_harq_duv_WG.gds")
+    dev.write_gds(os.path.join(GDS, f"2608_harq_duv_WG.gds"))
 
 
     # PnC patterns
@@ -408,7 +409,7 @@ if True:
             resonator_coupled_spec2=partial(resonator_coupled, resonator_spec=device_resonator(wide, pnc_pitch=p)),
         )
 
-        dev.write_gds(f"gds/2608_harq_duv_PnC_P{p}.gds")
+        dev.write_gds(os.path.join(GDS, f"2608_harq_duv_PnC_P{p}.gds"))
 
 
-    pnc_tests().write_gds(f"gds/2608_harq_duv_PnC_tests.gds")
+    pnc_tests().write_gds(os.path.join(GDS, f"2608_harq_duv_PnC_tests.gds"))

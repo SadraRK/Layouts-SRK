@@ -1,6 +1,11 @@
 """
-Superconducting components.
+Meandered superconducting nanowire resonators.
+
+:func:`stub` is the feedline tap a resonator hangs off; :func:`resonator` meanders the
+nanowire from there to a set length, :func:`resonator_coupled` lands the feedline on
+coplanar bond pads and :func:`resonator_pair` sets two of those back to back.
 """
+import inspect
 from functools import partial
 
 import numpy as np
@@ -9,22 +14,19 @@ import gdsfactory as gf
 from gdsfactory.cross_section import CrossSectionSpec
 
 from layout.core.layers import Layers
-from layout.core.routing import connect, bend_circular
+from layout.core.routing import connect
 from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
-from layout.core.qrcodes import qrcode_array
-from layout.core.markers import calipermarker_array
 
 from layout.components.rf import coplanar_pads
 
 from layout.components.superconducting.microwave import feed_crosssection
-from layout.components.superconducting.phononics import phononic_tether, phononic_shield, phononic_cap
-import inspect
+from layout.components.superconducting.phononics import phononic_shield, phononic_cap
+
 
 @gf.cell
 def stub(
-    crosssection_spec: CrossSectionSpec = feed_crosssection,
-    # phononic_spec: CrossSectionSpec = None,
+    cross_section: CrossSectionSpec = feed_crosssection,
     ground_width=1,
     ground_gap=11,
     ground_pad=150,
@@ -43,6 +45,13 @@ def stub(
     ``ground_gap`` is the inner-edge-to-inner-edge opening between the two
     ground wires, so a centre conductor of width ``w`` sees a coplanar gap of
     ``(ground_gap - w) / 2`` on each side.
+
+    A negative ``coupler_length`` makes the tap galvanic instead: a pair of arms
+    of that length runs from the base of the stub out to the two ground pads, and
+    ``coupler_gap`` goes unused.
+
+    Ports are ``e1``/``e2`` along the feedline, ``g1``/``g2`` on the ground wires,
+    ``p1`` on the phononic slab and ``r1`` at the far end of the stub.
     """
     if coupler_length > stub_length:
         raise ValueError(
@@ -57,32 +66,24 @@ def stub(
 
     c = gf.Component()
 
-    # Phononic calcs
-    phononic_spec = None
-    if phononic_spec is None:
-        phononic_width = 40
-        phononic_offset = 10
-        phononic_layer = Layers.wg_doubleetch
-
-    # phononic_width = 100
-
+    # Phononic slab the feedline sits in
+    phononic_width = 40
+    phononic_offset = 10
+    phononic_layer = Layers.wg_doubleetch
 
     # Feedline ports
     feedline_length = phononic_width + 2 * ground_pad
-    e1 = c.add_port(name="e1", port_type="electrical", cross_section=crosssection_spec, orientation=90, center=(0, feedline_length/2))
-    c.add_port(name="e2", port_type="electrical", cross_section=crosssection_spec, orientation=-90, center=(0, -feedline_length/2))
+    e1 = c.add_port(name="e1", port_type="electrical", cross_section=cross_section, orientation=90, center=(0, feedline_length/2))
+    c.add_port(name="e2", port_type="electrical", cross_section=cross_section, orientation=-90, center=(0, -feedline_length/2))
 
     # Feedline signal
-    feedline_signal_width = crosssection_spec.width
+    feedline_signal_width = cross_section.width
     e1.rotated(180).extend(feedline_length, add_to_component=c)
 
     # Feedline ground
-    feedline_ground_width = crosssection_spec.sections[1].width
-    feedline_ground_offset = crosssection_spec.sections[1].offset-feedline_ground_width/2
-    feedline_ground_gap = feedline_ground_offset - crosssection_spec.sections[0].width / 2
-    # if is_galvanic:
-    #     e1.rotated(180).copy(width=feedline_ground_width).translated((-feedline_ground_offset-feedline_ground_width/2, 0)).extend(feedline_length, add_to_component=c)
-    # else:
+    feedline_ground_width = cross_section.sections[1].width
+    feedline_ground_offset = cross_section.sections[1].offset-feedline_ground_width/2
+    feedline_ground_gap = feedline_ground_offset - cross_section.sections[0].width / 2
     e1.rotated(180).copy(width=feedline_ground_width).translated((-feedline_ground_offset-feedline_ground_width/2, 0)).extend(feedline_length, add_to_component=c)
 
     # Feedline ground pads
@@ -184,21 +185,7 @@ def stub(
     return c
 
 # Alp group standard
-ALP_PAD_PITCH = 2000 #1860
-
-# def resonator_straight(
-#     length=7500,
-#     crosssection_spec=None,
-#     phononic_shield_spec=phononic_shield,
-# ):
-#     pass
-
-# def resonator_180(
-#     radius=200,
-#     crosssection_spec=None,
-#     phononic_shield_spec=phononic_shield,
-# ):
-#     pass
+ALP_PAD_PITCH = 2000
 
 
 @gf.cell
@@ -217,7 +204,22 @@ def resonator(
     radius=100,
     label="",
 ):
-    """Meandered nanowire resonator.
+    """Meandered nanowire resonator hanging off a feedline stub.
+
+    The wire leaves the stub's ``r1`` through a transition down to ``wire_width`` and
+    then serpentines to a total drawn ``length``, which lands in ``info["length"]``:
+    ``n_segments`` straights of ``meander_length`` joined by 180 degree turns of
+    ``radius``, with ``first_length`` added to the first and the last cut to whatever
+    is left over. Signal and grounds go on ``metal1``, two optical waveguides on ``wg``
+    and the phononic shield on ``wg_doubleetch``, extruded along one continuous
+    centerline, with ground pads and wires laid over the turns and cut clear of it.
+
+    The four ``phononic_*_spec`` factories are one shield called four ways -- along a
+    straight, around a turn, along the coupler and capping the far end -- so a partial
+    fixing ``pitch`` or ``slab_width`` has to reach all four.
+
+    Ports ``e1``/``e2`` are the stub's feedline ends; ``label`` and the drawn geometry
+    are written out beside the part, each on the layer it describes.
     """
     c = gf.Component()
 
@@ -225,6 +227,13 @@ def resonator(
     segment_pitch = meander_length + bend_length
     if n_segments is None:
         n_segments = max(1, int(np.ceil((length - first_length) / segment_pitch)))
+    if n_segments < 3:
+        raise ValueError(
+            f"resonator: n_segments={n_segments} collapses the ground-pad outline, which "
+            f"needs three segments; at meander_length={meander_length:g} um and "
+            f"radius={radius:g} um that takes a length above "
+            f"{first_length + 2 * segment_pitch:.1f} um, got length={length:g} um"
+        )
     last_length = length - first_length - (n_segments - 1) * segment_pitch
     if last_length <= 0:
         raise ValueError(
@@ -236,8 +245,6 @@ def resonator(
 
     stub_component = stub_spec()
     s = c.add_ref(stub_component)
-    # for port in s.ports:
-        # c.add_ports(s.ports)
     c.add_port(name="e1", port=s.ports["e1"])
     c.add_port(name="e2", port=s.ports["e2"])
 
@@ -287,19 +294,19 @@ def resonator(
     for i in range(2):
         path = []
         x = wire.center[0] + first_length + i * meander_length
-        s = 1 if i % 2 == 0 else -1
+        side = 1 if i % 2 == 0 else -1
 
         M = (n_segments-1+i) // 2
-        path.append((x - s*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
         path.append((x, 1 * 4 * radius - 3*radius - 2*radius*i))
 
         for j in range(M):
             y = (j+1) * 4 * radius - radius - 2*radius*i
-            path.append((x + s*2*radius, y))
+            path.append((x + side*2*radius, y))
             path.append((x, y+2*radius))
 
-        path.append((x - s*3*radius, M * 4 * radius + radius - 2*radius*i))
-        path.append((x - s*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, M * 4 * radius + radius - 2*radius*i))
+        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
 
         smoothed = gf.path.smooth(
             path,
@@ -337,14 +344,6 @@ def resonator(
                 bend=partial(gf.components.bend_circular_all_angle, angular_step=10),
                 add_to_component=False
             )
-            # path = gf.path.arc(
-            #     radius=radius, angle=180, npoints=20
-            # ).rotate(180 * (i % 2))
-            # if i % 2 == 0:
-            #     path = path.mirror_x()
-            #     path = path.move(wire.center)
-            # else:
-            #     path = path.move(wire2.center)
             c.add_ref(phononic_shield_bend_spec(path))
             centerline.extend(path.points[1:])
             drawn_length += float(path.length())
@@ -415,28 +414,17 @@ def resonator_coupled(
     resonator_spec=resonator,
     pad_spec=partial(coplanar_pads, width=350, length=500, gap=130),
 ):
+    """Resonator with its feedline routed out to coplanar pads on ``ALP_PAD_PITCH``."""
     c = gf.Component()
-
-    # c.add_ref(gf.components.rectangle(size=(2000, 4000), centered=True, layer=Layers.outline))
-    # c.add_ref(gf.components.rectangle(size=(10000, 2000), centered=True, layer=Layers.outline)).move((4000, 1000))
 
     s = c.add_ref(resonator_spec()).move((500, 100))
 
     # Hook up to coplanar pads
-    pads_ = partial(pad_spec, crosssection_spec=feed_crosssection)
+    pads_ = partial(pad_spec, cross_section=feed_crosssection)
     for i, j in zip([-1, 1], [2,1]):
         ref = c.add_ref(pads_()).move((0, i*ALP_PAD_PITCH/2))
 
         connect(ref.ports["rf1"], s.ports[f"e{j}"], method="intersection", radius=400, cross_section=feed_crosssection, taper_length=None, add_to_component=c)
-
-        # if True:
-        #     c.add_ref(
-        #         gf.components.rectangle(
-        #             size=(250, 175),
-        #             centered=True, layer=Layers.metal1
-        #         )
-        #     ).move((ref.ports["rf1"].center[0]+550, ref.ports["rf1"].center[1]))
-
 
     return c
 
@@ -445,12 +433,10 @@ def resonator_pair(
     resonator_coupled_spec1=resonator_coupled,
     resonator_coupled_spec2=resonator_coupled,
 ):
+    """Two padded resonators back to back, the second turned around."""
     c = gf.Component()
 
     c.add_ref(resonator_coupled_spec1()).move((-4000, 0))
     c.add_ref(resonator_coupled_spec2()).rotate(180).move((4000, 0))
-
-    # c.add_ref(grating_tests()).move((-1000, 0))
-    # c.add_ref(grating_tests()).move((1000, 0))
 
     return c

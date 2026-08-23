@@ -7,6 +7,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core.paths import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
@@ -17,7 +18,7 @@ from layout.core.text import text
 
 from layout.components.pdk import load_component
 from layout.components.resonators import racetrack
-from layout.components.testing import test_grating
+from layout.components.testing import grating_sweep
 from layout.components.couplers import directional_coupler_straight
 from layout.components.interferometers import mzi
 from layout.components.coiled import coiled, width_profile
@@ -26,7 +27,7 @@ from layout.components.ppln import ppln_electrode
 
 ### Setup and fiducials
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -292,7 +293,7 @@ if False:
 try:
     y = 9e3
     x = 0
-    loss = gf.import_gds("gds/2608_loss.gds")
+    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
     loss2 = loss.copy()
     loss2.flatten()
     loss2.remap_layers({Layers.wg: Layers.label})
@@ -307,7 +308,7 @@ except:
 
 
 try:
-    footprint = gf.import_gds("gds/20260116_Inspired_v9_Sqz_array.gds")
+    footprint = gf.import_gds(os.path.join(GDS, "20260116_Inspired_v9_Sqz_array.gds"))
     footprint.remove_layers(
         [l for l in footprint.layers if l[0] not in [2, 17]]
     )
@@ -316,4 +317,4 @@ except:
     print("Could not find footprint gds/20260116_Inspired_v9_Sqz_array.gds. Continuing without it.")
 
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))

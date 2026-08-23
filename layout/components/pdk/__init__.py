@@ -1,9 +1,9 @@
-"""layout.pdk -- a file-based process design kit.
+"""layout.components.pdk -- a file-based process design kit.
 
 Holds *unambiguous, frozen* PDK elements, keyed by fabrication-stack technology
 folders under this package. A dir is a PDK iff it holds a ``tech.json``, and those
 dirs may nest, so a stack reads as a path (e.g.
-``layout/pdk/ln600/etch300/cladSiO2/``, named ``"ln600/etch300/cladSiO2"``). Files
+``layout/components/pdk/ln600/etch300/cladSiO2/``, named ``"ln600/etch300/cladSiO2"``). Files
 are flat inside the leaf: ``tech.json``, ``<name>.json`` (a frozen layout component,
 or a readable copy of an element), ``<name>.h5`` (a pp element). ``pdk/README.md``
 is the naming contract.
@@ -88,7 +88,7 @@ def parse_element(stem):
         ``bandwidth`` (microns or ``None``), ``polarization``, and ``qualifiers``.
     """
     contract = (
-        "see layout/pdk/README.md and generate names with "
+        "see layout/components/pdk/README.md and generate names with "
         "photonicspipeline.misc.files.pdk_element")
     match = _ELEMENT_STEM.fullmatch(stem)
     if match is None:
@@ -104,14 +104,14 @@ def parse_element(stem):
             raise ValueError(
                 "Element name {!r} breaks the PDK naming contract: a zero {} carries no "
                 "information and must be omitted; {}.".format(stem, slot, contract))
-    nm = lambda value: None if value is None else int(value) / 1000
+    um = lambda value: None if value is None else int(value) / 1000   # the stem spells nm
     return {
         "type": parts["type"],
         "wavelength": [int(w) / 1000 for w in parts["wavelength"].split("+")],
         "technique": parts["technique"],
-        "min_feature": nm(parts["feature"]),
+        "min_feature": um(parts["feature"]),
         "polarization": parts["polarization"],
-        "bandwidth": nm(parts["bandwidth"]),
+        "bandwidth": um(parts["bandwidth"]),
         "qualifiers": qualifiers,
     }
 

@@ -1,17 +1,34 @@
 """
 MMIs, Y-junctions, directional couplers, X-crossings, edge couplers, mode transformers, etc.
+
+This module defines the **2x2 port contract** the rest of the package indexes couplers by.
+A 2x2 device carries both a numbered and a corner name for each of the same four ports::
+
+    o2 / ul ---- ---- ur / o3
+    o1 / ll ---- ---- lr / o4
+
+``o1`` lower-left, ``o2`` upper-left, ``o3`` upper-right, ``o4`` lower-right.  A 1x2
+junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/lower
+branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
+:func:`directional_coupler`, :func:`coupler_element`, ``mzi`` -- honours it, so the pieces
+are interchangeable.
+
+Every port also reports in ``port.info["pathlength"]`` the *whole* waveguide it terminates,
+including the half drawn at its partner across the coupler, so an arm measures the same
+from either end.  Litho bias follows the package algebra ``width = width + bias_width``,
+``gap = gap + bias_spacing - bias_width``; :func:`directional_coupler` is the reference
+implementation.
 """
 import numpy as np
 from functools import partial
 
 import gdsfactory as gf
-# from gdsfactory.typings import CrossSectionSpec # Ran add it, maybe can be deleted (Not sure if you define your cross)
 
 from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.core.routing import connect
 
-# Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
+# Port helpers (bend_*, ...) are methods on every gf.Port; see layout.core.ports.
 
 @gf.cell
 def crossing(
@@ -22,6 +39,23 @@ def crossing(
     taper_length=4,
     base_length=50,
 ):
+    """Waveguide X-crossing: two guides widened where they cross at right angles.
+
+    Ports run counter-clockwise from east -- ``o1``/``o3`` are the ends of one
+    straight-through guide, ``o2``/``o4`` of the other -- and each reports the
+    full ``base_length`` span of its own guide.
+
+    Parameters
+    ----------
+    width : float
+        Guide width through the crossing itself.
+    base_width : float
+        Guide (and port) width outside the tapers.
+    length : float
+        Length of the widened section.
+    base_length : float
+        Tip-to-tip span of each guide, so the ports sit at ``+-base_length/2``.
+    """
     x = np.array([-base_length/2, -length/2-taper_length, -length/2, length/2, length/2+taper_length, base_length/2])
     y = np.array([base_width/2, base_width/2, width/2, width/2, base_width/2, base_width/2])
 
@@ -57,6 +91,11 @@ def crossing(
 def crossing_bent(
     crossing_spec=crossing,
 ):
+    """*crossing_spec* turned 45 deg, each arm bent back onto the vertical.
+
+    ``o1``/``o2`` leave north and ``o3``/``o4`` south; every port reports the
+    crossing plus both of its guide's fan-out bends.
+    """
     c = gf.Component()
     cross = c.add_ref_off_grid(crossing_spec()).drotate(45)
 
@@ -129,6 +168,13 @@ def directional_coupler(
     bias_width=0,
     bias_spacing=0,
 ):
+    """2x2 directional coupler: two guides *gap* apart over *length*, then fanning out.
+
+    Each guide turns *bend_angle* away from the axis at *radius* on both ends.
+    The reference implementation of the package litho-bias algebra:
+    *bias_width* is an under-etch fattening both guides about their own
+    centrelines, *bias_spacing* moves them apart at fixed width.
+    """
     c = gf.Component()
 
     width = width + bias_width
@@ -136,9 +182,7 @@ def directional_coupler(
 
     # Each waveguide (upper o2-o3, lower o1-o4) is drawn from the coupler
     # center outward as two port chains: a straight of length/2, then a
-    # circular fan-out arc.  Chain ports carry exact orientations
-    # (±bend_angle; the old extruded-path ports were ~0.07 deg off) and
-    # accumulate their pathlength as they draw.
+    # circular fan-out arc that accumulates its own pathlength.
     bend = partial(gf.components.bend_circular_all_angle, radius=radius)
 
     for sign, name_east, name_west in [(+1, "o3", "o2"), (-1, "o4", "o1")]:
@@ -150,8 +194,6 @@ def directional_coupler(
             .extend(length/2, add_to_component=c)
             .bend_by(-sign * bend_angle, bend=bend, add_to_component=c))
 
-        # Every port reports its full waveguide — both halves of its chain —
-        # the same arm length for all four (half the total drawn waveguide).
         # add_ports (not add_port) so the accumulated pathlength in .info
         # survives -- Component.add_port(port=...) rebuilds a bare DPort and
         # drops everything but center/width/orientation/layer/port_type.
@@ -218,6 +260,13 @@ def directional_coupler_straight(
     angle_out=0,
     **kwargs,
 ) -> gf.Component:
+    """*coupler_spec* with its fan-out bent back onto the horizontal.
+
+    Each arm turns a further *angle_out* out of the coupler before straightening,
+    so all four ports leave along ``+-x``.  The 2x2 contract carries over and each
+    port still reports its whole waveguide: the coupler arm plus the bends drawn
+    at both of its ends.  ``**kwargs`` go to *coupler_spec*.
+    """
     c = gf.Component()
     cross = c.add_ref(coupler_spec(**kwargs))
 
@@ -292,18 +341,12 @@ def mzi_coupler_4port(
     coupler_spec=directional_coupler,
     arm_length: float = 200.0,
     delta_length: float = 0.0,
-    # cross_section: CrossSectionSpec = "strip",
 ) -> gf.Component:
-    """Four-port Mach-Zehnder coupler.
+    """Four-port Mach-Zehnder coupler: two *coupler_spec* couplers joined arm to arm.
 
-    Ports:
-        o1: upper-left external port
-        o2: lower-left external port
-        o3: lower-right external port
-        o4: upper-right external port
-
-    The upper path can be used as the bus waveguide.
-    The lower path can be connected to a resonator.
+    The outer faces keep the 2x2 contract (``o1``/``o2`` from the left coupler,
+    ``o3``/``o4`` from the right).  The upper path serves as the bus waveguide,
+    the lower one as the path to a resonator.
     """
     c = gf.Component()
 
@@ -315,11 +358,6 @@ def mzi_coupler_4port(
 
     connect(dc1.ports["o4"], dc2.ports["o1"], method="ata", add_to_component=c)
     connect(dc1.ports["o3"], dc2.ports["o2"], method="ata", add_to_component=c)
-     
-    # p = dc1.ports["o4"]
-
-    # p = p.extend(100, add_to_component=c)
-    # p = p.bend_south(add_to_component=c)
 
     # External ports.
     c.add_port("o1", port=dc1.ports["o1"])

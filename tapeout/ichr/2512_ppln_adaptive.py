@@ -3,16 +3,17 @@ from functools import partial
 
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+from layout.core.paths import GDS
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 
 c = gf.Component("FIN")
 fname = name
-fname_out = fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 
 @gf.cell

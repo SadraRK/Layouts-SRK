@@ -5,6 +5,7 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core.paths import GDS
 from layout.core.markers import marker_ebl, calipermarker, calipermarker_array
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
@@ -16,7 +17,7 @@ from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
+from layout.components.gratings import grating, grating_loopback
 from layout.components.ppln import ppln_electrode_2layer, ppln_electrode
 
 import gdsfactory as gf
@@ -46,4 +47,4 @@ def eo_coefficient_mzi(length=1e4, pad_pitch=1350):
     return c
 
 chip = gf.Component("TOP")
-fname_out = "tapeout/kamila/gds/" + "trial" + ".gds"
+fname_out = os.path.join(GDS, "trial" + ".gds")

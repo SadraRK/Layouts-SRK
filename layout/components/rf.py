@@ -1,5 +1,16 @@
 """
-Coplanar structures, etc.
+Coplanar waveguide drive electrodes: cross-sections, segmented traces and bond pads.
+
+`get_rf_crosssection` builds the signal-plus-two-grounds cross-section every component
+here extrudes; `coplanar_waveguide` runs it over a length and loads it with
+`coplanar_segmented_electrode` fingers; `coplanar_pads` lands it on GSG bond pads, and
+`coplanar` assembles the two.
+
+**Port naming.** ``rf1``/``rf2`` are the electrical ports and terminate the coplanar
+trace, which runs the full *length*, so they report it as their pathlength.
+``wg1``..``wg4`` and their ``ll``/``ul``/``lr``/``ur`` duplicates only *mark* where
+optical waveguides pass down the middle of each signal-ground gap — nothing is drawn at
+them and they stay at pathlength 0.
 """
 import numpy as np
 from functools import partial
@@ -20,6 +31,15 @@ def coplanar_segmented_electrode(
     segment_width=.5,
     layer=Layers.metal1,
 ):
+    r"""One period of a capacitively loaded trace: T-shaped fingers reaching into both
+    signal-ground gaps.
+
+    A finger grows from the trace edge and another from the ground plane, each ending in
+    a crossbar of *segment_width*; the two crossbars face each other across
+    *segment_gap* at the middle of the gap, where the optical waveguide runs. Adjacent
+    periods leave *segment_space* between crossbars, so the drawn bar is
+    ``segment_pitch - segment_space`` long.
+    """
     c = gf.Component()
 
     x1 = segment_width/2
@@ -82,30 +102,41 @@ rf_default = get_rf_crosssection()
 @gf.cell
 def coplanar_waveguide(
     length,
-    crosssection_spec : CrossSectionSpec = rf_default,
+    cross_section : CrossSectionSpec = rf_default,
     inset=20,
     waveguide_width=2,
 ):
+    r"""Coplanar trace of *length*, centered on the origin and loaded with
+    `coplanar_segmented_electrode` fingers at their own ``segment_pitch``.
+
+    ``rf1``/``rf2`` terminate the trace; the ``wg*`` and corner ports mark where the two
+    optical waveguides enter and leave, *inset* from each end. See the module docstring
+    for the port contract.
+    """
     c = gf.Component()
     # Center the trace on the origin so the ports below (at +-length/2) lie
     # on the geometry.
     p = gf.path.straight(length=length)
-    c.add_ref(gf.path.extrude(p, cross_section=crosssection_spec)).move((-length/2, 0))
+    c.add_ref(gf.path.extrude(p, cross_section=cross_section)).move((-length/2, 0))
 
-    segments = coplanar_segmented_electrode()
+    width = cross_section.sections[0].width
+    layer = cross_section.sections[0].layer
+    ground_width = cross_section.sections[1].width
+    gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width/2 - ground_width/2)
+    offset = width/2 + gap/2
 
-    for x in np.arange(25, length-25+.01, 50):
+    segments = coplanar_segmented_electrode(width=width, gap=gap, layer=layer)
+    pitch = segments.settings["segment_pitch"]
+
+    for x in np.arange(pitch/2, length - pitch/2 + .01, pitch):
         c.add_ref(segments).move((x - length/2, 0))
-
-    gap = crosssection_spec.sections[1].offset - crosssection_spec.sections[0].width/2 - crosssection_spec.sections[1].width/2
-    offset = crosssection_spec.sections[0].width/2 + gap/2
 
     for x in [0, 1]:
         port = c.add_port(
             name=f"rf{x+1}",
             center=(-(2*x-1)*length/2, 0),
-            cross_section=get_rf_crosssection (gap=14),
-            width=crosssection_spec.sections[0].width,
+            cross_section=cross_section,
+            width=width,
             orientation=x*180,
             port_type="electrical",
         )
@@ -145,29 +176,35 @@ def coplanar_pads(
     gap=20,
     width=150,
     length=280,
-    crosssection_spec: CrossSectionSpec = rf_default,
+    cross_section: CrossSectionSpec = rf_default,
     style: str = "square_backconnect",
 ):
-    """
+    r"""GSG bond pads west of the origin, fanning in to meet a coplanar trace at the
+    ``rf1`` port.
 
     Parameters
-    ==========
-
+    ----------
+    gap : float
+        Clearance between the signal pad and each ground pad.
     style : str
-        "round" : round pads
-        "square" : square pads
-        "square_backconnect" : square pads with back connection
-
+        Any string containing ``"round"`` or ``"square"``; a ``"square"`` style also
+        containing ``"back"`` bridges the two ground pads behind the signal pad.
     """
+    if "round" not in style and "square" not in style:
+        raise ValueError(
+            f"coplanar_pads: unrecognised style {style!r}; "
+            "it must contain 'round' or 'square'."
+        )
+
     c = gf.Component()
 
-    layer = crosssection_spec.sections[0].layer
-    signal_width = crosssection_spec.sections[0].width
-    ground_width = crosssection_spec.sections[1].width
-    signal_gap = crosssection_spec.sections[1].offset - ground_width/2 - signal_width/2
+    layer = cross_section.sections[0].layer
+    signal_width = cross_section.sections[0].width
+    ground_width = cross_section.sections[1].width
+    signal_gap = cross_section.sections[1].offset - ground_width/2 - signal_width/2
 
     # Pads
-    if style == "round":
+    if "round" in style:
         back = -(length/2 + gap)
         back -= 60
         g_rad_off = 10
@@ -254,13 +291,16 @@ def coplanar_pads(
 @gf.cell
 def coplanar(
     length=3e4,
-    crosssection_spec=rf_default,
+    cross_section=rf_default,
     pad_spec=coplanar_pads,
     sides=(-1, 1),
     waveguide_width=2,
 ):
-    waveguide = coplanar_waveguide(length=length, crosssection_spec=crosssection_spec, waveguide_width=waveguide_width)
-    pads = gf.get_component(partial(pad_spec, crosssection_spec=crosssection_spec))
+    r"""A `coplanar_waveguide` with `coplanar_pads` landed on the *sides* asked for, and
+    the waveguide's ports re-exported.
+    """
+    waveguide = coplanar_waveguide(length=length, cross_section=cross_section, waveguide_width=waveguide_width)
+    pads = gf.get_component(partial(pad_spec, cross_section=cross_section))
 
     c = gf.Component()
     c.add_ref(waveguide)

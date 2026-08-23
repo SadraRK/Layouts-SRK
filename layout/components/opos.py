@@ -1,21 +1,13 @@
-
-import sys, os
+"""Optical parametric oscillator assemblies built around a back-to-back wavelength mux."""
 
 from functools import partial
-import numpy as np
 
-import tqdm
 import gdsfactory as gf
 
 from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode_array
-from layout.core.markers import calipermarker_array
 from layout.core.routing import connect, bend_circular
 
 from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import test_grating
-from layout.components.couplers import directional_coupler_straight
 from layout.components.interferometers import mzi
 
 
@@ -38,6 +30,16 @@ def mux_rep(
     cross=True,
     terminate_visible=False,
 ):
+    """Two muxes facing each other, joined through a wide straight of ``length``.
+
+    The mux is numbered the photonicspipeline way -- ``o1``/``o3`` on the lower guide, ``o1``/
+    ``o2`` west -- so the join is one of the two east ports and the export one of the two west
+    ports. ``small_join`` picks the exported guide (``o1`` lower, ``o2`` upper); ``cross``
+    joins on the *other* guide from it, and the remaining east port is dumped.
+
+    A dumped east port is always bent away into a radiating taper. The unused west port comes
+    out as ``oo1``/``oo2`` instead, unless ``terminate_visible`` radiates it away too.
+    """
     c = gf.Component()
 
     mux_spec_ = partial(
@@ -50,10 +52,7 @@ def mux_rep(
         mux_spec_()
     ).mirror_y()
 
-    # print(mux.ports)
-
     mux_length = mux.xmax - mux.xmin
-    # gap = 60
     gap = 2*taper_length + length + mux_length
 
     mux.move((-gap/2, 0))
@@ -102,6 +101,13 @@ def opo(
     radius=20,
     bend_width=0.8,
 ):
+    """Resonator closing a :func:`mux_rep` on itself through ``coupler_spec``.
+
+    The two exported mux ports are turned back on themselves with 180 degree bends and joined
+    through the coupler, whose remaining ``o2``/``o3`` come out as this cell's ``o2``/``o1``.
+    The mux's own dumps pass through as ``oo1``/``oo2``, so ``mux_wg_spec`` must export them --
+    that is, it must not be built with ``terminate_visible``.
+    """
     c = gf.Component()
 
     # Baseline: PPLN wg + mux
@@ -130,11 +136,8 @@ def opo(
             ref.mirror_x()
 
         ref.connect("o1", p)
-        # q = p.copy(width=bend_width).flipped().translated((0, 2*radius))
 
         ports.append(ref.ports["o2"])
-
-        # connect(p, q.flipped(), method="circular", add_to_component=c, taper_length=20, bend_width=bend_width)
 
     # Extra: coupler port
     coupler = c.add_ref(
@@ -143,7 +146,6 @@ def opo(
 
     coupler.connect("o4", ports[1], allow_width_mismatch=True)
     coupler.move((-20, 0))
-    # coupler.connect("o4", ports[0])
     connect(
         coupler.ports["o1"],
         ports[0],
@@ -159,15 +161,6 @@ def opo(
         taper_length=20,
         add_to_component=c,
     )
-
-    # c.add_ports(
-    #     [
-    #         mux.ports["oo1"],
-    #         mux.ports["oo2"],
-    #         coupler.ports["o2"],
-    #         coupler.ports["o3"],
-    #     ]
-    # )
 
     c.add_port("oo1", port=mux.ports["oo1"])
     c.add_port("oo2", port=mux.ports["oo2"])

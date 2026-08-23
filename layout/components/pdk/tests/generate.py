@@ -1,10 +1,10 @@
 """Regenerate the example files of the ``tests`` PDK.
 
-Produces authentic PDK files exercising every ``layout.pdk`` element kind:
+Produces authentic PDK files exercising every ``layout.components.pdk`` element kind:
 
 * ``taper_1550nm.h5``      -- a photonicspipeline device layout (2D linear taper)
 * ``gc_1550nm_analytic.h5`` -- a focusing grating coupler (:class:`FocusingGrating`)
-* ``*.json``               -- frozen layout-native components (via ``layout.pdk.save``)
+* ``*.json``               -- frozen layout-native components (via ``layout.components.pdk.save``)
 
 The element writers need only photonicspipeline (its ``Device`` and drawing code
 import without MEEP). The component writers need gdsfactory (to import the
@@ -14,7 +14,7 @@ with a warning, so the elements can still be generated in a bare environment.
 Run from any environment with ``photonicspipeline`` (and, for components,
 ``layout`` + gdsfactory) importable::
 
-    python layout/layout/pdk/tests/generate.py
+    python layout/components/pdk/tests/generate.py
 """
 
 import functools
@@ -25,7 +25,7 @@ import numpy as np
 from photonicspipeline.core.sims.prop import Device
 from photonicspipeline.devices.gratings import FocusingGrating
 
-HERE = Path(__file__).parent          # the tests technology folder (layout/pdk/tests)
+HERE = Path(__file__).parent          # the tests technology folder
 
 
 def make_taper_element(path, *, length=30.0, n=12, w0=1.0, w1=2.0, layer="wg"):

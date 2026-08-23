@@ -1,3 +1,13 @@
+"""
+Grating couplers and the loopback test structures built from them.
+
+Composites take their grating as a ``grating_spec`` callable (customise with
+``functools.partial``).  Gratings carry their own litho-bias pair -- *bias_tooth*, an
+under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space -- not the
+``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
+lengthens the period, so gdsfactory's period-preserving ``bias_gap=b`` is
+``bias_gap=b, bias_tooth=-b`` here.
+"""
 import warnings
 from functools import partial
 
@@ -5,14 +15,18 @@ import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
 
-from layout.core.routing import connect_intersection, connect  # extend/bend_* are gf.Port methods
+from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 from layout.components.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers
 from layout.core.layers import layer as get_layer
 
 @gf.cell
 def grating(period=.8, bias_tooth=0, bias_gap=0, width=0.8, layer=Layers.wg):
-    """Elliptical uniform grating coupler with a single ``o1`` waveguide port."""
+    """Elliptical uniform grating coupler with a single ``o1`` waveguide port.
+
+    *period* is the design pitch; the drawn one is ``period + bias_tooth + bias_gap``,
+    the grating bias pair described in the module docstring.
+    """
     c = gf.Component()
 
     grating = c.add_ref(
@@ -41,8 +55,14 @@ def grating_loopback(
 ):
     """Grating-to-grating loopback test structure, optionally through *device_spec*.
 
-    With ``reduce_etaloning`` a short tap coupler with radiating tapers is
-    inserted so reflections do not etalon between the gratings.
+    *separation* is the ``(dx, dy)`` the output grating is pulled back by once the
+    input grating has been placed, so the pair can be probed at a fiber-array pitch.
+    It is *subtracted* from the output grating's offset from the input one -- the
+    opposite sign to :func:`layout.components.testing.grating_sweep`, which adds it,
+    so ``separation=(0, 100)`` moves the output grating *down*.
+    With *reduce_etaloning* a short tap coupler with radiating tapers is inserted so
+    reflections do not etalon between the gratings.  *label* defaults to the grating
+    and device cell names.
     """
     c = gf.Component()
 
@@ -67,7 +87,6 @@ def grating_loopback(
         delta = np.array(new) - np.array(old)
         g2.move(delta-separation)
         p = g1.ports["o1"].extend(length, add_to_component=c)
-        # connect_intersection(c, g1.ports["o1"], g2.ports["o1"])
     else:
         d = c.add_ref(device_spec())
         old = g1.center
@@ -94,11 +113,8 @@ def grating_loopback(
         c.add_ref(taper).connect("o1", dc.ports["ur"])
 
         p = dc.ports["lr"]
-        # p = extend(p, distance=30, add_to_component=c)
 
     connect_intersection(c, g2.ports["o1"], p, radius=80)
-    # connect(p, g2.ports["o1"], method="intersection", bend=bend, add_to_component=c)
-
 
     if label is None:
         label = str(g1.name) + "\n" + (str(d.name) if d else "")
@@ -111,9 +127,7 @@ def grating_loopback(
 
     return c
 
-# Legacy name (pytest-collectable, so tests must alias it) — the tapeout
-# scripts import this; remove once they migrate.
-test_grating = grating_loopback
+
 def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     r"""``(polys, port)`` from stored grating parameters. Mirror of the pp ``grating_geometry``.
 
@@ -215,9 +229,9 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     return polys, port
 
 
-def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, layer=None, width=None):
-    """
-    Focusing grating coupler built from a photonicspipeline element's stored parameters.
+def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, layer=None,
+                            width=None):
+    """Focusing grating coupler built from a photonicspipeline element's stored parameters.
 
     Taper, fill, teeth and rails all go on ``layer_name`` (the waveguide layer), the same
     layer the input port ``o1`` is declared on, so the element is one connected body that a
@@ -245,11 +259,22 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
         gdsfactory's period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b``.
     num_points : int
         Points sampled across each parabolic arc.
+    layer : LayerSpec OR None
+        Overrides the element's own ``layer_name``.
+    width : float OR None
+        Overrides the element's stored ``wg_width``, the waveguide width at the taper's
+        narrow end. The cone is re-solved from it, so the taper still opens to the
+        fiber-matched half-width at the middle of the teeth; the teeth themselves are set
+        by the fiber spot and do not move.
 
     Returns
     -------
     gf.Component
+        Port ``o1``, stamped with zero pathlength: the grating is a terminal element.
     """
+    if width is not None:
+        params = {**params, "wg_width": float(width)}
+
     c = gf.Component()
 
     polys, port = _focusing_grating_geometry(
@@ -266,9 +291,6 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
 
     for poly in polys:
         c.add_polygon(poly, layer=device_layer)
-
-    if width is not None:
-        width = port["width"]
 
     c.add_port(
         "o1",

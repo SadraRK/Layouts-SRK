@@ -7,6 +7,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core.paths import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
@@ -18,18 +19,18 @@ from layout.core.text import text
 
 from layout.components.pdk import load_component
 from layout.components.resonators import racetrack
-from layout.components.testing import test_grating
+from layout.components.testing import grating_sweep
 from layout.components.couplers import directional_coupler_straight, directional_coupler_rotated
 from layout.components.interferometers import mzi
 from layout.components.coiled import coiled
 from layout.components.ppln import ppln_electrode
-from layout.components.interferometers import mzi, unbalance_fsr_nm
+from layout.components.interferometers import mzi, unbalance_fsr
 from layout.components.tapered import tapered_fiber_3d, tapered_fiber_coupler, tapered_fiber_device, tapered_fiber_linear
 
 
 ### Setup and fiducials
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -296,8 +297,8 @@ for j in range(3):
 try:
     y = -12e3
     x = 1000
-    horz = gf.import_gds("gds/2608_yfa_duv_horz.gds")
-    loss = gf.import_gds("gds/2608_loss.gds")
+    horz = gf.import_gds(os.path.join(GDS, "2608_yfa_duv_horz.gds"))
+    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
     loss2 = loss.copy()
     loss2.flatten()
     # loss2.remap_layers({Layers.label: Layers.wg})
@@ -317,7 +318,7 @@ except:
 # OPOs
 from layout.components.opos import opo, mux_rep
 
-L_unbalance_um = unbalance_fsr_nm(20, 1300)
+L_unbalance_um = unbalance_fsr(0.02, 1.3)
 x0 = -7e3
 
 def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
@@ -457,13 +458,13 @@ for i in range(3):
 
 
 
-# print(unbalance_fsr_nm(50, 1300))
-print(unbalance_fsr_nm(10, 1300))
+# print(unbalance_fsr(0.05, 1.3))
+print(unbalance_fsr(0.01, 1.3))
 
 
 
 try:
-    footprint = gf.import_gds("gds/20260809_broadband_SHG.gds")
+    footprint = gf.import_gds(os.path.join(GDS, "20260809_broadband_SHG.gds"))
     fin.add_ref(footprint)
 except:
     print("Could not find footprint gds/20260809_broadband_SHG.gds. Continuing without it.")
@@ -471,4 +472,4 @@ except:
 
 
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))

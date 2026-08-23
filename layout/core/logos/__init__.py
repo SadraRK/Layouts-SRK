@@ -1,3 +1,11 @@
+"""
+Collaborator logos, vendored as ``.gds`` files beside this module.
+
+One ``get_*`` wrapper per file (`get_cal`, `get_mj`, `get_alp`, `get_harq`,
+`get_ionq`); each recolours the imported polygons onto a chosen ``layer`` and
+optionally rescales the logo to a target ``width``. A multi-layer logo takes a
+``{input_layer: output_layer}`` dict instead of a single layer.
+"""
 from pathlib import Path
 
 import gdsfactory as gf
@@ -51,7 +59,7 @@ def _import_logo(filename, width=None, layer=Layers.wg):
     if not isinstance(layer, dict):
         layer = {None: layer}
 
-    for input_layer, layer in layer.items():
+    for input_layer, output_layer in layer.items():
         if input_layer is None:
             layers = None
         elif isinstance(input_layer, list):
@@ -68,32 +76,36 @@ def _import_logo(filename, width=None, layer=Layers.wg):
         polygons = [(p - center) * scale for p in polygons]
 
         for p in polygons:
-            c.add_polygon(p, layer=layer)
+            c.add_polygon(p, layer=output_layer)
 
     return c
 
 
 @gf.cell
 def get_cal(width=100, layer=Layers.metal1):
+    """Cal (Berkeley) logo, from ``cal.gds``."""
     return _import_logo("cal.gds", layer=layer, width=width)
 
 @gf.cell
 def get_mj(width=None, layer=Layers.wg):
+    """MJ group logo, from ``mj.gds``."""
     return _import_logo("mj.gds", layer=layer, width=width)
 
 @gf.cell
 def get_alp(width=None, layer=Layers.wg):
+    """Alp group logo, from ``alp.gds``."""
     return _import_logo("alp.gds", layer=layer, width=width)
 
 @gf.cell
 def get_harq(width=None, layer=None):
+    """HARQ logo, from ``harq.gds``; its two source layers default to metal and waveguide."""
     if layer is None:
         layer = {(1,0):Layers.metal1, (2,0):Layers.wg}
-    # layer = Layers.wg
     return _import_logo("harq.gds", layer=layer, width=width)
 
 @gf.cell
 def get_ionq(width=None, layer=None):
+    """IonQ logo, from ``ionq.gds``; only its ``(1, 0)`` polygons are drawn."""
     if layer is None:
         layer = Layers.wg
     layer = {(1,0):layer}

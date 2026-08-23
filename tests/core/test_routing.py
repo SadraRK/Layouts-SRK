@@ -1131,14 +1131,14 @@ class TestRouting:
             c = connect_circular(*ports((0, 0), 0, (200, 200), 90), cross_section="strip")
             assert isinstance(c, gf.Component) and len(c.get_polygons()) > 0
 
-        with subtests.test("warns when the solved radius is below the requested radius"):
-            # The biarc radius is set by the geometry; radius= is an
+        with subtests.test("warns when the solved radius is below the expected radius"):
+            # The biarc radius is set by the geometry; expected_radius= is an
             # expectation, not a knob.
             with pytest.warns(UserWarning, match="smaller"):
-                connect_circular(*ports((0, 0), 0, (100, 100), 90), radius=1000.0)
+                connect_circular(*ports((0, 0), 0, (100, 100), 90), expected_radius=1000.0)
             with warnings.catch_warnings(record=True) as rec:
                 warnings.simplefilter("always")
-                connect_circular(*ports((0, 0), 0, (100, 100), 90), radius=1.0)
+                connect_circular(*ports((0, 0), 0, (100, 100), 90), expected_radius=1.0)
             assert not any("smaller" in str(w.message) for w in rec)
 
         with subtests.test("connect(radius=) reaches circular as the expectation"):

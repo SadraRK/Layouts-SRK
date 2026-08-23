@@ -1,5 +1,10 @@
 """
-All kinds of device markers
+Alignment, lithography-caliper and dicing markers.
+
+Each ``*_array`` wrapper stamps one marker into all four quadrants; the
+``marker_x``/``marker_y`` pair is the corner *half*-extent (so a marker lands
+at every ``(+-marker_x, +-marker_y)``), while `calipermarker_array` takes the
+full chip shape instead.
 """
 import gdsfactory as gf
 from layout.core.layers import Layers
@@ -42,9 +47,9 @@ def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers
 
     cross.move((center[0],center[1]))
 
-    if (label != None):
-        label = C.add_ref(gf.components.text(label, size=10, layer=layer))
-        label.center = [center[0] + 20,center[1] -10]
+    if label is not None:
+        ref = C.add_ref(gf.components.text(label, size=10, layer=layer))
+        ref.center = [center[0] + 20,center[1] -10]
 
     C.flatten()
     return C
@@ -171,6 +176,7 @@ def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, nu
 
 @gf.cell
 def recframe(arm_width = 2,square_size=50, layer1=Layers.globalmarker):
+    """Hollow square frame of outer size ``square_size`` and border ``arm_width``."""
     D1 = gf.Component()
     D1 << gf.components.rectangle(size = (square_size, square_size), layer=layer1)
 
@@ -186,6 +192,11 @@ def recframe(arm_width = 2,square_size=50, layer1=Layers.globalmarker):
 def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=Layers.globalmarker):
     """
     Creates a "DL" marker
+
+    A box-in-box vernier: a cross plus 2x2 grids of `recframe` outlines on
+    ``layer1``, and 2x2 grids of solid squares on ``layer2`` at an inner and
+    an outer pitch, so the two lithography steps can be read against each
+    other by eye.
 
     TODO: I need to fix this function, I turned it into a mess (but it works fine)
 
@@ -211,9 +222,8 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
     D = gf.Component()
     D << gf.components.cross(length = arm_length*2, width = arm_width, layer = layer1)
 
-    D2 = gf.Component()
     device_list1 = []
-    for num_i in [1, 2, 3, 4]:
+    for _ in [1, 2, 3, 4]:
         D2 = gf.components.rectangle(size = (square_size, square_size), layer = layer2)
         device_list1.append(D2)
     G = gf.grid(device_list1,
@@ -225,9 +235,8 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
 
     D << G
 
-    D3 = gf.Component()
     device_list2 = []
-    for num_i in [1, 2, 3, 4]:
+    for _ in [1, 2, 3, 4]:
         D3 = recframe(arm_width = arm_width,square_size=square_size+4*arm_width, layer1= layer1)
         device_list2.append(D3)
     G2 = gf.grid(device_list2,
@@ -238,10 +247,9 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
     # G2.center = (0,0)
     D<<G2
 
-    D4 = gf.Component()
     device_list1 = []
     a1=0.75
-    for num_i in [1, 2, 3, 4]:
+    for _ in [1, 2, 3, 4]:
         D4 = gf.components.shapes.rectangle(size = (square_size-a1*arm_width, square_size-a1*arm_width), layer = layer2)
         device_list1.append(D4)
     G3 = gf.grid(device_list1,
@@ -251,7 +259,6 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 align_y = 'center')
     # G3.center = (0,0)
     D<<G3
-    # qp(D)
     D.center = (center[0],center[1])
     # D.flatten(single_layer = layer)
     return D
@@ -283,7 +290,7 @@ def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
     """
     Creates alignment markers
 
-    The default parameters are based of YFAv7_250413_AsymAMPMPMDC_WG30cm_v2
+    The default parameters are based on YFAv7_250413_AsymAMPMPMDC_WG30cm_v2
 
     Parameters
     ----------

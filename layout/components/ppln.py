@@ -1,5 +1,9 @@
 """
-PPLN-specific electrodes/waveguides.
+Periodic-poling electrodes for PPLN.
+
+`ppln_pins` draws one opposing pin pair, `ppln_electrode` lays a train of them along a
+range of x at a constant, chirped or interpolated period (or an adaptive-poling box),
+and `ppln_electrode_2layer` stacks two such trains half a period apart.
 """
 import numpy as np
 
@@ -9,22 +13,31 @@ from gdsfactory import logger
 from layout.core.layers import Layers
 from layout.core.text import text
 
-@gf.cell
+pad_size_default = (150, 75)
+pad_offset_default = (0, -15)
+
 def ppln_electrode_2layer(
     **kwargs
 ):
-    """
-    2-layer PPLN electrode design, with the second layer has a phase shift of pi
-    relative to the first layer. Calls ppln_electrode twice with appropriate parameters
-    to generate the two layers.
+    r"""Two-layer poling electrode: `ppln_electrode` drawn twice, the top layer shifted
+    by half a period.
+
+    ``**kwargs`` pass through to `ppln_electrode`; ``layer``, ``pad_offset``,
+    ``electrode_phase`` and ``name`` are set here. The top layer's ``electrode_phase=pi``
+    puts its pins midway between the bottom layer's, so the two masks interleave into one
+    pin train at half the pitch, and ``pad_offset_x`` pushes their pads to opposite sides
+    of the poling region.
+
+    Not a ``@gf.cell``, for the same reasons as `ppln_electrode`: *name* must be unique
+    per call, and the ``_bot``/``_top`` halves raise on a repeat.
     """
     c = gf.Component()
 
     pad_offset_x = kwargs.pop(
         "pad_offset_x",
-        kwargs.get("pad_size", (100, 100))[0] / 2 + 10
+        kwargs.get("pad_size", pad_size_default)[0] / 2 + 10
     )
-    base_pad_offset_y = kwargs.get("pad_offset", (0, 0))[1]
+    base_pad_offset_y = kwargs.get("pad_offset", pad_offset_default)[1]
     base_name = kwargs.get("name", "")
 
     kwargs.update({
@@ -52,9 +65,9 @@ def ppln_electrode(
     range_x=(0, 1e3),
     max_length=20e3,
     duty_cycle=0.3,
-    pad_size=(150, 75),
+    pad_size=pad_size_default,
     electrode_support_y=20,
-    pad_offset=(0, -15),
+    pad_offset=pad_offset_default,
     shift_label=True,
     electrode_gap=12.5,
     electrode_tip_aspect=15,
@@ -67,8 +80,12 @@ def ppln_electrode(
     name="",
     label_text=None,
 ) -> gf.Component:
-    """
-    Generates poling electrodes with the given parameters.
+    r"""Generates poling electrodes with the given parameters.
+
+    Deliberately not a ``@gf.cell``, because *period* may be an array pair and the
+    segment cells are named explicitly: *name* must therefore be unique per call, and a
+    repeat raises. *name* is also drawn as `text` geometry on ``layer`` beside each
+    segment's pads, so a component's bounding box grows with the length of its name.
 
     Parameters
     ----------
@@ -89,9 +106,22 @@ def ppln_electrode(
     pad_size: (float, float)
         The size of the pads.
     electrode_support_y: float
-        The offset between the electrode and the pad.
+        Height of the rail connecting a segment's pins to its pad.
     pad_offset: (float, float)
         Additional offset in x and y direction for the pad position.
+    shift_label: bool
+        Moves the segment's text label along with the pad.
+    electrode_gap, outer_gap, electrode_tip_aspect: float
+        Pin geometry; see `ppln_pins`.
+    electrode_phase: float
+        Shifts the whole pin train by ``electrode_phase / (2 pi)`` of a period.
+    center_rect_duty, center_rect_height: float
+        Experimental rectangles down the middle of the poling window, confining the
+        poled region. Their width follows the period at the start of *range_x*;
+        ``center_rect_height=0`` omits them.
+    label_text: str OR dict OR None
+        Text for the GDS label; a dict is rendered one ``key=value`` per line. None
+        falls back to *name*.
     """
     cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
     try:
@@ -125,7 +155,6 @@ def ppln_electrode(
     pad_pad = 2
     pad_size_window = (pad_size[0] - 2*pad_pad, pad_size[1] - 2*pad_pad)
 
-    # print(label_text)
 
     def add_pads(c, segment_x, segment_width, apole=False, label_text=None):
         if apole:
@@ -204,13 +233,13 @@ def ppln_electrode(
 
     # Experimental: Add central rectangles that limit poling region
     if center_rect_height > 0:
-        w = period*center_rect_duty
+        w = data_period*center_rect_duty
         center_limiter = gf.components.rectangle(
             size=(w, center_rect_height),
             centered=True,
             layer=layer  # Placed on the same layer as requested
         )
-        c.add_ref(center_limiter).move((np.round(x, 3)-period/2, 0))
+        c.add_ref(center_limiter).move((np.round(x, 3)-data_period/2, 0))
     else:
         center_limiter = None
 
@@ -235,7 +264,7 @@ def ppln_electrode(
         c.add_ref(pin_dictionary[pin_width]).move((np.round(x, 3), 0))
         # add central rectangles that limit poling region
         if center_limiter is not None:
-           c.add_ref(center_limiter).move((np.round(x, 3)+period/2, 0))
+           c.add_ref(center_limiter).move((np.round(x, 3)+data_period/2, 0))
         x += data_period
 
         # initialize segment_start
@@ -288,9 +317,18 @@ def ppln_pins(
     electrode_tip_aspect : float = 1,
     layer = Layers.poleelectrode,
 ) -> gf.Component:
-    """
-    Generate the geometry for a single pair of PPLN electrode pins with the given
-    parameters. This is used as a building block in ppln_electrode.
+    r"""One opposing pair of PPLN electrode pins, the building block of `ppln_electrode`.
+
+    Parameters
+    ----------
+    pin_width: float
+        Width of each pin's straight arm.
+    electrode_gap: float
+        Clear gap left between the two pin tips.
+    outer_gap: float
+        Tip-to-tip span of the whole pair, i.e. the gap between the two rails.
+    electrode_tip_aspect: float
+        Length of the elliptical tip, in units of *pin_width*.
     """
     c = gf.Component(
         name=f"pins_{pin_width:.2f}_{electrode_gap:.2f}_{outer_gap:.2f}_{electrode_tip_aspect:.2f}"

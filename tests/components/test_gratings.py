@@ -2,10 +2,8 @@
 
 import numpy as np
 import pytest
-import gdsfactory as gf
 
 from layout.components.gratings import grating
-from layout.components.gratings import test_grating as make_test_grating
 from tests.helpers import assert_has_ports, assert_valid_component
 
 

@@ -3,9 +3,7 @@ Mach-Zehnder interferometers built from a pair of couplers.
 """
 import warnings
 import numpy as np
-from functools import partial
 import gdsfactory as gf
-from gdsfactory import logger
 
 from layout.core.constants import c0, n_group_ln
 from layout.core.layers import Layers
@@ -14,64 +12,31 @@ from layout.core.routing import connect
 
 from layout.components.couplers import directional_coupler_straight
 
-def unbalance_fsr_nm(
-    fsr_nm: float,
-    wavelength_nm: float = 1550,
+def unbalance_fsr(
+    fsr: float,
+    wavelength: "float | None" = None,
     group_index: float = n_group_ln,
+    is_thz: bool = False,
 ) -> float:
-    """Returns the unbalance length in microns for a given FSR in nm.
+    r"""Unbalance length (um) giving a free spectral range of *fsr*.
 
-    Parameters
-    ----------
-    fsr_nm : float
-        Free spectral range in nm.
-    wavelength_nm : float
-        Wavelength in nm.
-    group_index : float
-        Group index of the waveguide.
+    *fsr* is a wavelength span in um around *wavelength* (``None`` = 1.55 um), or a
+    frequency span in THz when *is_thz*, where a wavelength does not apply and giving
+    one raises.
 
-    Returns
-    -------
-    unbalance_length_um : float
-        Unbalance length in microns.
-
-    Raises
-    ------
-    ValueError
-        If the FSR is not positive.
+    :math:`\Delta L = c / (n_g \Delta\nu)`; a non-positive FSR raises ``ValueError``.
     """
-    if np.any(np.asarray(fsr_nm) <= 0):
-        raise ValueError(f"fsr_nm must be positive, got {fsr_nm}")
-    fsr_hz = c0 / (wavelength_nm * 1e-9)**2 * fsr_nm * 1e-9
+    if np.any(np.asarray(fsr) <= 0):
+        raise ValueError(f"fsr must be positive, got {fsr}")
+    if is_thz:
+        if wavelength is not None:
+            raise ValueError(
+                "unbalance_fsr: a THz free spectral range is already a frequency span, "
+                f"so wavelength={wavelength!r} does not apply; drop it or unset is_thz")
+        fsr_hz = fsr * 1e12
+    else:
+        fsr_hz = c0 / ((1.55 if wavelength is None else wavelength) * 1e-6)**2 * fsr * 1e-6
     unbalance_length_m = c0 / (fsr_hz * group_index)
-    return unbalance_length_m * 1e6
-
-def unbalance_fsr_thz(
-    fsr_thz: float,
-    group_index: float = n_group_ln,
-) -> float:
-    """Returns the unbalance length in microns for a given FSR in THz.
-
-    Parameters
-    ----------
-    fsr_thz : float
-        Free spectral range in THz.
-    group_index : float
-        Group index of the waveguide.
-
-    Returns
-    -------
-    unbalance_length_um : float
-        Unbalance length in microns.
-
-    Raises
-    ------
-    ValueError
-        If the FSR is not positive.
-    """
-    if np.any(np.asarray(fsr_thz) <= 0):
-        raise ValueError(f"fsr_thz must be positive, got {fsr_thz}")
-    unbalance_length_m = c0 / (fsr_thz * 1e12 * group_index)
     return unbalance_length_m * 1e6
 
 @gf.cell
@@ -84,7 +49,7 @@ def mzi(
     unbalance_width=None,
     heater_crosssection=None,
     heater_offset=0,
-    bend_kwargs={},
+    bend_kwargs=None,
     **kwargs,
 ):
     """Mach-Zehnder interferometer: two couplers joined by two arms.
@@ -138,7 +103,7 @@ def mzi(
         Clearance from the waveguide centerline to the near edge of that strip.
         The strip sits on the arm's outward side and bends 90 deg away at each
         end (20 um radius) to reach its contact.
-    bend_kwargs : dict
+    bend_kwargs : dict OR None
         Forwarded to `connect` for the arm routes (``method="ata"`` unless
         given); its ``bend`` — or ``radius``, as bends duck-type one — and
         ``cross_section`` also set how the arms turn out of their couplers.
@@ -178,6 +143,7 @@ def mzi(
 
     risers = [(u or 0) / 2 for u in unbalance_length]
 
+    bend_kwargs = dict(bend_kwargs or {})
     bend_kwargs.setdefault("method", "ata")
 
     c1 = c.add_ref(coupler_spec(**kwargs))
@@ -294,12 +260,11 @@ def mzi(
         if any(bent):
             for i, (p1, p2) in enumerate(pairs):
                 for j, p in enumerate((p1, p2)):
-                    if i == 1: p = p.extend(ddy/2, add_to_component=c)
-                    if True: # unbalance_length[i]:
-                        p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=c)
-                        p = p.extend(risers[i], add_to_component=c)
-                        p = p.extend(unbalance_taper, new_width=coupler_width, add_to_component=c)
-
+                    if i == 1:
+                        p = p.extend(ddy/2, add_to_component=c)
+                    p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=c)
+                    p = p.extend(risers[i], add_to_component=c)
+                    p = p.extend(unbalance_taper, new_width=coupler_width, add_to_component=c)
                     pairs[i][j] = p
 
         heat = pairs  # a heater rides the routed loop

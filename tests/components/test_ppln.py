@@ -109,6 +109,13 @@ class TestPpln:
             assert len(by_layer.get(tuple(Layers.poleelectrode), [])) == 0
             assert len(by_layer.get(tuple(Layers.polewindow), [])) == 0
 
+        with subtests.test("center rectangles work for every period form"):
+            periods = [4, (3.5, 4.5), (np.array([0.0, 50.0]), np.array([3.5, 4.5]))]
+            for i, period in enumerate(periods):
+                c = ppln_electrode(period=period, range_x=(0, 50), center_rect_height=5,
+                                   name=f"crect{i}")
+                assert len(_flatten_polygons(c)) > 0
+
         with subtests.test("pi phase shift offsets x content by half a period"):
             period = 4
             c0 = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=0, name="phase0")
@@ -116,11 +123,28 @@ class TestPpln:
             assert abs(_bbox(cp).left - _bbox(c0).left) == pytest.approx(period / 2, abs=0.5)
 
     def test_ppln_electrode_2layer(self, subtests):
-        kw = dict(period=4, range_x=(0, 50), name="2l")
+        # Like ppln_electrode, it is NOT @gf.cell-decorated, so each call needs
+        # a unique name.
+        kw = dict(period=4, range_x=(0, 50))
         with subtests.test("returns component with geometry"):
-            c = ppln_electrode_2layer(**kw)
+            c = ppln_electrode_2layer(**kw, name="2l_ret")
             assert isinstance(c, gf.Component) and len(_flatten_polygons(c)) > 0
 
         with subtests.test("has both pole-electrode layers"):
-            c = ppln_electrode_2layer(**kw)
+            c = ppln_electrode_2layer(**kw, name="2l_layers")
             assert _has_layer(c, Layers.poleelectrode) and _has_layer(c, Layers.poleelectrodetop)
+
+        with subtests.test("array period pair works"):
+            c = ppln_electrode_2layer(period=(np.array([0.0, 50.0]), np.array([3.5, 4.5])),
+                                      range_x=(0, 50), name="2l_array")
+            assert len(_flatten_polygons(c)) > 0
+
+        with subtests.test("pad_offset default matches ppln_electrode"):
+            two = ppln_electrode_2layer(**kw, name="2l_off")
+            one = ppln_electrode(**kw, name="1l_off")
+            assert two.dbbox().height() == pytest.approx(one.dbbox().height())
+
+        with subtests.test("duplicate name raises"):
+            ppln_electrode_2layer(**kw, name="2l_dup")
+            with pytest.raises(ValueError):
+                ppln_electrode_2layer(**kw, name="2l_dup")

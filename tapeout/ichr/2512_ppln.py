@@ -4,6 +4,7 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core.paths import GDS
 from layout.core.markers import marker_ebl
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
@@ -15,17 +16,17 @@ from layout.components.bragg import bragg_ramped_chirped, dispersive_element
 from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
 from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
 from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
+from layout.components.gratings import grating, grating_loopback
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 
 c = gf.Component("FIN")
 fname = name
-fname_out = fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 c.add_ref(gf.components.circle(radius=100/2*1e3, layer=(0,0)))
 c.add_ref(gf.components.rectangle(size=(50e3, 50e3), centered=True, layer=(0,0)))

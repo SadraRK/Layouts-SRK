@@ -1,7 +1,13 @@
 """
 Woven modulator assemblies: Q-switches, recycling loops, and composite
 test/trap structures built from the coplanar modulators in
-`layout.components.modulators`.
+:mod:`layout.components.modulators`.
+
+A woven assembly threads one optical path repeatedly through the same
+electrodes, so its two arms are followed by hand rather than routed: the
+``pl_*`` lists collect each drawn segment's length as it is placed and the
+loop total lands on ``component.info["length"]``, the same channel
+:func:`layout.components.resonators.racetrack` and the routers report through.
 """
 from functools import partial
 import numpy as np
@@ -27,6 +33,16 @@ def q_switch(
     length=1e3,
     delay_angle=27,
 ):
+    """Q-switch: a loop closed by two couplers, driven by one coplanar electrode.
+
+    Light entering ``in`` circulates through both arms of a ``length``-long
+    coplanar phase modulator and leaves at ``out``.  The two arms are traced by
+    hand so the loop's round-trip length can be reported on
+    ``c.info["length"]``: ``pl_common`` holds the segments both arms share,
+    ``pl_inside``/``pl_outside`` the segments unique to each, and the total is
+    the common path plus the mean of the two arms.  ``delay_angle`` sets the
+    turn of the inside return bends, which is what trims the arm imbalance.
+    """
     c = gf.Component()
 
     coplanar_spec = partial(coplanar_spec, sides=[-1], length=length)
@@ -34,9 +50,6 @@ def q_switch(
     pm1 = c.add_ref(coplanar_spec())
 
     dy = np.abs(pm1.ports["wg1"].center[1] - pm1.ports["wg2"].center[1])
-    # p1 = bend_east(p_ul, add_to_component=c)
-    # p1 = bend_north(p_ul, add_to_component=c)
-    # p1 = bend_east(p1, add_to_component=c)
 
     dcx = length/2+160
     dcy = 0 # -20
@@ -78,30 +91,7 @@ def q_switch(
     pl_outside.append(connect_intersection(c, loop_outside.flipped(), mod_outside.flipped(), routing_width=2))
     pl_inside.append(connect_intersection(c, loop_inside.flipped(), mod_inside.flipped(), routing_width=2))
 
-    # ang = 5
     ang = delay_angle
-
-    # ang = 10
-    # Unnamed_3665c390
-    # [190, 522.1149671901776]
-    # [34.92950373678075, 103.12830255799528, 710.0, 87.62694549198673, 233.53053979814118, 557.6699184743527, 532.2583814519]
-    # [34.92950373678077, 103.12830255799501, 710.0, 34.92950373678077, 808.6555466999209, 665.9649845500126]
-    # 712.1149671901776
-    # 2259.143591511157
-    # 2357.60784128149
-    # dl 98.46424977033303
-    # l 3020.4906835865013
-
-    # ang = 0
-    # Unnamed_a5071b19
-    # [190, 522.1149671901776]
-    # [34.92950373678075, 103.12830255799528, 710.0, 52.43735074829329, 159.21976789325478, 643.7012089208044, 532.2583814519]
-    # [34.92950373678077, 103.12830255799501, 710.0, 34.92950373678077, 808.6555466999209, 665.9649845500126]
-    # 712.1149671901776
-    # 2235.6745153090287
-    # 2357.60784128149
-    # dl 121.93332597246126
-    # l 3008.7561454854367
 
     return_inside = (dc1.ports["ll"]
         .bend_by(15+ang, add_to_component=c)
@@ -164,6 +154,15 @@ def recycler(
     coupler_spec=directional_coupler,
     recycling_length=2.8e3,
 ):
+    """Unbalanced two-coupler loop that recirculates light through a delay arm.
+
+    Two angled directional couplers are joined by a short arm and by a delay
+    arm folded to hold ``recycling_length``; ``arm1``/``arm2`` accumulate the
+    two arms so the imbalance can be logged.  Drops in wherever a 2x2 coupler
+    is expected -- the four ``ul``/``ll``/``ur``/``lr`` ports keep the package's
+    corner convention -- which is how :func:`layout.components.modulators.am_bent`
+    takes it as ``coupler_spec2``.
+    """
     c = gf.Component()
 
     arm1 = []
@@ -189,7 +188,6 @@ def recycler(
     delay_bend1 = gf.Port(
         "delay_bend",
         center=delay_center + np.array([-200, recycling_length/2 - 600]),
-        # width=am_lr.width,
         width=dc1.ports["o1"].width,
         orientation=90,
         layer=dc1.ports["o1"].layer
@@ -198,15 +196,6 @@ def recycler(
     delay_bend2 = (delay_bend1
         .bend_east(add_to_component=c)
         .bend_south(add_to_component=c))
-
-    # c.add_ref(
-    #     gf.components.text(
-    #         text=f"Unbalance {recycling_length} um",
-    #         layer=dc1.ports["o1"].layer,
-    #         justify="center",
-    #     )
-    # # ).move((p3.center + p1.center)/2)
-    # ).move(delay_bend1.center + (50, 0))
 
     return_angle = 45
     delay_bend1 = delay_bend1.flipped().bend_by(return_angle, add_to_component=c)
@@ -220,7 +209,7 @@ def recycler(
 
     # Delay line short
     connect_bend = partial(gf.components.bend_euler, radius=400)
-    arm2.append(connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend))  # , radius=500
+    arm2.append(connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend))
 
     logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
 
@@ -231,6 +220,8 @@ def recycler(
     return c
 
 
+# Coplanar electrode lengths: the switch length trimming q_switch's round-trip
+# info["length"] to its design target, and the amplitude section's.
 q_switch_length_full = 1326.38
 am_length = 2.25e3
 
@@ -243,6 +234,14 @@ def am_bent_qswitch_test(
     coplanar_spec=coplanar,
     pad_pitch=1.35e3,
 ):
+    """Test structure: a folded AM whose lower output feeds a Q-switch.
+
+    :func:`layout.components.modulators.am_bent` (mirrored so its ports face
+    east) routes its ``lr`` port down and west into ``in`` on a :func:`q_switch`
+    one ``pad_pitch`` below.  ``i1`` sits on the AM's upper coupler, ``o1`` on
+    its lower one -- the :func:`recycler` that ``am_bent_spec`` defaults to --
+    and ``o2`` is the switched output.
+    """
     c = gf.Component()
 
     am_bent_spec = partial(am_bent_spec, coplanar_spec=partial(coplanar_spec, length=am_length, sides=[1, -1]))
@@ -269,16 +268,22 @@ def am_bent_qswitch_test(
     c.add_port("o1", port=am.ports["ur"])
     c.add_port("o2", port=pc3)
 
-    # pc = bend_north(pc, add_to_component=c)
-
-    # c.add_ports(am.ports)
-    # c.add_ports(qswitch.ports)
-
     return c
 
 
 @gf.cell(check_instances="ignore")
 def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
+    """Trap drive assembly: a phase-modulator pair and an amplitude arm interfered.
+
+    A :func:`layout.components.modulators.pm_pm` sits at the origin and an
+    ``am_length``-long coplanar amplitude section one and a half ``pad_pitch``
+    above it; two ``coupler_spec`` couplers close them into one interferometer,
+    entered at ``IN`` and left at ``OUT``.  Each arm of the upper coupler
+    carries a nichrome heater drawn on its own offset cross-section over the
+    waveguide, wired out to the ``metal1`` pads on the west edge.
+    ``am_length`` and ``pad_pitch`` are read here; the rest of ``kwargs`` goes
+    to :func:`layout.components.modulators.am_pm_pm`.
+    """
     c = gf.Component()
 
     am_length = kwargs.pop("am_length", 1.2e4)
@@ -288,15 +293,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     PM = am_pm_pm(am_length=0, time_trap=True, **kwargs)
 
     c.add_ref(PM)
-    # c.add_ports(PM.ports)
-    # c.add_port("bypass", port=PM.ports["bypass"])
 
     pm_length = 3e4
-    # am1 = c.add_ref(
-    #     am(
-    #         coplanar_spec=partial(coplanar, length=am_length, sides=[1])
-    #     )
-    # ).move(((pm_length-am_length)/2, 1.5*pad_pitch))
     am1 = c.add_ref(
         coplanar_spec(length=am_length, sides=[-1])
     ).move((-(pm_length-am_length)/2, 1.5*pad_pitch))
@@ -317,7 +315,6 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     pl = []
 
-
     # Arms
     for y in [-dy/2, dy/2]:
         p1 = am1.ports["wg1"].flipped()
@@ -328,17 +325,9 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
         if y < 0:
             pl.append(length)
 
-
-    # if coupler_spec is None:
-
     # DC 1 (lower) and connections
-    # print(PM.ports)
     dc1 = c.add_ref(coupler_spec())
     p = PM.ports["OUT2"].copy()
-    # extend(p, distance=100, add_to_component=c)
-    # p.rotate(180)
-    # extend(p, distance=100, add_to_component=c)
-    # dc1.move(dc1.ports["ll"], p)
     dc1.connect(dc1.ports["ul"], p)
 
     c.add_port("IN", port=dc1.ports["ll"])
@@ -356,6 +345,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     dc2 = c.add_ref(coupler_spec())
     dc2.connect(dc2.ports["ul"], p)
 
+    # Heated arms: each is drawn twice over the same centreline, once on the
+    # offset nicr cross-section and once as the bare waveguide.
     p_heater_bends0 = [dc2.ports["ul"], dc2.ports["ll"]]
     p_heater_bends = list(p_heater_bends0)
     heater_bend = partial(gf.components.bend_euler, radius=3000)
@@ -401,8 +392,6 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     pad3 = gf.components.pad(size=(70, 6), layer=Layers.nicr)
     for i in [0, 1, 2]:
         c.add_ref(pad1).move((-pm_length/2 - 60, 2*pad_pitch + 200*i))
-        # if i == -1:
-        #     c.add_ref(pad2).move((-pm_length/2, 2*pad_pitch + 200*i))
 
     for i in [0, 1]:
         j = 2 * i - 1
@@ -461,9 +450,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
             ])
         c.add_ref(path.extrude(width=heater_width, layer=Layers.metal1))
 
-
-
-    # DC 2 (lower) and connections
+    # DC 2 output side
     p_inside = (dc2.ports["ur"]
         .extend(40, add_to_component=c)
         .bend_south(add_to_component=c))
@@ -478,8 +465,5 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     c.add_port("bypass", port=p_outside.extend(50).bend_south().copy(pathlength=0))
 
     logger.debug("pm_pm_trap pl={} sum={}", pl, np.sum(pl))
-
-
-    # am1
 
     return c

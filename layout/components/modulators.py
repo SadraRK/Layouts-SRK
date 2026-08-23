@@ -1,3 +1,17 @@
+"""
+Coplanar-driven amplitude and phase modulators.
+
+Every device here is one or more coplanar electrodes
+(:func:`layout.components.rf.coplanar`) with optical arms woven through their
+gaps, so the RF port naming carries over unchanged: ``rf1``/``rf2`` terminate
+an electrode and ``wg1``..``wg4`` (with the ``ll``/``ul``/``lr``/``ur``
+aliases) only mark where a waveguide attaches.  Composite pieces take
+``coupler_spec``/``crossing_spec``/``coplanar_spec`` factories in the
+package's ``*_spec`` convention, customised with :func:`functools.partial`.
+
+Woven assemblies built on these live in :mod:`layout.components.weaving`; the
+``__getattr__`` at the bottom forwards their legacy names.
+"""
 from functools import partial
 import numpy as np
 
@@ -8,20 +22,8 @@ from layout.components.couplers import crossing, directional_coupler
 from layout.components.rf import coplanar
 from layout.core.routing import connect_intersection
 
-# @gf.cell(check_instances="ignore")
-# def am(
-#     coupler_spec=directional_coupler,
-#     coupler_spec2=directional_coupler,
-#     coplanar_spec=coplanar,
-# ):
-#     c = gf.Component()
-#     pm1 = c.add_ref(coplanar_spec())
-
-#     p1 = pm1.ports["wg1"]
-
-#     c.add_ports(pm1.ports)
-
-#     return c
+# Port helpers (extend, bend_*, flipped, copy, translated, ...) are methods on
+# every gf.Port — installed by importing layout.core; see layout.core.ports.
 
 
 @gf.cell(check_instances="ignore")
@@ -30,9 +32,20 @@ def am_bent(
     coupler_spec2=directional_coupler,
     coplanar_spec=coplanar,
 ):
+    """Folded amplitude modulator: two arm pairs sharing one coplanar electrode.
+
+    Light runs east through the lower arm pair, folds back at the far end of
+    the electrode and returns west through the upper pair, so both passes see
+    the same drive.  A directional coupler closes each pair at the west face,
+    where all four optical ports sit: ``ul``/``ll`` on the upper (``coupler_spec``)
+    coupler and ``ur``/``lr`` on the lower (``coupler_spec2``) one, alongside
+    the electrode's ``rf1``/``rf2``.  Passing
+    :func:`layout.components.weaving.recycler` as ``coupler_spec2`` swaps a
+    recycling loop in for the lower coupler.
+    """
     c = gf.Component()
 
-    # RF & RF ports
+    # RF electrode and its drive ports
     pm1 = c.add_ref(coplanar_spec())
     c.add_port("rf1", port=pm1.ports["rf1"])
     c.add_port("rf2", port=pm1.ports["rf2"])
@@ -69,12 +82,14 @@ def am_bent(
             connect_intersection(c, p1, p2, routing_width=2)
 
     # Directional Couplers
+    dc_x = pm1.ports["wg1"].center[0] + offset
+
     dc1 = c.add_ref(coupler_spec())
-    dc1.move((p1.center[0] + offset, offsety))
+    dc1.move((dc_x, offsety))
 
     dc2 = c.add_ref(coupler_spec2())
     dc2.rotate(180)
-    dc2.move((p1.center[0] + offset, 0))
+    dc2.move((dc_x, 0))
 
     p = pm1.ports["wg1"].copy()
 
@@ -100,6 +115,7 @@ def am_bent(
 
 @gf.cell(check_instances="ignore")
 def pm_pm(**kwargs):
+    """:func:`am_pm_pm` with no amplitude section: the two phase modulators alone."""
     return am_pm_pm(am_length=0, **kwargs)
 
 
@@ -115,12 +131,30 @@ def am_pm_pm(
     reverse=False,
     time_trap=False,
 ):
+    r"""Time-lens modulator: an amplitude section feeding two phase modulators.
+
+    Two coplanar electrodes sit ``pad_pitch`` apart, each carrying an arm pair,
+    and a crossing (``crossing_spec``) at their east end weaves the pairs
+    together so light traverses both electrodes.  ``am_length`` prepends an
+    amplitude section on the upper electrode, with ``am_unbalance`` of extra
+    path woven into its upper arm; ``am_length=0`` degenerates to the plain
+    two-modulator device (:func:`pm_pm`) and forces ``recycling_length=0``.  A
+    non-zero ``recycling_length`` builds the delay loop that returns unused
+    amplitude-section light, adding the loop's ``o0``/``o1`` free ports and its
+    ``o3`` dump.
+
+    ``IN``/``o1`` and ``OUT``/``o2`` are the through path and ``OUT2`` is a
+    second input on the upper electrode.  ``reverse`` swaps the ``sides`` lists
+    handed to the two electrodes, of which :func:`layout.components.rf.coplanar`
+    reads only the signs; ``time_trap`` is unused.
+    """
     if am_length == 0:
         recycling_length = 0
 
     c = gf.Component()
 
-    length = 3e4 # coplanar.__defaults__[0]
+    # Electrode span the crossing and recycling couplers are placed against.
+    length = 3e4
 
     if reverse:
         cpw1 = coplanar_spec(sides=[-1, 2])
@@ -157,31 +191,16 @@ def am_pm_pm(
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
-    # if time_trap:
-    #     p1.width = .8
-    #     pm1.ports["wg2"] = extend(p1, distance=-100, new_width=2, add_to_component=c)
-        # pm1.ports["wg2"] = p1
-    # if time_trap:
-    #     p1 = extend(p1, distance=200, new_width=.8, add_to_component=c)
-    # p1 = bend_north(p1, add_to_component=c)
-    # p1 = bend_east(p1, add_to_component=c)
-    c.add_port("OUT2", port=p1) #.rotate(180))
+    c.add_port("OUT2", port=p1)
 
     # Main output
     p2 = pm2.ports["wg1"]
-    # p2 = bend_south(p2, add_to_component=c)
-    # p2 = bend_east(p2, add_to_component=c)
-    c.add_port("o2", port=p2) #.rotate(180))
-    c.add_port("OUT", port=p2) #.rotate(180))
+    c.add_port("o2", port=p2)
+    c.add_port("OUT", port=p2)
 
     if am_length == 0:
         # Top PM arms
         p3 = pm1.ports["wg3"].copy()
-        # if time_trap:
-        #     p3.width = .8
-        #     p3 = extend(p3, distance=-100, new_width=2, add_to_component=c)
-        # c.add_ref(gf.routing.route_quad(pm1.ports["wg2"], pm1.ports["wg4"], layer=arm_layer))
-        # c.add_ref(gf.routing.route_quad(pm1.ports["wg1"], p3, layer=arm_layer))
         pa = pm1.ports["wg2"].flipped().copy(width=0.8)
         pb = pm1.ports["wg4"].flipped()
         pc = pm1.ports["wg1"].flipped()
@@ -196,13 +215,6 @@ def am_pm_pm(
                     + connect_intersection(c, p3, pm1.ports["wg1"], routing_width=2))
 
         logger.debug("loopback={}", loopback)
-
-        # Bypass
-        # bypass = p3.move_copy((-110, 0))
-        # c.add_port(name="bypass", port=bypass)
-
-        # bypass2 = p3.move_copy((-100, 0))
-        # connect_intersection(c, bypass2, pm2.ports["wg1"])
     else:
         dc_positions_recycling = [0, 250, 550-20, 800+200]
         yj_position = [0, 300, 600]
@@ -236,15 +248,6 @@ def am_pm_pm(
             .extend(unbalance_length, add_to_component=c)
             .bend_east(add_to_component=c)
             .extend(unbalance_offset, add_to_component=c))
-
-        # c.add_ref(
-        #     gf.components.text(
-        #         text=f"Unbalance {am_unbalance} um",
-        #         layer=arm_layer,
-        #         justify="center",
-        #     )
-        # # ).move((p3.center + p1.center)/2)
-        # ).move(p3.center - (0, 200))
 
         # AM connections
         if recycling_length != 0:
@@ -298,7 +301,7 @@ def am_pm_pm(
 
             # Delay line short
             connect_bend = partial(gf.components.bend_euler, radius=400)
-            connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend) #, radius=500
+            connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend)
 
             # After delay line
             port_after = dc2.ports["o1"].copy()
@@ -307,7 +310,7 @@ def am_pm_pm(
                 port_after.center[1],
             )
 
-            connect_intersection(c, dc2.ports["o4"], port_after, bend=connect_bend) #, radius=500
+            connect_intersection(c, dc2.ports["o4"], port_after, bend=connect_bend)
 
             connect_intersection(c, arm0_1, port_after.flipped(), bend=connect_bend)
 
@@ -336,16 +339,11 @@ def am_pm_pm(
             connect_intersection(c, bypass, port_dump.flipped())
             connect_intersection(c, bypass.flipped(), dump_out)
             dump_out = dump_out.flipped()
-            # dump_out = bend_south(dump_out, add_to_component=c)
             c.add_port("o3", port=dump_out)
-            # c.add_port("o1", port=pm1.ports["wg1"])
             c.add_port("IN", port=pm1.ports["wg1"])
         else:
             c.add_port("o1", port=pm1.ports["wg1"])
             c.add_port("IN", port=pm1.ports["wg1"])
-
-        # else:
-        #     raise RuntimeError("Not implemented yet")
 
     return c
 

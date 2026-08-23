@@ -1,13 +1,26 @@
+"""
+Fiber-facing couplers and the chip-scale assemblies built from them.
+
+`tapered_fiber_linear` draws the inverse taper that meets a lensed/tapered fiber,
+`tapered_fiber_3d` adds its double-etch conversion, and `tapered_fiber_coupler` wraps
+that in the alignment furniture (fiber footprint, ticks, glue spots, oxide opening,
+logos, labels). `edge_coupler` is the facet-side alternative, and `make_ec` runs
+every port of a device out to the facets and caps each one with it. `tapered_fiber_test`,
+`tapered_fiber_inout` and `tapered_fiber_device` compose them into whole chips.
+
+Every composite takes its parts as ``*_spec`` factories (`taper_spec`,
+`tapered_fiber_spec`, `edge_coupler_spec`, `device_spec`) called with no arguments, so a
+caller customises with `functools.partial` — `tapered_fiber_780` and
+`tapered_fiber_1550` are the two in-house presets.
+"""
 import numpy as np
 import gdsfactory as gf
 from functools import partial
 
-from layout.components.gratings import grating
-
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_ionq
 from layout.core.text import text
-from layout.core.routing import connect, bend_circular
+from layout.core.routing import connect
 
 @gf.cell
 def tapered_fiber_linear(
@@ -16,8 +29,11 @@ def tapered_fiber_linear(
     width2=.2,
     taper_length=None,
 ):
-    """
-    Just the part that couples with the fiber.
+    """Just the part that couples with the fiber: a linear taper from *width1* to
+    *width2*, padded out to *length*.
+
+    *taper_length* defaults to the whole *length*; anything shorter puts the balance into
+    a straight at *width1* behind ``o1``.
     """
     c = gf.Component()
 
@@ -50,6 +66,9 @@ def tapered_fiber_3d(
     """
     Part that couples to the fiber, plus the converter to the waveguide layer,
     in this case the 3D design.
+
+    ``taper_spec`` is registered at the origin and covered by a double-etch strip
+    overhanging it at both ends, which releases the taper.
     """
     c = gf.Component()
 
@@ -94,8 +113,26 @@ def tapered_fiber_coupler(
     label2="test",
 ):
     """
-    Tapered fiber coupler plus mode converter,
-    now with extra features like glue spots, alignment ticks, and logos.
+    Tapered fiber coupler plus mode converter, with glue spots, alignment ticks
+    and logos.
+
+    The fiber is drawn as a footprint running east from the coupler tip at the origin,
+    with two glue-spot windows under it and an oxide opening around the taper. ``o1``
+    leaves west at the taper's back; ``o2`` leaves east through a 30 deg bend of
+    *bend_radius*, turned up or down by the signs of *bend_side* and *bend_radius*.
+
+    Parameters
+    ----------
+    tapered_fiber_angle : float
+        Drawn taper angle of the fiber, degrees.
+    tapered_fiber_length : float
+        Distance from the tip to where the fiber reaches its full 250 um width.
+    full_etch : bool
+        Replaces the double-etch geometry with its complement inside a window over the
+        taper, for a fully etched release.
+    label, label2 : str
+        Text written above and below the coupler, twice: small on the waveguide layer at
+        the taper, large on the double-etch layer between the glue spots.
     """
     c = gf.Component()
 
@@ -162,11 +199,11 @@ def tapered_fiber_coupler(
     X = [glue_spot_offset, glue_spot_offset+500]
 
     for x in X:
-        for l in [Layers.wg_doubleetch, Layers.via]:
+        for glue_layer in [Layers.wg_doubleetch, Layers.via]:
             c.add_ref(
                 gf.components.circle(
                     radius=glue_spot_width/2,
-                    layer=l,
+                    layer=glue_layer,
                 )
             ).move((x, 0))
 
@@ -242,6 +279,11 @@ def edge_coupler(
     taper_length=100,
     taper_width=.8,
 ):
+    """Facet edge coupler: a straight of *width* over *length*, tapered down to
+    *taper_width*.
+
+    ``o1`` is the facet end, ``o2`` the chip end.
+    """
     c = gf.Component()
 
     p = gf.Port(
@@ -262,6 +304,132 @@ def edge_coupler(
     return c
 
 @gf.cell
+def make_ec(
+    component,
+    position,
+    chip_length,
+    horizontal=True,
+    label="",
+    dy=None,
+    stub_length=20,
+    routing_width=.8,
+    radius=200,
+    taper_length=500,
+    edge_length=1e3,
+    edge_width=3,
+    label_size=20,
+):
+    """Run every port of *component* out to a chip facet and cap it with an `edge_coupler`.
+
+    *component* is placed at *position* and each of its ports is bent toward a facet at
+    ``+-chip_length/2``, routed out with an ``ata`` route and terminated in an
+    `edge_coupler`. A port already on the *horizontal* axis runs straight out to its own
+    side; a port on the other axis takes a quarter turn, putting the two ends of that
+    axis into a Z: with *horizontal* unset the west-facing ports go north and the
+    east-facing ports go south, with it set the north-facing ports go west and the
+    south-facing ports go east. A port off the 90 deg grid raises.
+
+    The returned component carries *component*'s own ports plus one ``ec_<name>`` facet
+    port per coupler, continuing that port's ``pathlength`` chain.
+
+    Parameters
+    ----------
+    position : (float, float)
+        Placement of *component*.
+    chip_length : float
+        Facet-to-facet span; each coupler's facet end lands at ``+-chip_length/2``.
+    horizontal : bool
+        Axis the couplers run along.
+    label : str
+        Written beside each coupler, suffixed with the port name.
+    dy : float OR None
+        Coupler pitch at the facet, so a fan of ports lands on a regular spacing centred
+        on the fan. ``None`` keeps each port on its own line.
+    stub_length : float
+        Narrowing stub drawn at each port ahead of the route.
+    routing_width : float
+        Width of the stub, of the routed straights and of the coupler's chip end.
+    taper_length, edge_length, edge_width : float
+        `edge_coupler` geometry: widening taper, facet run, facet width.
+    """
+    c = gf.Component()
+    ref = c.add_ref(component).move(position)
+    c.add_ports(list(ref.ports))
+
+    # A 2x2 device names each port twice (o-number and corner); route each guide once,
+    # under its o-number where it has one.
+    physical = {}
+    for port in ref.ports:
+        key = (round(float(port.center[0]), 3), round(float(port.center[1]), 3),
+               round(float(port.orientation), 3))
+        numbered = port.name[:1] == "o" and port.name[1:].isdigit()
+        kept = physical.get(key)
+        if kept is None or (numbered and not (kept.name[:1] == "o" and kept.name[1:].isdigit())):
+            physical[key] = port
+
+    # Which facet each port leaves through, as a quarter-turn index east/north/west/south.
+    routes = []
+    for port in physical.values():
+        turns = float(port.orientation) / 90
+        if abs(turns - round(turns)) > 1e-6:
+            raise ValueError(
+                f"make_ec: port {port.name!r} at {port.orientation:g} deg is off the "
+                "90 deg grid")
+        axis = int(round(turns)) % 4
+        out = axis if (axis % 2 == 0) == bool(horizontal) else 3 - axis
+        p = port.extend(stub_length, new_width=routing_width, add_to_component=c)
+        routes.append(
+            (out, port.name, p.bend_towards(90*out, radius=radius, add_to_component=c))
+        )
+
+    for out in sorted({r[0] for r in routes}):
+        lat = 1 - out % 2
+        sign = 1 if out < 2 else -1
+        group = sorted((r for r in routes if r[0] == out), key=lambda r: r[2].center[lat])
+
+        offsets = [r[2].center[lat] for r in group]
+        if dy is not None:
+            offsets = np.mean(offsets) + dy*(np.arange(len(group)) - (len(group) - 1)/2)
+
+        for (_, name, p), offset in zip(group, offsets):
+            facet = np.zeros(2)
+            facet[out % 2] = sign * chip_length/2
+            facet[lat] = offset
+
+            ec = c.add_ref(
+                edge_coupler(
+                    length=edge_length,
+                    width=edge_width,
+                    taper_length=taper_length,
+                    taper_width=routing_width,
+                )
+            ).rotate((90*out + 180) % 360)
+            ec.move(tuple(float(v) for v in facet - ec.ports["o1"].position))
+
+            q = p.route_to(
+                ec.ports["o2"],
+                method="ata",
+                add_to_component=c,
+                routing_width=routing_width,
+                radius=radius,
+            )
+            c.add_ports([
+                ec.ports["o1"].copy(
+                    name=f"ec_{name}",
+                    pathlength=q.pathlength + edge_length + taper_length,
+                )
+            ])
+
+            text_position = facet.copy()
+            text_position[out % 2] -= sign * edge_length/2
+            text_position[lat] += 2*label_size
+            c.add_ref(
+                text(text=label + str(name), size=label_size, justify="center")
+            ).move(tuple(float(v) for v in text_position))
+
+    return c
+
+@gf.cell
 def tapered_fiber_test(
     tapered_fiber_spec,
     spacing_y=300,
@@ -269,6 +437,9 @@ def tapered_fiber_test(
 ):
     """
     Same-side, U-shaped tapered fiber coupler test.
+
+    Two couplers *spacing_y* apart, each splayed out by *tapered_fiber_angle*, with
+    their ``o1`` ends joined by a `connect` circular route.
     """
     c = gf.Component()
 
@@ -334,11 +505,56 @@ def tapered_fiber_device(
     Full device with tapered fiber couplers and long waveguide inbetween,
     potentially with a device like a mux or MZI in the middle for more
     complicated DFG or SQZ experiments.
+
+    Fiber 2 sits near the east facet; fiber 1 goes to the west facet, or beside fiber 2
+    when *taper_same_side* is set. Each fiber's ``o2`` is routed out to its own
+    *edge_coupler_spec* at the facet, and the free ``o1`` ends are the arms the middle
+    device is spliced between. With no fiber 1 and no device, the west edge coupler is
+    wired straight across to fiber 2's arm.
+
+    Parameters
+    ----------
+    tapered_fiber_spec1, tapered_fiber_spec2 : ComponentFactory OR None
+        Fiber-coupler factories, called with ``bend_side`` and *kwargs*. None omits one.
+    chip_length : float
+        Facet-to-facet width; the edge couplers land at ``+-chip_length/2``.
+    tapered_fiber_angle : float
+        Rotation applied to each fiber coupler, degrees.
+    taper_same_side : bool OR float
+        Puts fiber 1 on the same (east) side as fiber 2, offset this many um in y.
+        ``True`` means 300; ``False`` sends fiber 1 to the west facet instead.
+    device_spec : ComponentFactory OR None
+        4-port device to splice between the two fiber arms. Its two unused ports are
+        routed to their own edge couplers as diagnostics.
+    **kwargs
+        Forwarded to both fiber-coupler specs.
+
+    Raises
+    ------
+    ValueError
+        For a combination whose arms are never drawn: *device_spec* needs both
+        fibers, and omitting *tapered_fiber_spec1* needs *tapered_fiber_spec2* to
+        wire the west edge coupler across to, and rules out *taper_same_side*.
     """
+    if device_spec is not None:
+        missing = [n for n, s in (("tapered_fiber_spec1", tapered_fiber_spec1),
+                                  ("tapered_fiber_spec2", tapered_fiber_spec2)) if s is None]
+        if missing:
+            raise ValueError(
+                "tapered_fiber_device: device_spec is spliced between the two fiber "
+                f"arms, so it requires {' and '.join(missing)}")
+    if tapered_fiber_spec1 is None and tapered_fiber_spec2 is None:
+        raise ValueError(
+            "tapered_fiber_device: with no tapered_fiber_spec1 the west edge coupler is "
+            "wired across to fiber 2, so it requires tapered_fiber_spec2")
+    if tapered_fiber_spec1 is None and taper_same_side:
+        raise ValueError(
+            "tapered_fiber_device: taper_same_side puts fiber 1 beside fiber 2, so it "
+            "requires tapered_fiber_spec1")
+
     c = gf.Component()
 
     taper_position = chip_length/2 - 1.5e3
-    base_position = chip_length/2 - 1.5e3
 
     if tapered_fiber_spec2 is not None:
         tf2 = c.add_ref(
@@ -363,7 +579,6 @@ def tapered_fiber_device(
         )
 
     if tapered_fiber_spec1 is not None:
-        ec1y = 0
         tf1 = c.add_ref(
             tapered_fiber_spec1(bend_side=(1 if taper_same_side else -1), **kwargs)
         ).rotate(tapered_fiber_angle)
@@ -530,6 +745,9 @@ def tapered_fiber_inout(
 ):
     """
     Different-side tapered fiber in/out coupler test, connected by an S-bend waveguide.
+
+    The two couplers face opposite facets, each ``o2`` bending out to its own
+    `edge_coupler` at ``+-chip_length/2`` while their ``o1`` ends meet in the middle.
     """
     c = gf.Component()
 

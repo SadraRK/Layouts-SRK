@@ -82,22 +82,26 @@ def asml_barcode(
     Bars are filled rectangles (chrome removed from mask). Includes a text
     label placed 700 um below the barcode bottom edge.
 
-    Args:
-        label: Text to encode, max 12 characters. Supported: a-z, 0-9, - . $ / + % and space.
-        layer: GDS layer for barcode bars and text label.
+    Parameters
+    ----------
+    label : str
+        Text to encode, at most 12 characters and case-insensitive. Supported:
+        a-z, 0-9, ``- . $ / + %`` and space; anything else encodes as ``"."``.
+    layer : LayerSpec
+        GDS layer for the bars and the text label.
     """
     b = gf.Component()
 
     if len(label) > 12:
         raise ValueError("ASML barcode text must be at most 12 characters")
 
-    label = "".join(ch if ch in _BARCODES else "." for ch in label.lower())
-    label = label[:12]
-    if label != label.lower()[:12]:
-        dropped = sorted({ch for ch in label.lower() if ch not in _BARCODES})
+    wanted = label.lower()
+    label = "".join(ch if ch in _BARCODES else "." for ch in wanted)
+    if label != wanted:
+        dropped = sorted({ch for ch in wanted if ch not in _BARCODES})
         warnings.warn(
             f"asml_barcode: {dropped} not in the Code 39 set; encoding {label!r} "
-            f"instead of {label.lower()[:12]!r}")
+            f"instead of {wanted!r}")
 
     symbols = (
         [_BARCODES["start"]] +
@@ -122,8 +126,6 @@ def asml_barcode(
     code_spacing = 6 * NS + 3 * WS + SPACE
     text_x = W_QZ2 + code_spacing * 1.5
     text_y = -(H / 2 + 700.0 + text_size / 2)
-
-    # text = gf.components.text
 
     b.add_ref(text(text=label, size=text_size, layer=layer)).move((text_x, text_y))
 

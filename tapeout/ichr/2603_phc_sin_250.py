@@ -9,13 +9,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
+from layout.core.paths import GDS
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.routing import route0, extend, route, bend_towards
 from layout.core.text import text
 
 from layout.components.resonators import ring_point
-from layout.components.gratings import grating, test_grating
+from layout.components.gratings import grating, grating_loopback
 
 # from cavitypipeline.cavity import Cavity, Cavity_Tidy
 # from cavitypipeline.cavities import Cavity, Cavity_Tidy
@@ -31,10 +32,10 @@ import tidy3d as td
 
 
 # Setup
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
-fname = os.path.join(os.path.dirname(__file__), '..', '..', 'gds', f"{name}.gds")
+fname = os.path.join(GDS, f"{name}.gds")
 
 fin = gf.Component("TOP")
 # Cavities

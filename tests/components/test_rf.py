@@ -6,6 +6,7 @@ import gdsfactory as gf
 
 from layout.components.rf import (
     get_rf_crosssection,
+    coplanar_segmented_electrode,
     coplanar_waveguide,
     coplanar_pads,
     coplanar,
@@ -77,11 +78,39 @@ class TestRf:
             for name in ("wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur"):
                 assert c.ports[name].pathlength == 0
 
+        with subtests.test("wg ports and loading fingers follow the caller's cross-section"):
+            gap = 30
+            xs = get_rf_crosssection(gap=gap)
+            c = coplanar_waveguide(length=500, cross_section=xs)
+            signal_width = xs.sections[0].width
+            assert c.ports["wg2"].center[1] == pytest.approx(signal_width / 2 + gap / 2)
+            fingers = [i.cell for i in c.insts if "segmented" in i.cell.name]
+            assert fingers and all(f.settings["gap"] == pytest.approx(gap) for f in fingers)
+            # the fingers must still bridge the trace edge to the ground plane
+            assert fingers[0].dbbox().top == pytest.approx(
+                xs.sections[1].offset - xs.sections[1].width / 2)
+
+        with subtests.test("loading fingers are placed on their own segment_pitch"):
+            pitch = coplanar_segmented_electrode().settings["segment_pitch"]
+            length = 500
+            c = coplanar_waveguide(length=length)
+            xs_placed = sorted(i.dtrans.disp.x for i in c.insts if "segmented" in i.cell.name)
+            assert len(xs_placed) == int(length / pitch)
+            assert xs_placed[1] - xs_placed[0] == pytest.approx(pitch)
+
     def test_coplanar_pads(self, subtests):
         with subtests.test("returns component with geometry and rf1 port"):
             c = coplanar_pads()
             assert_valid_component(c)
             assert_has_ports(c, "rf1")
+
+        with subtests.test("every accepted style draws geometry"):
+            for style in ("round", "square", "square_backconnect"):
+                assert_valid_component(coplanar_pads(style=style))
+
+        with subtests.test("unrecognised style raises"):
+            with pytest.raises(ValueError):
+                coplanar_pads(style="nonsense")
 
     def test_coplanar(self, subtests):
         with subtests.test("returns component with geometry"):

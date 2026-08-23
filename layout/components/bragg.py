@@ -1,5 +1,9 @@
 """
 Bragg gratings and related structures.
+
+:func:`dispersive_element` takes its grating and coupler as ``bragg_spec``/``coupler_spec``
+callables (customise with ``functools.partial``) and follows the 2x2 port and pathlength
+contract defined in :mod:`layout.components.couplers`.
 """
 import numpy as np
 
@@ -9,7 +13,7 @@ from gdsfactory import logger
 from layout.components.couplers import directional_coupler
 from layout.core.layers import Layers
 
-# Port helpers (bend_*, …) are methods on every gf.Port; see layout.core.ports.
+# Port helpers (bend_*, ...) are methods on every gf.Port; see layout.core.ports.
 
 def bragg(
     width=0.8,
@@ -22,6 +26,7 @@ def bragg(
     layer=Layers.wg,
     markers=True,
 ):
+    """Uniform Bragg grating: :func:`bragg_ramped_chirped` at zero period span."""
     return bragg_ramped_chirped(
         width=width,
         perturbation=perturbation,
@@ -48,6 +53,16 @@ def bragg_ramped_chirped(
     layer=Layers.wg,
     markers=True,
 ):
+    r"""Apodised, linearly chirped Bragg grating drawn as one corrugated polygon.
+
+    A *width*-wide waveguide carrying a fin of height *perturbation* on each side
+    at every tooth, the tooth pitch ramping linearly across the grating over
+    *period_span* about *period_center*.  The fin height is apodised to zero over
+    *ramp_length* at each end, and *length_padding* scales both *length* and
+    *period_span* so a design can be laid out oversized and trimmed.  ``o1``/``o2``
+    face west/east and both report the full ``o1``-``o2`` span; *markers* adds a
+    rectangle pair at each ramp end.
+    """
     c = gf.Component()
 
     period_start = period_center - length_padding*period_span/2
@@ -105,9 +120,8 @@ def bragg_ramped_chirped(
         marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer)
 
         rampx = -np.min(x)
-        mean = (np.max(x) + np.min(x)) / 2
 
-        for xpos in [0, np.max(x) - rampx]: # , mean
+        for xpos in [0, np.max(x) - rampx]:
             for ypos in [-7, 7]:
                 c.add_ref(marker).move((xpos, ypos))
 
@@ -119,6 +133,14 @@ def dispersive_element(
     coupler_spec=directional_coupler,
     outcoupling="testing",
 ):
+    """Directional coupler with a *bragg_spec* grating on each of its east arms.
+
+    Keeps the coupler's 2x2 numbering, with ``o3``/``o4`` moved past their Bragg;
+    *outcoupling* routes the west pair -- ``"left"`` both west, ``"updown"`` apart
+    vertically, ``"testing"`` fanning ``o1`` south then east, or ``None`` to leave
+    them bare.  Every port reports its whole waveguide: its own arm, its partner's
+    across the coupler, and one full Bragg.
+    """
     c = gf.Component()
 
     coup = c.add_ref(coupler_spec(bend_angle=5))

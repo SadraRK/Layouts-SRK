@@ -1,5 +1,10 @@
 """
-Superconducting components.
+Meandered nanowire transducer between two impedance tapers.
+
+The through-line counterpart to :func:`layout.components.superconducting.resonators.resonator`:
+the same shielded wire and its two optical waveguides, but driven from both ends through a
+:func:`layout.components.superconducting.microwave.klopfenstein_taper` rather than coupled
+off a feedline stub.
 """
 import numpy as np
 
@@ -31,10 +36,10 @@ def transducer(
 ):
     """Meandered nanowire transducer between two impedance tapers, centred on the origin.
 
-    The wire is the one `resonator` carries — signal and grounds on ``metal1``,
+    The wire is the one :func:`resonator` carries — signal and grounds on ``metal1``,
     two optical waveguides on ``wg``, phononic shield on ``wg_doubleetch`` — but
     run as a through line rather than off a coupled stub.  Both ends feed a
-    `klopfenstein_taper` taking the high-impedance wire up to 50 ohm and ending
+    :func:`klopfenstein_taper` taking the high-impedance wire up to 50 ohm and ending
     in a bond pad, so the taper is the pad and terminates the shield the way the
     stub does at the other end of a resonator.
 
@@ -52,9 +57,9 @@ def transducer(
     instead of shearing as the gap opens, and come out as ``o1``-``o4`` beside the
     pads.  The shield follows the outside of the ground the whole way.
 
-    ``taper_spec`` is measured with `klopfenstein_widths` to place the waveguides
+    ``taper_spec`` is measured with :func:`klopfenstein_widths` to place the waveguides
     and the shield, so a spec that reshapes the taper has to be a
-    `klopfenstein_taper` partial for those to keep tracking it.
+    :func:`klopfenstein_taper` partial for those to keep tracking it.
     """
     c = gf.Component()
 
@@ -110,12 +115,12 @@ def transducer(
         # a path running +x is the one to port.
         edge = taper_path(x, w, g, gp, "outer", s).points.copy()
         edge[:, 1] -= s * 0.5
-        arm.add_ref(phononic_shield_spec(gf.Path(edge), gap=0.,
+        arm.add_ref(phononic_shield_spec(gf.Path(edge), slab_width=0.,
                                          side="left" if s > 0 else "right"))
 
     # The pads are the widest thing here and the arms are rows of the meander, so
     # the turns onto them have to clear a whole row.
-    row = phononic_shield_spec(meander_length, gap=slab_width)
+    row = phononic_shield_spec(meander_length, slab_width=slab_width)
     clearance = 2 * end_radius - (arm.dbbox().top + row.dbbox().top)
     if clearance <= 0:
         raise ValueError(
@@ -179,7 +184,7 @@ def transducer(
         path.rotate(wire.orientation)
         path.move((0., 0.), tuple(float(v) for v in wire.center))
 
-        c.add_ref(phononic_shield_bend_spec(path, gap=slab_width))
+        c.add_ref(phononic_shield_bend_spec(path, slab_width=slab_width))
         centerline.extend(path.points[1:])
         drawn_length += float(path.length())
         wire = gf.Port(

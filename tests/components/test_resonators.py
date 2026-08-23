@@ -14,7 +14,7 @@ from layout.components.resonators import (
 from layout.core.layers import Layers
 from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
-_V_KW = dict(width1=1.2, width2=1.6, ring_x_len=100, taper_length=50, radius=50)
+_V_KW = dict(bend_width=1.2, arm_width=1.6, ring_x_len=100, taper_length=50, radius=50)
 
 
 def _area(bb):
@@ -59,8 +59,8 @@ class TestResonators:
             assert len(c.get_polygons()) > 0 and len(c.ports) > 0
 
         with subtests.test("longer ring wider bbox"):
-            short = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=50, taper_length=30, radius=40).dbbox()
-            long = nonuniform_ring_racetrack_v4(width1=1.2, width2=1.6, ring_x_len=200, taper_length=30, radius=40).dbbox()
+            short = nonuniform_ring_racetrack_v4(bend_width=1.2, arm_width=1.6, ring_x_len=50, taper_length=30, radius=40).dbbox()
+            long = nonuniform_ring_racetrack_v4(bend_width=1.2, arm_width=1.6, ring_x_len=200, taper_length=30, radius=40).dbbox()
             assert (long.right - long.left) > (short.right - short.left)
 
     def test_racetrack(self, subtests):
@@ -122,7 +122,7 @@ class TestResonators:
             c = nonuniform_ring_racetrack_v4(**_V_KW)
             bend = gf.components.bend_euler_all_angle(
                 radius=_V_KW["radius"], angle=180, p=1,
-                width=_V_KW["width1"], layer=Layers.ring)
+                width=_V_KW["bend_width"], layer=Layers.ring)
             expected = (2 * (_V_KW["ring_x_len"] + 2 * _V_KW["taper_length"])
                         + 2 * bend.info.length)
             assert c.info["length"] == pytest.approx(expected, rel=1e-3)

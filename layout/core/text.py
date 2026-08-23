@@ -1,10 +1,10 @@
-"""
+r"""
 Custom geometric text font translated from old C++ code.
 
 Uppercase and lowercase letters share the same glyph. Subscript and superscript
 are written inside backtick-delimited LaTeX regions (see ``text``); outside them
 ``_ ^ { }`` are literal. Supports a-z, A-Z, 0-9, and common punctuation/symbols:
-  + - = * / \\ ^ ~ _ . , : ; ' " ! ? | ( ) [ ] { } < > & @ # $ %
+  + - = * / \ ^ ~ _ . , : ; ' " ! ? | ( ) [ ] { } < > @ # $ %
 The @ # $ % characters are rendered as directional arrows (right, left, up,
 down triangles). The backtick is reserved as the LaTeX-region toggle and is not
 drawable as a literal glyph.

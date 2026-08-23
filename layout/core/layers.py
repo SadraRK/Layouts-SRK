@@ -10,7 +10,15 @@ from gdsfactory.technology.layer_map import LayerMap
 
 class Layers(LayerMap):
     """
-    Defines all the layers from our processes
+    The group's process layers, as ``(gdslayer, gdspurpose)`` pairs.
+
+    Five families, by leading GDS number: chip outline, labels and alignment
+    markers (0-9); waveguide-etch features (10-19); metal and heater
+    electrodes (20-29); poling electrodes and their windows (31-39); and the
+    adaptive-poling set (41-49). Every member has purpose 0; non-zero
+    purposes on the same number carry text labels.
+
+    Resolve a name, member or tuple to a plain tuple with :func:`layer`.
     """
     outline:        Layer = (0, 0)
     label:          Layer = (1, 0)
@@ -97,28 +105,15 @@ def generate_lyp(filename="layer_properties.lyp"):
     """
     layer_views = LayerViews()
 
-    def add_layer(lv, n, l, c, d):
+    def add_layer(lv, n, lay, c, d):
         """
-        Helper function to add a LayerView to a LayerViews object
-
-        Parameters
-        ----------
-        lv : LayerViews
-            LayerViews object to add a LayerView layer to
-        n : str
-            Name of the layer
-        l : Layer
-            Layer object defined as (gdslayer, gdspurpose)
-        c : str
-            Color of the layer
-        d : str
-            Description of the layer
+        Add one named, coloured, described view of ``lay`` to the ``lv`` LayerViews.
         """
         lv.add_layer_view(
             name=n,
-            layer=l,
+            layer=lay,
             layer_view=LayerView(
-                layer=l,
+                layer=lay,
                 color=c,
                 visible=True,
                 name=n,
