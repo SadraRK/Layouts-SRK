@@ -1,5 +1,7 @@
 import numpy as np
 import gdsfactory as gf
+import klayout.db as kdb
+
 from functools import partial
 
 from layout.components.gratings import grating
@@ -39,6 +41,124 @@ def tapered_fiber_linear(
     )
 
     return c
+
+@gf.cell
+def tapered_fiber_straight(
+    taper_spec=tapered_fiber_linear,
+    tapered_fiber_length=5e3,
+    tapered_fiber_angle=1.5,
+):
+    c = gf.Component()
+
+    # =========================================================
+    # LINEAR TAPER
+    # =========================================================
+
+    taper = c.add_ref(
+        taper_spec()
+    )
+
+    # Put the wide end of the taper at x = 0
+    taper.move(
+        (-taper.ports["o1"].center[0], 0)
+    )
+
+    # =========================================================
+    # STRAIGHT PORTS
+    # =========================================================
+
+    # Wide/input side
+    p1 = taper.ports["o1"].extend(
+        20,
+        add_to_component=c,
+        new_width=0.8,
+    )
+
+    # Narrow/tip side
+    p2 = taper.ports["o2"]
+
+    # =========================================================
+    # FIBER TRIANGLE
+    # =========================================================
+
+    tapered_fiber_width = (
+        tapered_fiber_length
+        * np.tan(np.radians(tapered_fiber_angle))
+    )
+
+    tapered_fiber_extension = 5e3
+
+    c.add_polygon(
+        [
+            (
+                tapered_fiber_length,
+                -tapered_fiber_width / 2,
+            ),
+            (
+                tapered_fiber_length,
+                -125,
+            ),
+            (
+                tapered_fiber_length + tapered_fiber_extension,
+                -125,
+            ),
+            (
+                tapered_fiber_length + tapered_fiber_extension,
+                125,
+            ),
+            (
+                tapered_fiber_length,
+                125,
+            ),
+            (
+                tapered_fiber_length,
+                tapered_fiber_width / 2,
+            ),
+            (0, 0),
+        ],
+        layer=(2, 0),
+    )
+
+    # =========================================================
+    # ALIGNMENT TICKS
+    # =========================================================
+
+    for i in [-1, 1]:
+
+        x1 = 0
+        w = 15
+        d1 = 0.25
+        d2 = 5
+
+        c.add_polygon(
+            [
+                (x1 + d1, i*w/2 + d2),
+                (x1 + d1, i*w/2 - d2),
+                (x1 - d1, i*w/2 - d2),
+                (x1 - d1, i*w/2 + d2),
+            ],
+            layer=Layers.wg,
+        )
+
+    # =========================================================
+    # PORTS
+    # =========================================================
+
+    c.add_ports(
+        [p1, p2]
+    )
+
+    return c
+
+tapered_fiber_1550_straight = partial(
+    tapered_fiber_straight,
+    taper_spec=partial(
+        tapered_fiber_linear,
+        width1=0.7,
+        width2=0.2,
+        length=50,
+    ),
+)
 
 @gf.cell
 def tapered_fiber_3d(
@@ -247,6 +367,515 @@ def edge_coupler(
     p = p.extend(taper_length, new_width=taper_width, add_to_component=c)
 
     c.add_port("o2", port=p)
+
+    return c
+
+@gf.cell
+def gusset_tether(
+    length=5,
+    width=1,
+    gusset_length=10,
+    block_width=10,
+    block_height=25,
+    fan="up",                 # "up" or "both"
+):
+    c = gf.Component()
+
+    if fan not in ["up", "both"]:
+        raise ValueError("fan must be 'up' or 'both'")
+
+    # -------------------------
+    # Block
+    # -------------------------
+    c.add_polygon(
+        [
+            (0, -block_height / 2),
+            (block_width, -block_height / 2),
+            (block_width, block_height / 2),
+            (0, block_height / 2),
+        ],
+        layer=Layers.wg,
+    )
+
+    # -------------------------
+    # Gusset
+    # -------------------------
+    x0 = block_width
+    x1 = block_width + gusset_length
+
+    n = 50
+    xs = np.linspace(x0, x1, n)
+
+    if fan == "both":
+
+        upper = []
+        lower = []
+
+        for x in xs:
+            t = (x - x0) / gusset_length
+
+            y = (
+                width / 2
+                + (block_height / 2 - width / 2)
+                * (1 - t) ** 2
+            )
+
+            upper.append((x, y))
+            lower.append((x, -y))
+
+        c.add_polygon(
+            upper + lower[::-1],
+            layer=Layers.wg,
+        )
+
+    elif fan == "up":
+
+        upper = []
+
+        for x in xs:
+            t = (x - x0) / gusset_length
+
+            y = (
+                width / 2
+                + (block_height / 2 - width / 2)
+                * (1 - t) ** 2
+            )
+
+            upper.append((x, y))
+
+        lower = [
+            (x, -width / 2)
+            for x in xs[::-1]
+        ]
+
+        c.add_polygon(
+            upper + lower,
+            layer=Layers.wg,
+        )
+
+    # -------------------------
+    # Narrow tether
+    # -------------------------
+    c.add_polygon(
+        [
+            (x1, -width / 2),
+            (x1 + length, -width / 2),
+            (x1 + length, width / 2),
+            (x1, width / 2),
+        ],
+        layer=Layers.wg,
+    )
+
+    # -------------------------
+    # Ports
+    # -------------------------
+    c.add_port(
+        name="o1",
+        center=(0, 0),
+        width=block_height,
+        orientation=180,
+        layer=Layers.wg,
+    )
+
+    c.add_port(
+        name="o2",
+        center=(x1 + length, 0),
+        width=width,
+        orientation=0,
+        layer=Layers.wg,
+    )
+
+    return c
+
+tether_up = partial(
+    gusset_tether,
+    length=100,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    fan="up",
+)
+
+tether_both = partial(
+    gusset_tether,
+    length=100,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    fan="both",
+)
+
+@gf.cell
+def tether(
+    length=500,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    style="gus",
+):
+    """
+    Tether variants.
+
+    style:
+        "gus"      : one-sided upward gusset + narrow tether
+        "gus_sym"  : symmetric upper/lower gusset + narrow tether
+        "curve"    : curved/fan transition only, no long tether
+        "tbone"    : straight narrow tether with a wide end block
+    """
+
+    c = gf.Component()
+
+    if style not in ["gus", "gus_sym", "curve", "tbone"]:
+        raise ValueError(
+            "style must be 'gus', 'gus_sym', 'curve', or 'tbone'"
+        )
+
+    # =========================================================
+    # COMMON GEOMETRY
+    # =========================================================
+
+    x0 = block_width
+    x1 = block_width + gusset_length
+
+    n = 50
+    xs = np.linspace(x0, x1, n)
+
+    # =========================================================
+    # GUSSET / FAN
+    # =========================================================
+
+    if style in ["gus", "gus_sym"]:
+
+        upper = []
+        lower = []
+
+        for x in xs:
+            t = (x - x0) / gusset_length
+
+            y = (
+                width / 2
+                + (block_height / 2 - width / 2)
+                * (1 - t) ** 2
+            )
+
+            upper.append((x, y))
+            lower.append((x, -y))
+
+        if style == "gus":
+
+            # One fan upward
+            lower = [
+                (x, -width / 2)
+                for x in xs[::-1]
+            ]
+
+            c.add_polygon(
+                upper + lower,
+                layer=Layers.wg,
+            )
+
+        elif style == "gus_sym":
+
+            # Fans both upward and downward
+            c.add_polygon(
+                upper + lower[::-1],
+                layer=Layers.wg,
+            )
+
+    # =========================================================
+    # CURVE ONLY
+    # =========================================================
+
+    elif style == "curve":
+
+        upper = []
+
+        for x in xs:
+            t = (x - x0) / gusset_length
+
+            y = (
+                width / 2
+                + (block_height / 2 - width / 2)
+                * (1 - t) ** 2
+            )
+
+            upper.append((x, y))
+
+        lower = [
+            (x, -width / 2)
+            for x in xs[::-1]
+        ]
+
+        c.add_polygon(
+            upper + lower,
+            layer=Layers.wg,
+        )
+
+    # =========================================================
+    # T-BONE
+    # =========================================================
+
+    elif style == "tbone":
+
+        # Narrow tether
+        # c.add_polygon(
+        #     [
+        #         (block_width, -width / 2),
+        #         (block_width + length, -width / 2),
+        #         (block_width + length, width / 2),
+        #         (block_width, width / 2),
+        #     ],
+        #     layer=Layers.wg,
+        # )
+
+        # Wide end block
+        c.add_polygon(
+            [
+                (block_width + length, -block_height / 2),
+                (
+                    block_width + length + block_width,
+                    -block_height / 2,
+                ),
+                (
+                    block_width + length + block_width,
+                    block_height / 2,
+                ),
+                (
+                    block_width + length,
+                    block_height / 2,
+                ),
+            ],
+            layer=Layers.wg,
+        )
+
+    # =========================================================
+    # COMMON BLOCK
+    # =========================================================
+
+    if style in ["gus", "gus_sym", "curve"]:
+
+        c.add_polygon(
+            [
+                (0, -block_height / 2),
+                (block_width, -block_height / 2),
+                (block_width, block_height / 2),
+                (0, block_height / 2),
+            ],
+            layer=Layers.wg,
+        )
+
+    # =========================================================
+    # NARROW TETHER
+    # =========================================================
+
+    if style in ["gus", "gus_sym"]:
+
+        c.add_polygon(
+            [
+                (x1, -width / 2),
+                (x1 + length, -width / 2),
+                (x1 + length, width / 2),
+                (x1, width / 2),
+            ],
+            layer=Layers.wg,
+        )
+
+    # =========================================================
+    # PORTS
+    # =========================================================
+
+    # Wide attachment side
+    c.add_port(
+        name="o1",
+        center=(0, 0),
+        width=block_height,
+        orientation=180,
+        layer=Layers.wg,
+    )
+
+    # Output/tether side
+    if style in ["gus", "gus_sym"]:
+
+        c.add_port(
+            name="o2",
+            center=(x1 + length, 0),
+            width=width,
+            orientation=0,
+            layer=Layers.wg,
+        )
+
+    elif style == "curve":
+
+        c.add_port(
+            name="o2",
+            center=(x1, 0),
+            width=width,
+            orientation=0,
+            layer=Layers.wg,
+        )
+
+    elif style == "tbone":
+
+        c.add_port(
+            name="o2",
+            center=(block_width + length + block_width, 0),
+            width=block_height,
+            orientation=0,
+            layer=Layers.wg,
+        )
+
+    return c
+
+tether_gus = partial(
+    tether,
+    length=10,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    style="gus",
+)
+
+tether_gus_sym = partial(
+    tether,
+    length=10,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    style="gus_sym",
+)
+
+tether_curve = partial(
+    tether,
+    width=2,
+    gusset_length=50,
+    block_width=20,
+    block_height=100,
+    style="curve",
+)
+
+tether_tbone = partial(
+    tether,
+    length=10,
+    width=2,
+    block_width=20,
+    block_height=100,
+    style="tbone",
+)
+
+# ============================================================
+# IMPORTED TETHER CELLS
+# ============================================================
+
+@gf.cell
+@gf.cell
+def gus1550():
+    c = gf.Component()
+
+    poly = _layer2_polygons[1]
+
+    points = _polygon_to_gdsfactory(poly)
+
+    c.add_polygon(
+        points,
+        layer=Layers.wg,
+    )
+
+    xmin = min(x for x, y in points)
+    xmax = max(x for x, y in points)
+    ymin = min(y for x, y in points)
+    ymax = max(y for x, y in points)
+
+    c.add_port(
+        name="o1",
+        center=(xmin, (ymin + ymax) / 2),
+        width=100,
+        orientation=180,
+        layer=Layers.wg,
+    )
+
+    c.add_port(
+        name="o2",
+        center=(xmax, (ymin + ymax) / 2),
+        width=100,
+        orientation=0,
+        layer=Layers.wg,
+    )
+
+    return c
+
+
+def gus_sym1550():
+    c = gf.Component()
+
+    poly = _layer2_polygons[2]
+
+    points = _polygon_to_gdsfactory(poly)
+
+    c.add_polygon(
+        points,
+        layer=Layers.wg,
+    )
+
+    xmin = min(x for x, y in points)
+    xmax = max(x for x, y in points)
+    ymin = min(y for x, y in points)
+    ymax = max(y for x, y in points)
+
+    c.add_port(
+        name="o1",
+        center=(xmin, (ymin + ymax) / 2),
+        width=100,
+        orientation=180,
+        layer=Layers.wg,
+    )
+
+    c.add_port(
+        name="o2",
+        center=(xmax, (ymin + ymax) / 2),
+        width=100,
+        orientation=0,
+        layer=Layers.wg,
+    )
+
+    return c
+
+def block1550():
+    c = gf.Component()
+
+    poly = _layer2_polygons[3]
+
+    points = _polygon_to_gdsfactory(poly)
+
+    c.add_polygon(
+        points,
+        layer=Layers.wg,
+    )
+
+    xmin = min(x for x, y in points)
+    xmax = max(x for x, y in points)
+    ymin = min(y for x, y in points)
+    ymax = max(y for x, y in points)
+
+    c.add_port(
+        name="o1",
+        center=(xmin, (ymin + ymax) / 2),
+        width=100,
+        orientation=180,
+        layer=Layers.wg,
+    )
+
+    c.add_port(
+        name="o2",
+        center=(xmax, (ymin + ymax) / 2),
+        width=100,
+        orientation=0,
+        layer=Layers.wg,
+    )
 
     return c
 
@@ -552,3 +1181,418 @@ def tapered_fiber_inout(
     c.flatten()
 
     return c
+
+@gf.cell
+def tapered_fiber_imported_tethered_device(
+    tapered_fiber_spec,
+    tether_spec=gusset_tether,
+    style="gus",
+    tapered_fiber_angle=5,
+    taper_position=200,
+    **kwargs,
+):
+    c = gf.Component()
+
+    ports = []
+
+    for i in range(2):
+
+        j = 2 * i - 1
+        ang = i * 180
+
+        # =====================================================
+        # TAPERED FIBER
+        # Same orientation/placement as tapered_fiber_inout
+        # =====================================================
+
+        tf = c.add_ref(
+            tapered_fiber_spec(
+                bend_side=+1,
+                **kwargs,
+            )
+        ).rotate(
+            180 + ang + tapered_fiber_angle
+        ).move(
+            (j * taper_position, -j * 100)
+        )
+
+        # =====================================================
+        # CENTER CONNECTION
+        # Same as tapered_fiber_inout
+        # =====================================================
+
+        ports.append(tf.ports["o1"])
+
+        # =====================================================
+        # SHORT BEND FROM TAPERED FIBER
+        # =====================================================
+
+        p = tf.ports["o2"]
+
+        
+        #for gus1550
+        if style == "gus":
+                    
+            tether = c.add_ref(
+                gus1550()
+            )
+            tether.rotate(ang+tapered_fiber_angle)
+
+            tether.move(
+                (
+                    p.center[0] - tether.ports["o2"].center[0]-j*140,
+                    p.center[1] - tether.ports["o2"].center[1]-j*2,
+                )  
+            )
+
+        if style == "gus_sym":
+                            
+            tether = c.add_ref(
+                    gus_sym1550()
+            )
+            tether.rotate(ang+tapered_fiber_angle)
+        
+            tether.move(
+                (
+                    p.center[0] - tether.ports["o2"].center[0]-j*140,
+                    p.center[1] - tether.ports["o2"].center[1]+j*3,
+                )
+            )
+        
+        #for sym
+        elif style == "tbone":
+            tether = c.add_ref(
+                block1550()
+            )
+            tether.rotate(ang+tapered_fiber_angle)
+            tether.move(
+                (
+                    p.center[0] - tether.ports["o2"].center[0]-j*140,
+                    p.center[1] - tether.ports["o2"].center[1]+j*3,
+                ) 
+            )
+        elif style == "diy":
+            tether = c.add_ref(
+                gusset_tether()
+            )
+            tether.connect(
+                "o2",
+                tf.ports["o2"],
+                allow_width_mismatch=True,
+            )
+
+    # =========================================================
+    # CONNECT THE TWO TAPERED FIBERS
+    # =========================================================
+
+    connect(
+        ports[0],
+        ports[1],
+        method="circular",
+        add_to_component=c,
+    )
+
+    c.flatten()
+
+    return c
+
+@gf.cell
+def tapered_fiber_tethered_device(
+    tapered_fiber_spec,
+    tether_spec=gusset_tether,
+    tapered_fiber_angle=5,
+    taper_position=200,
+    **kwargs,
+):
+    c = gf.Component()
+
+    ports = []
+
+    for i in range(2):
+
+        j = 2 * i - 1
+        ang = i * 180
+
+        # =====================================================
+        # TAPERED FIBER
+        # Same orientation/placement as tapered_fiber_inout
+        # =====================================================
+
+        tf = c.add_ref(
+            tapered_fiber_spec(
+                bend_side=+1,
+                **kwargs,
+            )
+        ).rotate(
+            180 + ang + tapered_fiber_angle
+        ).move(
+            (j * taper_position, -j * 100)
+        )
+
+        # =====================================================
+        # CENTER CONNECTION
+        # Same as tapered_fiber_inout
+        # =====================================================
+
+        ports.append(tf.ports["o1"])
+
+        # =====================================================
+        # SHORT BEND FROM TAPERED FIBER
+        # =====================================================
+
+        p = tf.ports["o2"]
+
+        # =====================================================
+        # TETHER
+        # =====================================================
+
+        tether = c.add_ref(
+            tether_spec()
+        )
+
+        # Keep the orientation that you like
+        #tether.rotate(ang)
+        rotation = p.orientation - tether.ports["o1"].orientation
+        tether.rotate(rotation)
+
+        # Attach tether DIRECTLY to p
+        #
+        # p = end of the bend
+        # tether.o2 = narrow tether end
+        #
+        # No edge coupler.
+        # No long routing section.
+        # No chip-length dependence.
+        tether.move(
+            (
+                p.center[0] - tether.ports["o2"].center[0],
+                p.center[1] - tether.ports["o2"].center[1],
+            ) 
+        )
+
+    # =========================================================
+    # CONNECT THE TWO TAPERED FIBERS
+    # =========================================================
+
+    connect(
+        ports[0],
+        ports[1],
+        method="circular",
+        add_to_component=c,
+    )
+
+    c.flatten()
+
+    return c
+
+
+# ============================================================
+# IMPORT LAYER 2 POLYGONS FROM GDS
+# ============================================================
+
+GDS_FILE = "tapeout/resh/tether_variants_20260814.gds"
+
+_k_layout = kdb.Layout()
+_k_layout.read(GDS_FILE)
+
+_k_dbu = _k_layout.dbu
+
+
+def _get_layer2_polygons():
+    """Return all polygons found on GDS layer 2/0 in database coordinates."""
+    layer_index = _k_layout.layer(2, 0)
+
+    polygons = []
+
+    for cell in _k_layout.each_cell():
+        shapes = cell.shapes(layer_index)
+
+        for shape in shapes.each():
+            if not shape.is_polygon():
+                continue
+
+            polygons.append(shape.polygon)
+
+    return polygons
+
+@gf.cell
+def tapered_fiber_imported_tethered_device_straight_full(
+    tapered_fiber_spec=tapered_fiber_1550_straight,
+    tether_spec="gus",
+    tapered_fiber_angle=5,
+    taper_position=200,
+    **kwargs,
+):
+    c = gf.Component()
+
+    # =========================================================
+    # SELECT IMPORTED TETHER
+    # =========================================================
+
+    if tether_spec == "gus":
+        tether_cell = gus1550
+    elif tether_spec == "sym":
+        tether_cell = gus_sym1550
+    elif tether_spec == "block":
+        tether_cell = block1550
+    else:
+        raise ValueError(
+            "tether_spec must be 'gus', 'sym', or 'block'"
+        )
+
+    # =========================================================
+    # TWO STRAIGHT TAPERED FIBERS
+    # =========================================================
+
+    ports = []
+
+    for i in range(2):
+
+        j = 2 * i - 1
+        ang = i * 180
+
+        # -----------------------------------------------------
+        # STRAIGHT TAPERED FIBER
+        # -----------------------------------------------------
+
+        tf = c.add_ref(
+            tapered_fiber_spec(**kwargs)
+        )
+
+        tf.rotate(
+            180 + ang + tapered_fiber_angle
+        )
+
+        tf.move(
+            (
+                j * taper_position,
+                -j * 100,
+            )
+        )
+
+        # Save input port for circular center connection
+        ports.append(tf.ports["o1"])
+
+        # -----------------------------------------------------
+        # STRAIGHT TETHER CONNECTION
+        # -----------------------------------------------------
+
+        tether = c.add_ref(
+            tether_cell()
+        )
+
+        tether.connect(
+            "o1",
+            tf.ports["o2"],
+            allow_width_mismatch=True,
+        )
+
+    connect(
+        ports[0],
+        ports[1],
+        method="circular",
+        add_to_component=c,
+    )
+    c.flatten()
+
+    return c
+
+@gf.cell
+def tapered_fiber_imported_tethered_device_full(
+    tapered_fiber_spec,
+    tether_spec="gus",
+    tapered_fiber_angle=5,
+    taper_position=200,
+    **kwargs,
+):
+    c = gf.Component()
+
+    ports = []
+
+    # =========================================================
+    # SELECT IMPORTED TETHER
+    # =========================================================
+
+    if tether_spec == "gus":
+        tether_cell = gus1550
+    elif tether_spec == "sym":
+        tether_cell = gus_sym1550
+    elif tether_spec == "block":
+        tether_cell = block1550
+    else:
+        raise ValueError(
+            "tether_spec must be 'gus', 'sym', or 'block'"
+        )
+
+    # =========================================================
+    # TWO LINEAR TAPERED FIBERS
+    # =========================================================
+
+    for i in range(2):
+
+        j = 2 * i - 1
+        ang = i * 180
+
+        # -----------------------------------------------------
+        # LINEAR TAPER ONLY
+        # No bend_side
+        # No bend_west
+        # No bend_towards
+        # -----------------------------------------------------
+
+        tf = c.add_ref(
+            tapered_fiber_spec(**kwargs)
+        ).rotate(
+            180 + ang + tapered_fiber_angle
+        ).move(
+            (j * taper_position, -j * 100)
+        )
+
+        # Fiber input ports for center connection
+        ports.append(tf.ports["o1"])
+
+        # -----------------------------------------------------
+        # IMPORTED TETHER
+        # -----------------------------------------------------
+
+        tether = c.add_ref(
+            tether_cell()
+        )
+
+        # Directly attach tether to the taper tip.
+        # tether o1 = wide end / attachment end
+        tether.connect(
+            "o1",
+            tf.ports["o2"],
+            allow_width_mismatch=True,
+        )
+
+    # =========================================================
+    # CONNECT THE TWO FIBER INPUT SIDES
+    # =========================================================
+
+    connect(
+        ports[0],
+        ports[1],
+        method="circular",
+        add_to_component=c,
+    )
+
+    # =========================================================
+    # FLATTEN
+    # =========================================================
+
+    c.flatten()
+
+    return c
+
+_layer2_polygons = _get_layer2_polygons()
+
+
+def _polygon_to_gdsfactory(poly):
+    """Convert KLayout polygon from database units to µm coordinates."""
+    return [
+        (p.x * _k_dbu, p.y * _k_dbu)
+        for p in poly.each_point_hull()
+    ]
+
