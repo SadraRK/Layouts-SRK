@@ -335,6 +335,10 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                                 width=0.36, thickness=thickness, num_cells=n_cells,
                                 wavelength=wavelength, run_time=5e-12)
             c = cav.cavity
+        else:
+            raise ValueError(
+                f"get_modified_cavity: unknown class_name {class_name!r}; expected one of "
+                "3, 4, 5, 6, 8, 9 (old formalism) or s1, s2 (new)")
 
     return c.render_gdsfactory(name=name, **kwargs)
 
@@ -349,6 +353,8 @@ def make_taper(w_max=.8, w_min=.2, length=10, extend=0, layer=(1, 0)):
     """
     c = gf.Component()
 
+    if length <= 0:
+        raise ValueError(f"make_taper: length must be positive, got {length:g} um")
     dx = 1
     x = np.arange(-length-extend, dx, dx)
     x[-1] = 0
@@ -377,11 +383,11 @@ def make_taper(w_max=.8, w_min=.2, length=10, extend=0, layer=(1, 0)):
     return c
 
 @gf.cell
-def edge_cavity(cavity=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper_x=30, flip_cavity=True):
+def edge_cavity(cavity_spec=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper_x=30, flip_cavity=True):
     """One cavity between a free-space taper (east) and a bus waveguide (west).
 
-    ``cavity`` is a factory called with ``layer``/``label_layer``, and
-    ``cavity=None`` draws a plain straight of ``waveguide_x`` instead -- the
+    ``cavity_spec`` is a factory called with ``layer``/``label_layer``, and
+    ``cavity_spec=None`` draws a plain straight of ``waveguide_x`` instead -- the
     marker :func:`cavity_bank` puts above and below its stack.  ``flip_cavity``
     turns the cavity end-for-end so the other mirror faces the taper; the taper
     stays on the east side either way, ending at ``taper_x``.  Exposes the same
@@ -389,7 +395,7 @@ def edge_cavity(cavity=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper
     """
     c = gf.Component()
 
-    if cavity is None:
+    if cavity_spec is None:
         width = 0.5
         c.add_polygon(
             points=np.array([
@@ -401,7 +407,7 @@ def edge_cavity(cavity=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper
             layer=layer,
         )
     else:
-        cav = c.add_ref(cavity(layer=layer, label_layer=(layer[0], layer[1]+1)))
+        cav = c.add_ref(cavity_spec(layer=layer, label_layer=(layer[0], layer[1]+1)))
 
         if flip_cavity:
             cav.rotate(180)
@@ -448,11 +454,11 @@ def edge_cavity(cavity=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper
     return c
 
 @gf.cell
-def cavity_bank(cavity=get_modified_cavity, edge_mapping=edge_cavity, layer=(1, 0), dy=10, N=9, name="", center_markers=True):
+def cavity_bank(cavity_spec=get_modified_cavity, edge_mapping_spec=edge_cavity, layer=(1, 0), dy=10, N=9, name="", center_markers=True):
     """A column of ``N`` cavities on a ``dy`` pitch, sweeping ``period_perturb``.
 
-    ``cavity`` is a factory (:func:`get_modified_cavity` by default) that
-    ``edge_mapping`` wraps with its taper and bus waveguide; the sweep runs
+    ``cavity_spec`` is a factory (:func:`get_modified_cavity` by default) that
+    ``edge_mapping_spec`` wraps with its taper and bus waveguide; the sweep runs
     ``period_perturb`` symmetrically about zero.  ``center_markers`` brackets
     the column with plain straights, ``name`` writes a rotated GDS label beside
     it, and an HF undercut window is drawn over the whole bank.  Each cavity's
@@ -460,13 +466,18 @@ def cavity_bank(cavity=get_modified_cavity, edge_mapping=edge_cavity, layer=(1, 
     """
     c = gf.Component()
 
+    # _index2hex names a class in one hex digit, so the sweep bottoms out at -6.
+    if N > 13:
+        raise ValueError(
+            f"cavity_bank: N={N} sweeps period_perturb below the -6 that "
+            "_index2hex can name; use N <= 13")
     NN = np.arange(N) - (N-1)/2
 
     # Main cavities
     this_cav = None
     for i, y in enumerate(NN):
-        cav = partial(cavity, period_perturb=i-N//2, layer=layer, label_layer=(layer[0], layer[1]+1))
-        edge_cav = edge_mapping(cavity=cav, layer=layer)
+        cav = partial(cavity_spec, period_perturb=i-N//2, layer=layer, label_layer=(layer[0], layer[1]+1))
+        edge_cav = edge_mapping_spec(cavity_spec=cav, layer=layer)
 
         this_cav = c.add_ref(edge_cav)
         this_cav.move((0, y*dy))
@@ -480,7 +491,7 @@ def cavity_bank(cavity=get_modified_cavity, edge_mapping=edge_cavity, layer=(1, 
 
     # Markers above and below
     if center_markers:
-        marker_straight = edge_mapping(cavity=None, layer=layer)
+        marker_straight = edge_mapping_spec(cavity_spec=None, layer=layer)
         for i in [-(N-1)/2-1, (N-1)/2+1]:
             c.add_ref(marker_straight).move((0, i*dy))
 

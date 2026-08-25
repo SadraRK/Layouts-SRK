@@ -173,7 +173,7 @@ def directional_coupler(
     Each guide turns *bend_angle* away from the axis at *radius* on both ends.
     The reference implementation of the package litho-bias algebra:
     *bias_width* is an under-etch fattening both guides about their own
-    centrelines, *bias_spacing* moves them apart at fixed width.
+    centerlines, *bias_spacing* moves them apart at fixed width.
     """
     c = gf.Component()
 
@@ -194,9 +194,7 @@ def directional_coupler(
             .extend(length/2, add_to_component=c)
             .bend_by(-sign * bend_angle, bend=bend, add_to_component=c))
 
-        # add_ports (not add_port) so the accumulated pathlength in .info
-        # survives -- Component.add_port(port=...) rebuilds a bare DPort and
-        # drops everything but center/width/orientation/layer/port_type.
+        # add_ports, not add_port: the latter also stamps a cross_section key into .info.
         total = east.pathlength + west.pathlength
         c.add_ports([east.copy(pathlength=total, name=name_east),
                      west.copy(pathlength=total, name=name_west)])

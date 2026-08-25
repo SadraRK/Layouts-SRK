@@ -37,8 +37,9 @@ def am_bent(
     Light runs east through the lower arm pair, folds back at the far end of
     the electrode and returns west through the upper pair, so both passes see
     the same drive.  A directional coupler closes each pair at the west face,
-    where all four optical ports sit: ``ul``/``ll`` on the upper (``coupler_spec``)
-    coupler and ``ur``/``lr`` on the lower (``coupler_spec2``) one, alongside
+    where all four optical ports sit, numbered ``o1``..``o4`` up the west face:
+    ``o3``/``o4`` on the upper (``coupler_spec``) coupler and ``o1``/``o2`` on the
+    lower (``coupler_spec2``) one, alongside
     the electrode's ``rf1``/``rf2``.  Passing
     :func:`layout.components.weaving.recycler` as ``coupler_spec2`` swaps a
     recycling loop in for the lower coupler.
@@ -104,11 +105,11 @@ def am_bent(
     connect_intersection(c, dc2.ports["ul"], p)
 
     # Directional Coupler ports
-    c.add_port("ul", port=dc1.ports["ul"])
-    c.add_port("ll", port=dc1.ports["ll"])
+    c.add_port("o4", port=dc1.ports["ul"])
+    c.add_port("o3", port=dc1.ports["ll"])
 
-    c.add_port("ur", port=dc2.ports["lr"])
-    c.add_port("lr", port=dc2.ports["ur"])
+    c.add_port("o2", port=dc2.ports["lr"])
+    c.add_port("o1", port=dc2.ports["ur"])
 
     return c
 
@@ -117,6 +118,36 @@ def am_bent(
 def pm_pm(**kwargs):
     """:func:`am_pm_pm` with no amplitude section: the two phase modulators alone."""
     return am_pm_pm(am_length=0, **kwargs)
+
+
+def _draw_recycling_delay(component, dc1, dc2, recycling_length, width, layer):
+    """Fold a delay arm of *recycling_length* between two couplers, returning its length."""
+    delay_bend = partial(gf.components.bend_circular, radius=100)
+    delay1 = dc1.ports["o3"].bend_north(add_to_component=component, bend=delay_bend)
+    delay2 = dc2.ports["o2"].bend_north(add_to_component=component, bend=delay_bend)
+
+    delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
+    near = gf.Port(
+        "delay_bend",
+        center=delay_center + np.array([-200, recycling_length/2 - 600]),
+        width=width,
+        orientation=90,
+        layer=layer,
+    )
+    far = (near
+        .bend_east(add_to_component=component)
+        .bend_south(add_to_component=component))
+
+    return_angle = 45
+    near = near.flipped().bend_by(return_angle, add_to_component=component)
+    far = far.bend_by(-return_angle, add_to_component=component)
+
+    return float(
+        delay1.pathlength - dc1.ports["o3"].pathlength
+        + delay2.pathlength - dc2.ports["o2"].pathlength
+        + near.pathlength + far.pathlength
+        + connect_intersection(component, delay1, near)
+        + connect_intersection(component, delay2, far))
 
 
 @gf.cell(check_instances="ignore")
@@ -143,8 +174,8 @@ def am_pm_pm(
     amplitude-section light, adding the loop's ``o0``/``o1`` free ports and its
     ``o3`` dump.
 
-    ``IN``/``o1`` and ``OUT``/``o2`` are the through path and ``OUT2`` is a
-    second input on the upper electrode.  ``reverse`` swaps the ``sides`` lists
+    ``IN``/``o1`` and ``o2`` are the through path and ``o4`` is a second input
+    on the upper electrode.  ``reverse`` swaps the ``sides`` lists
     handed to the two electrodes, of which :func:`layout.components.rf.coplanar`
     reads only the signs; ``time_trap`` is unused.
     """
@@ -191,12 +222,11 @@ def am_pm_pm(
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
-    c.add_port("OUT2", port=p1)
+    c.add_port("o4", port=p1)
 
     # Main output
     p2 = pm2.ports["wg1"]
     c.add_port("o2", port=p2)
-    c.add_port("OUT", port=p2)
 
     if am_length == 0:
         # Top PM arms
@@ -274,30 +304,7 @@ def am_pm_pm(
             connect_intersection(c, am_ur.flipped(), dc1.ports["o1"], bend=connect_bend)
 
             # Delay line
-            delay_bend = partial(gf.components.bend_circular, radius=100)
-            delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend)
-            delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend)
-
-            delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
-
-            delay_bend1 = gf.Port(
-                "delay_bend",
-                center=delay_center + np.array([-200, recycling_length/2 - 600]),
-                width=am_lr.width,
-                orientation=90,
-                layer=arm_layer
-            )
-
-            delay_bend2 = (delay_bend1
-                .bend_east(add_to_component=c)
-                .bend_south(add_to_component=c))
-
-            return_angle = 45
-            delay_bend1 = delay_bend1.flipped().bend_by(return_angle, add_to_component=c)
-            delay_bend2 = delay_bend2.bend_by(-return_angle, add_to_component=c)
-
-            connect_intersection(c, delay1, delay_bend1)
-            connect_intersection(c, delay2, delay_bend2)
+            _draw_recycling_delay(c, dc1, dc2, recycling_length, am_lr.width, arm_layer)
 
             # Delay line short
             connect_bend = partial(gf.components.bend_euler, radius=400)
@@ -353,7 +360,7 @@ def am_pm_pm(
 # import time; remove once the tapeout scripts migrate their imports.
 _MOVED_TO_WEAVING = (
     "q_switch", "recycler", "am_bent_qswitch_test", "pm_pm_trap",
-    "q_switch_length_full", "am_length",
+    "q_switch_length_full",
 )
 
 

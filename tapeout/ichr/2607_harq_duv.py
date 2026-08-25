@@ -11,7 +11,7 @@ import gdsfactory as gf
 from layout.core.paths import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
+from layout.core.asml import Reticle
 from layout.core.markers import calipermarker_array
 from layout.core.text import text
 
@@ -386,7 +386,7 @@ if True:
 
         row, column = divmod(i+3, PAIR_COLUMNS)
         fin.add_ref(
-            asml_metadata(dev, name, layer=Layers.metal1)
+            Reticle.metadata(dev, name, layer=Layers.metal1)
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
@@ -401,7 +401,7 @@ if True:
 
     row, column = divmod(12, PAIR_COLUMNS)
     fin.add_ref(
-        asml_metadata(dev, "WG", layer=Layers.wg)
+        Reticle.metadata(dev, "WG", layer=Layers.wg)
     ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
@@ -417,20 +417,20 @@ if True:
 
         row, column = divmod(i, PAIR_COLUMNS)
         fin.add_ref(
-            asml_metadata(dev, f"PnC_P{p}", layer=Layers.wg_doubleetch)
+            Reticle.metadata(dev, f"PnC_P{p}", layer=Layers.wg_doubleetch)
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
 # Photonic tests
 fin.add_ref(
-    asml_metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch)
+    Reticle.metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch)
 ).move((0, -13000))
 
 
 # PhC
 if True:
     phc = import_gds(os.path.join(GDS, "2603_phc_sin_250.v3.gds")).rotate(90)
-    phc = asml_metadata(phc, "PhC", layer=(1,0))
+    phc = Reticle.metadata(phc, "PhC", layer=(1,0))
 
     y = 13000. - 1750. - 250.
     fin.add_ref(phc).move((3500., y))
@@ -439,12 +439,12 @@ if True:
 # Loss
 if True:
     loss = import_gds(os.path.join(GDS, "2607_loss.gds"))
-    loss = asml_metadata(loss, "Loss_neg", layer={Layers.wg, Layers.label})
+    loss = Reticle.metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
 
     fin.add_ref(loss).move((500., 9500))
 
     loss = import_gds(os.path.join(GDS, "2607_loss_pos.gds"))
-    loss = asml_metadata(loss, "Loss_pos", layer=Layers.wg)
+    loss = Reticle.metadata(loss, "Loss_pos", layer=Layers.wg)
 
     # fin.add_ref(loss).move((0., 7500))
     fin.add_ref(loss).move((9500., 9500))
@@ -454,5 +454,5 @@ if True:
 # ).move((0, 20000.))
 
 if True:
-    save_asml_mask(fin, os.path.join(GDS, "2607_harq_duv.gds"), name="2607_harq")
-    # save_asml_mask(fin, os.path.join(GDS, "2607_harq_duv_compiled.gds"), name="2607_harq", compile=True)
+    Reticle.write_gds(fin, os.path.join(GDS, "2607_harq_duv.gds"), name="2607_harq")
+    # Reticle.write_gds(fin, os.path.join(GDS, "2607_harq_duv_compiled.gds"), name="2607_harq", compiled=True)

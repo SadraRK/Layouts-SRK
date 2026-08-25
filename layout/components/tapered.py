@@ -719,14 +719,8 @@ def tapered_fiber_device(
 
 
 
-    if tapered_fiber_spec1 is None: # Simple case
-        connect(
-            ec1.ports["o2"],
-            p,
-            **kwargs_connect,
-        )
-    else:
-        pass
+    if tapered_fiber_spec1 is None:
+        connect(ec1.ports["o2"], p, **kwargs_connect)
 
 
 

@@ -104,7 +104,8 @@ def parse_element(stem):
             raise ValueError(
                 "Element name {!r} breaks the PDK naming contract: a zero {} carries no "
                 "information and must be omitted; {}.".format(stem, slot, contract))
-    um = lambda value: None if value is None else int(value) / 1000   # the stem spells nm
+    def um(value):   # the stem spells nm
+        return None if value is None else int(value) / 1000
     return {
         "type": parts["type"],
         "wavelength": [int(w) / 1000 for w in parts["wavelength"].split("+")],

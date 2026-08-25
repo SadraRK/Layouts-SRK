@@ -31,12 +31,8 @@ from layout.core.layers import Layers
 from layout.core.routing import connect, connect_intersection  # extend/bend_* are gf.Port methods
 
 
-# Racetrack defaults, in microns.
-RT_radius = 150       # Euler bend radius of the ring and of its pulley coupler.
-RT_wg_ring3 = 1.2     # Waveguide width through the bends.
-RT_wg_ring4 = 2.0     # Waveguide width along the straight arms.
-Euler_ratio = 0.5     # Euler bend ``p``: fraction of the bend spent on the clothoid.
-wg_pulley_bus = 0.8   # Bus waveguide width of the pulley coupler.
+# Euler bend ``p``: fraction of the bend spent on the clothoid.
+Euler_ratio = 0.5
 
 # Ring whose optical FSR matches the RF drive FSR, from FSR = c0 / (n_g L).
 NL_RFFSR0 = 30.7 * 1.01     # Target FSR, GHz.
@@ -397,30 +393,28 @@ def racetrack(
 
     c = gf.Component()
 
-    RT_radius = radius
-
     if length is None:
         length = NL_Matchpath
 
     # AsymAM
-    coupler_angle=coupler_length/RT_radius/pi*180 #Coupling angle is defined by half
+    coupler_angle=coupler_length/radius/pi*180 #Coupling angle is defined by half
     ring_y_len1=0
-    init_ring_x_len1=(length-ring_y_len1*2-RT_radius*2*pi)/2
+    init_ring_x_len1=(length-ring_y_len1*2-radius*2*pi)/2
 
     # Each 180 deg euler bend runs long by this much versus the pi*R assumed above.
     euler_excess = float(
         gf.components.bend_euler_all_angle(
-            angle=180, radius=RT_radius, p=Euler_ratio
+            angle=180, radius=radius, p=Euler_ratio
         ).info["length"]
-    ) - pi * RT_radius
-    init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taper_length
+    ) - pi * radius
+    init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * radius + 4 * taper_length
     path_diff = length - init_ring_path_length
     ring_x_len1 = init_ring_x_len1 + path_diff / 2 - euler_excess
 
     if ring_x_len1 < 0:
         raise ValueError(
             f"racetrack: ring_x_len1={ring_x_len1:.4f} < 0, length={length:.4f}, "
-            f"taper_length={taper_length:.4f}, radius={RT_radius:.4f}"
+            f"taper_length={taper_length:.4f}, radius={radius:.4f}"
         )
 
     logger.debug(
@@ -433,7 +427,7 @@ def racetrack(
         arm_width=arm_width,
         ring_x_len=ring_x_len1,
         taper_length=taper_length,
-        radius=RT_radius,
+        radius=radius,
         layer=layer,
         p=Euler_ratio,
         device_spec=test_device_spec,
@@ -444,7 +438,7 @@ def racetrack(
     # Create pulley coupler
     coupler = coupler_pulley(
         width=bus_width,
-        radius=RT_radius,
+        radius=radius,
         angle=coupler_angle,
         gap=0,
         layer=layer,

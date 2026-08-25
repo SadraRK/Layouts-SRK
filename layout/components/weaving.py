@@ -16,7 +16,7 @@ import gdsfactory as gf
 from gdsfactory import logger
 
 from layout.components.couplers import directional_coupler
-from layout.components.modulators import am_bent, am_pm_pm
+from layout.components.modulators import am_bent, am_pm_pm, _draw_recycling_delay
 from layout.components.rf import coplanar, coplanar_pads, rf_default
 from layout.core.layers import Layers
 from layout.core.ports import _component_length
@@ -35,8 +35,8 @@ def q_switch(
 ):
     """Q-switch: a loop closed by two couplers, driven by one coplanar electrode.
 
-    Light entering ``in`` circulates through both arms of a ``length``-long
-    coplanar phase modulator and leaves at ``out``.  The two arms are traced by
+    Light entering ``o1`` circulates through both arms of a ``length``-long
+    coplanar phase modulator and leaves at ``o2``.  The two arms are traced by
     hand so the loop's round-trip length can be reported on
     ``c.info["length"]``: ``pl_common`` holds the segments both arms share,
     ``pl_inside``/``pl_outside`` the segments unique to each, and the total is
@@ -67,10 +67,9 @@ def q_switch(
     connect_bend = partial(gf.components.bend_euler, radius=(dcy_full)/2, p=.1)
     pl_common.append(connect_intersection(c, dc1.ports["lr"], dc2.ports["ur"], bend=connect_bend))
 
-    # add_ports (not add_port): Component.add_port(port=...) rebuilds a bare
-    # DPort and drops the accumulated pathlength in .info.
-    c.add_ports([dc1.ports["ur"].copy(name="in", layer=Layers.wg),
-                 dc2.ports["lr"].copy(name="out", layer=Layers.wg)])
+    # add_ports, not add_port: the latter also stamps a cross_section key into .info.
+    c.add_ports([dc1.ports["ur"].copy(name="o1", layer=Layers.wg),
+                 dc2.ports["lr"].copy(name="o2", layer=Layers.wg)])
 
     # Modulator DC side
     dc2_inside = dc2.ports["ul"].bend_by(-10, add_to_component=c)
@@ -174,38 +173,10 @@ def recycler(
     dc1 = c.add_ref(dc).move((0, 0))
     dc2 = c.add_ref(dc).move((300, 0))
 
-    # Delay line
-    delay_bend = partial(gf.components.bend_circular, radius=100)
-    delay1 = dc1.ports["o3"].bend_north(add_to_component=c, bend=delay_bend)
-    delay2 = dc2.ports["o2"].bend_north(add_to_component=c, bend=delay_bend)
-    # Both entry bends sit on the long (delay) arm — the short arm is only
+    # Delay line: both entry bends sit on the long arm — the short arm is only
     # the dc1.o4 -> dc2.o1 connect below.
-    arm1.append(delay1.pathlength - dc1.ports["o3"].pathlength)
-    arm1.append(delay2.pathlength - dc2.ports["o2"].pathlength)
-
-    delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
-
-    delay_bend1 = gf.Port(
-        "delay_bend",
-        center=delay_center + np.array([-200, recycling_length/2 - 600]),
-        width=dc1.ports["o1"].width,
-        orientation=90,
-        layer=dc1.ports["o1"].layer
-    )
-
-    delay_bend2 = (delay_bend1
-        .bend_east(add_to_component=c)
-        .bend_south(add_to_component=c))
-
-    return_angle = 45
-    delay_bend1 = delay_bend1.flipped().bend_by(return_angle, add_to_component=c)
-    delay_bend2 = delay_bend2.bend_by(-return_angle, add_to_component=c)
-    # The helper port started at pathlength 0, so the two chains carry all
-    # four delay-line bends between them.
-    arm1.append(delay_bend1.pathlength + delay_bend2.pathlength)
-
-    arm1.append(connect_intersection(c, delay1, delay_bend1))
-    arm1.append(connect_intersection(c, delay2, delay_bend2))
+    arm1.append(_draw_recycling_delay(c, dc1, dc2, recycling_length,
+                                      dc1.ports["o1"].width, dc1.ports["o1"].layer))
 
     # Delay line short
     connect_bend = partial(gf.components.bend_euler, radius=400)
@@ -213,7 +184,7 @@ def recycler(
 
     logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
 
-    # add_ports (not add_port): see the note in q_switch.
+    # add_ports, not add_port: see the note in q_switch.
     c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
                  dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr")])
 
@@ -223,7 +194,7 @@ def recycler(
 # Coplanar electrode lengths: the switch length trimming q_switch's round-trip
 # info["length"] to its design target, and the amplitude section's.
 q_switch_length_full = 1326.38
-am_length = 2.25e3
+am_bent_length = 2.25e3
 
 @gf.cell(check_instances="ignore")
 def am_bent_qswitch_test(
@@ -237,35 +208,35 @@ def am_bent_qswitch_test(
     """Test structure: a folded AM whose lower output feeds a Q-switch.
 
     :func:`layout.components.modulators.am_bent` (mirrored so its ports face
-    east) routes its ``lr`` port down and west into ``in`` on a :func:`q_switch`
-    one ``pad_pitch`` below.  ``i1`` sits on the AM's upper coupler, ``o1`` on
-    its lower one -- the :func:`recycler` that ``am_bent_spec`` defaults to --
-    and ``o2`` is the switched output.
+    east) routes its ``o1`` port down and west into ``o1`` on a :func:`q_switch`
+    one ``pad_pitch`` below.  ``o3`` is the input, on the AM's upper
+    coupler; ``o1`` sits on its lower one -- the :func:`recycler` that
+    ``am_bent_spec`` defaults to -- and ``o2`` is the switched output.
     """
     c = gf.Component()
 
-    am_bent_spec = partial(am_bent_spec, coplanar_spec=partial(coplanar_spec, length=am_length, sides=[1, -1]))
-    am = c.add_ref(am_bent_spec()).mirror_x(x=0).move((am_length/2, 0))
+    am_bent_spec = partial(am_bent_spec, coplanar_spec=partial(coplanar_spec, length=am_bent_length, sides=[1, -1]))
+    am = c.add_ref(am_bent_spec()).mirror_x(x=0).move((am_bent_length/2, 0))
 
     qswitch = c.add_ref(
         q_switch_spec()
     ).move((q_switch_length_full/2, -pad_pitch))
 
-    pc = (am.ports["lr"]
+    pc = (am.ports["o1"]
         .bend_south(add_to_component=c)
         .extend(800, add_to_component=c)
         .bend_west(add_to_component=c))
 
-    pc2 = qswitch.ports["in"].bend_to(-45, add_to_component=c)
+    pc2 = qswitch.ports["o1"].bend_towards(-45, add_to_component=c)
 
     connect_intersection(c, pc, pc2)
 
-    pc3 = (qswitch.ports["out"]
-        .bend_to(45, add_to_component=c)
-        .bend_to(0, add_to_component=c))
+    pc3 = (qswitch.ports["o2"]
+        .bend_towards(45, add_to_component=c)
+        .bend_towards(0, add_to_component=c))
 
-    c.add_port("i1", port=am.ports["ul"])
-    c.add_port("o1", port=am.ports["ur"])
+    c.add_port("o3", port=am.ports["o4"])
+    c.add_port("o1", port=am.ports["o2"])
     c.add_port("o2", port=pc3)
 
     return c
@@ -287,7 +258,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     c = gf.Component()
 
     am_length = kwargs.pop("am_length", 1.2e4)
-    pad_pitch = kwargs.pop("pad_pitch", 1.35e3)
+    pad_pitch = kwargs.get("pad_pitch", 1.35e3)
     coplanar_spec = kwargs.get("coplanar_spec", coplanar)
 
     PM = am_pm_pm(am_length=0, time_trap=True, **kwargs)
@@ -327,7 +298,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # DC 1 (lower) and connections
     dc1 = c.add_ref(coupler_spec())
-    p = PM.ports["OUT2"].copy()
+    p = PM.ports["o4"].copy()
     dc1.connect(dc1.ports["ul"], p)
 
     c.add_port("IN", port=dc1.ports["ll"])

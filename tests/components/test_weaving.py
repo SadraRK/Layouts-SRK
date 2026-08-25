@@ -14,8 +14,8 @@ class TestWeaving:
         with subtests.test("returns component with geometry"):
             assert_valid_component(q_switch())
 
-        with subtests.test("has in/out ports"):
-            assert_has_ports(q_switch(), "in", "out")
+        with subtests.test("has o1/o2 ports"):
+            assert_has_ports(q_switch(), "o1", "o2")
 
         with subtests.test("longer length wider bbox"):
             assert q_switch(length=1500).dbbox().width() > q_switch(length=800).dbbox().width()
@@ -24,8 +24,8 @@ class TestWeaving:
             arm = directional_coupler().ports["ur"].pathlength
             c = q_switch()
             assert arm > 0
-            assert c.ports["in"].pathlength == pytest.approx(arm)
-            assert c.ports["out"].pathlength == pytest.approx(arm)
+            assert c.ports["o1"].pathlength == pytest.approx(arm)
+            assert c.ports["o2"].pathlength == pytest.approx(arm)
 
     def test_recycler(self, subtests):
         with subtests.test("returns component with geometry"):

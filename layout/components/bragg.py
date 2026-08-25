@@ -5,6 +5,8 @@ Bragg gratings and related structures.
 callables (customise with ``functools.partial``) and follows the 2x2 port and pathlength
 contract defined in :mod:`layout.components.couplers`.
 """
+from functools import partial
+
 import numpy as np
 
 import gdsfactory as gf
@@ -76,6 +78,10 @@ def bragg_ramped_chirped(
 
     num_periods = int(length / period_avg)
     ramp_periods = int(ramp_length / period_avg)
+    if num_periods < 1:
+        raise ValueError(
+            f"bragg_ramped_chirped: length={length:g} um is shorter than one period "
+            f"({period_avg:.4f} um); the grating has no periods to span.")
     if ramp_periods < 1:
         raise ValueError(
             f"bragg_ramped_chirped: ramp_length={ramp_length:g} um is shorter than one period "
@@ -92,7 +98,7 @@ def bragg_ramped_chirped(
     i = np.arange(-ramp_periods, num_periods + ramp_periods)
     ramp = 1 - (np.clip(-i-1, 0, ramp_periods) + np.clip(i - num_periods, 0, ramp_periods)) / ramp_periods
     ramp = np.clip(ramp / .9, 0, 1)
-    centers = period_start*i + step_size*(i*(i+1))/2 # TODO FIX
+    centers = period_start*i + step_size*(i*(i+1))/2
 
     x = np.zeros(len(centers)*4)
     x[0::4] = centers - fin_length/2
@@ -130,7 +136,7 @@ def bragg_ramped_chirped(
 @gf.cell
 def dispersive_element(
     bragg_spec=bragg_ramped_chirped,
-    coupler_spec=directional_coupler,
+    coupler_spec=partial(directional_coupler, bend_angle=5),
     outcoupling="testing",
 ):
     """Directional coupler with a *bragg_spec* grating on each of its east arms.
@@ -139,11 +145,12 @@ def dispersive_element(
     *outcoupling* routes the west pair -- ``"left"`` both west, ``"updown"`` apart
     vertically, ``"testing"`` fanning ``o1`` south then east, or ``None`` to leave
     them bare.  Every port reports its whole waveguide: its own arm, its partner's
-    across the coupler, and one full Bragg.
+    across the coupler, and one full Bragg.  *coupler_spec* is called with no
+    arguments, so a spec passed in keeps its own bend angle.
     """
     c = gf.Component()
 
-    coup = c.add_ref(coupler_spec(bend_angle=5))
+    coup = c.add_ref(coupler_spec())
 
     p1 = coup.ports["o1"]
     p2 = coup.ports["o2"]

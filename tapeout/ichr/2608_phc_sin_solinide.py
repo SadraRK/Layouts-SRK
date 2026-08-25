@@ -116,11 +116,11 @@ if __name__ == "__main__":
     for i, design in enumerate(designs):
         fin.add_ref(
             cavity_bank(
-                cavity=partial(
+                cavity_spec=partial(
                     get_modified_cavity,
                     class_name=design,
                 ),
-                edge_mapping=partial(
+                edge_mapping_spec=partial(
                     edge_cavity,
                     waveguide_x=70
                 ),

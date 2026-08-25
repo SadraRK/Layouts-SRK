@@ -43,7 +43,7 @@ def unbalance_fsr(
 def mzi(
     coupler_spec=directional_coupler_straight,
     coupler_spec2=None,
-    type="horizontal",
+    arrangement="horizontal",
     distance=None,
     unbalance_length=150,
     unbalance_width=None,
@@ -67,7 +67,7 @@ def mzi(
         or a 1x2 junction (``o1`` stem, ``o2``/``o3`` upper/lower branches)
         that is mirrored on the output side.  ``coupler_spec2`` defaults to
         ``coupler_spec``.
-    type : str
+    arrangement : str
         ``"horizontal"`` sets the couplers side by side; ``"horizontal-1arm"``
         does too, but keeps every arm without an unbalance straight (a plain
         ``"ata"`` join) and tilts only the unbalanced arm; ``"vertical"``
@@ -86,7 +86,7 @@ def mzi(
         while ``None`` leaves an arm unbent, running straight across.  A scalar
         reads as ``(u, 0)``, or ``(0, -u)`` when negative, and a bare ``None``
         as ``(None, None)``.
-        With ``type="horizontal-1arm"`` the arms no longer share their bends:
+        With ``arrangement="horizontal-1arm"`` the arms no longer share their bends:
         ``0`` runs straight like ``None``, and a bent arm (entries must be
         >= 0) is solved — 90 deg turnouts plus risers when the unbalance
         clears their built-in excess, else bisecting the turnout tilt — so
@@ -137,7 +137,7 @@ def mzi(
             max(unbalance_length, 0), max(-unbalance_length, 0))
 
     bent = [u is not None for u in unbalance_length]  # arms that turn off the axis
-    one_arm = type == "horizontal-1arm"
+    one_arm = arrangement == "horizontal-1arm"
     if one_arm:
         bent = [bool(u) for u in unbalance_length]  # zero-unbalance arms run straight
 
@@ -167,7 +167,7 @@ def mzi(
 
     unbalance_taper = 10 if any(bent) and unbalance_width != coupler_width else 0
 
-    if type in ("horizontal", "horizontal-1arm"):
+    if arrangement in ("horizontal", "horizontal-1arm"):
         # The arms turn the way their routes are bent: connect takes a factory
         # plus a radius, bend_* takes either one as `bend`.
         turn = dict(bend_kwargs, bend=bend_kwargs.get("bend") or bend_kwargs.get("radius", 100))
@@ -244,7 +244,7 @@ def mzi(
                             f"floor on its excess)", stacklevel=2)
                     risers[i] = 0
             pairs[i], heat[i] = excursion(i, angle, risers[i], component=c)
-    elif type == "vertical":
+    elif arrangement == "vertical":
         if distance is None:
             distance = 150
 

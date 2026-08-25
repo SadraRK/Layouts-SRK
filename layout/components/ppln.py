@@ -59,6 +59,15 @@ def ppln_electrode_2layer(
     return c
 
 
+def _local_period(period, x, range_x):
+    """Poling period at *x*, for a scalar, endpoint-chirped or sampled *period*."""
+    if np.isscalar(period):
+        return period
+    if np.isscalar(period[0]):
+        return period[0] + (period[1] - period[0]) * (x - range_x[0]) / (range_x[1] - range_x[0])
+    return np.interp(x, period[0], period[1])
+
+
 # @gf.cell
 def ppln_electrode(
     period=None,
@@ -211,13 +220,7 @@ def ppln_electrode(
 
 
     # To initialize, we need to know the first pin width.
-    if np.isscalar(period):
-        data_period = period
-    else:
-        if np.isscalar(period[0]):
-            data_period = period[0]
-        else:
-            data_period = np.interp(range_x[0], period[0], period[1])
+    data_period = _local_period(period, range_x[0], range_x)
 
     # Then use this to calculate an x_shift if our PPLN electrodes are phase-shifted
     # (used for 2layer PPLN).
@@ -245,13 +248,7 @@ def ppln_electrode(
 
     while x < range_x[1]:
         # Figure out the local period and pin width.
-        if np.isscalar(period):
-            data_period = period
-        else:
-            if np.isscalar(period[0]):
-                data_period = period[0] + (period[1] - period[0]) * (x - range_x[0]) / (range_x[1] - range_x[0])
-            else:
-                data_period = np.interp(x, period[0], period[1])
+        data_period = _local_period(period, x, range_x)
         pin_width = np.round(duty_cycle * data_period, 2)    # Round to the nearest .01 um = 10 nm
 
         # Create the geometry if it doesn't exist already.

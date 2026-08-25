@@ -140,7 +140,6 @@ def qrcode(
 
 
 def get_coordinate_qrcode_data(
-    coordinate: tuple[float, float] = (0, 0),
     scale: int = 5,
     pattern_name: str = "TODO",
 ):
@@ -160,8 +159,6 @@ def get_coordinate_qrcode_data(
     return (
         f"{pattern_name}{delim}"
         f"n={qr_counter}{delim}"
-        # f"x={int(coordinate[0]):+09d}{delim}"
-        # f"y={int(coordinate[1]):+09d}{delim}"
         f"s={scale}{delim}"
         f"d=??{delim}"
         f"v={version}"
@@ -192,7 +189,6 @@ def add_coordinate_qrcode(
     coordinate = (int(coordinate[0]), int(coordinate[1]))
 
     string = get_coordinate_qrcode_data(
-        coordinate=coordinate,
         scale=kwargs.get("scale", 5),
         pattern_name=pattern_name,
     )
@@ -222,7 +218,7 @@ def qrcode_array(
     Parameters
     ----------
     array_shape: tuple[int, int] | None
-        The shape of the QR code array (rows, columns).
+        The shape of the QR code array (nx, ny).
         If None and a component is provided, the shape is determined by the extent of the component and the array_pitch.
     array_pitch: tuple[float, float]
         The pitch of the QR code array (x_pitch, y_pitch).
@@ -264,7 +260,6 @@ def qrcode_array(
         # Get the size of a single QR code
         qr = qrcode(
             data=get_coordinate_qrcode_data(
-                coordinate=(0, 0),
                 scale=kwargs.get("scale", 5),
                 pattern_name=pattern_name,
             ),

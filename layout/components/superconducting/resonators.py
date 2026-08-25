@@ -6,6 +6,7 @@ nanowire from there to a set length, :func:`resonator_coupled` lands the feedlin
 coplanar bond pads and :func:`resonator_pair` sets two of those back to back.
 """
 import inspect
+import warnings
 from functools import partial
 
 import numpy as np
@@ -107,14 +108,29 @@ def stub(
 
         y = feedline_ground_gap / 2
         length = (-2*coupler_length) - 2 * np.sqrt(2) * y
+        if length <= 0:
+            raise ValueError(
+                f"stub: coupler_length={coupler_length:g} um leaves a {length:.3f} um arm; "
+                "the galvanic tap needs a positive one to reach the ground pads")
+        if 3 * y + length + stub_width / 2 > feedline_length / 2:
+            widest = (feedline_length / 2 - stub_width / 2 - 3 * y
+                      + 2 * np.sqrt(2) * y) / -2
+            raise ValueError(
+                f"stub: coupler_length={coupler_length:g} um runs the galvanic arms past the "
+                f"ground pads; this feedline reaches {widest:.1f} um")
 
         for s in [-1, 1]:
-            path = gf.path.smooth([
-                stub_port.center,
-                (stub_port.center[0]+y, s*y),
-                (stub_port.center[0]+y, s*(y + length)),
-                (stub_port.center[0]+3*y, s*(3*y + length)),
-            ])
+            try:
+                path = gf.path.smooth([
+                    stub_port.center,
+                    (stub_port.center[0]+y, s*y),
+                    (stub_port.center[0]+y, s*(y + length)),
+                    (stub_port.center[0]+3*y, s*(3*y + length)),
+                ])
+            except ValueError as e:
+                raise ValueError(
+                    f"stub: coupler_length={coupler_length:g} um leaves a {length:.3f} um arm, "
+                    "too short to bend onto the ground pad") from e
             c.add_ref(gf.path.extrude(path, width=stub_width, layer=Layers.metal1))
 
         stub_port = stub_port.extend(stub_length, add_to_component=c)
@@ -242,6 +258,11 @@ def resonator(
             f"full-length straights and their turns already need "
             f"{first_length + (n_segments - 1) * segment_pitch:.1f} um"
         )
+    if last_length > meander_length:
+        warnings.warn(
+            f"resonator: the last straight runs {last_length - meander_length:.1f} um past "
+            f"meander_length={meander_length:g} um, which the ground-pad outline is sized to; "
+            "shorten length by that much, or lengthen meander_length", stacklevel=2)
 
     stub_component = stub_spec()
     s = c.add_ref(stub_component)

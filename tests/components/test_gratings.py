@@ -25,6 +25,6 @@ class TestGratings:
             assert bb1.width() != pytest.approx(bb2.width(), rel=1e-3) or \
                 bb1.height() != pytest.approx(bb2.height(), rel=1e-3)
 
-        with subtests.test("bias_period and bias_gap build"):
-            for kw in (dict(bias_period=0.05), dict(bias_gap=0.02)):
+        with subtests.test("bias_tooth and bias_gap build"):
+            for kw in (dict(bias_tooth=0.05), dict(bias_gap=0.02)):
                 assert_valid_component(grating(period=0.8, **kw))

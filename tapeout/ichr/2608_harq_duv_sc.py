@@ -12,7 +12,6 @@ import gdsfactory as gf
 from layout.core.paths import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
 from layout.core.markers import calipermarker_array
 from layout.core.text import text
 
@@ -192,7 +191,7 @@ def resonator_pair_chip(
                                 # bias_width=bias_width,
                                 # bias_spacing=bias_spacing,
                             ),
-                            type="vertical",
+                            arrangement="vertical",
                             distance=140,
                             unbalance_length=200,
                             unbalance_width=1.0,

@@ -71,8 +71,9 @@ class TestPpln:
             assert _bbox(c).width() >= (rng[1] - rng[0]) * 0.5
 
         with subtests.test("larger range_x gives wider electrode"):
-            narrow = ppln_electrode(period=4, range_x=(0, 50), name="rx_narrow")
-            wide = ppln_electrode(period=4, range_x=(0, 200), name="rx_wide")
+            # The name is drawn as text, so equal-length names keep it out of the bbox.
+            narrow = ppln_electrode(period=4, range_x=(0, 50), name="rxA")
+            wide = ppln_electrode(period=4, range_x=(0, 200), name="rxB")
             assert _bbox(wide).width() > _bbox(narrow).width()
 
         with subtests.test("chirped period tuple works"):

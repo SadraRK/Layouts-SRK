@@ -455,7 +455,7 @@ for i in range(3):
                 coupler_spec=partial(
                     mzi,
                     coupler_spec=dc_spec,
-                    type="horizontal-1arm",
+                    arrangement="horizontal-1arm",
                     unbalance_length=L_unbalance_um,
                 ),
                 radius=case["radius"],

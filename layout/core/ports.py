@@ -2,7 +2,7 @@
 Port-level helpers for gdsfactory ports.
 
 Free functions operating on ``gf.Port`` (``extend``, ``extend_to``,
-``bend_towards``/``bend_to`` and the cardinal/relative wrappers, ``flipped``,
+``bend_towards`` and the cardinal/relative wrappers, ``flipped``,
 ``rotated``, ``translated``, ``mirrored``, ``copy``, ``measure``,
 ``route_to``, ``bind``, ``get_direction``, ``get_position``,
 ``get_intersection``), a
@@ -14,7 +14,7 @@ attaches the helpers as methods on ``gf.Port`` itself so every port instance
     from layout.core.ports import Port
 
     p = Port((0, 0), 90)                                    # center, direction
-    q = p.bend_to(orientation=(1, 1), add_to_component=c)   # angle/vector/Port
+    q = p.bend_towards(orientation=(1, 1), add_to_component=c)   # angle/vector/Port
     r = q.extend(50, add_to_component=c).flipped()
     s = c.ports["o1"].bend_east(add_to_component=c)         # read-back ports too
     w = s.copy(width=2.0)                                   # copy-with-overrides
@@ -707,9 +707,6 @@ def bend_by(port, angle: float = 90, **kwargs) -> _GfPort:
     return bend_towards(port, orientation=port.orientation + angle, **kwargs)
 
 
-# Naming twin: `bend_to` matches `extend_to` / `route_to`; both names stay.
-bend_to = bend_towards
-
 
 def route_to(port, other, method: str = "intersection", add_to_component=None, **kwargs) -> _GfPort:
     """Route from *port* to *other* via :func:`layout.core.routing.connect`.
@@ -744,9 +741,10 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     if bound_cs is not None:
         kwargs.setdefault("cross_section", bound_cs)
     route = connect(port, other, method=method, add_to_component=add_to_component, **kwargs)
+    length = (float(route.length()) if isinstance(route, gf.Path)
+              else float(route.info.get("length", 0.0)))
     end = copy(other)
-    end.info["pathlength"] = (float(port.info.get("pathlength", 0.0))
-                              + float(route.info.get("length", 0.0)))
+    end.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + length
     # The chain's bindings continue at the far end.
     for key in ("bind_component", "bind_bend", "bind_cross_section"):
         v = port.info.get(key)
@@ -884,7 +882,6 @@ _METHODS = {
     "extend": extend,
     "extend_to": extend_to,
     "bend_towards": bend_towards,
-    "bend_to": bend_to,
     "bend_west": bend_west,
     "bend_east": bend_east,
     "bend_north": bend_north,

@@ -63,7 +63,8 @@ class TestCoiled:
         with subtests.test("waveguide area matches profile integral"):
             c = coiled(width=f, **kw)
             t = np.linspace(0, 1, 2001)
-            expected = kw["length"] * np.trapezoid(f(t), t)
+            integrate = getattr(np, "trapezoid", None) or np.trapz
+            expected = kw["length"] * integrate(f(t), t)
             assert _layer_area(c, Layers.wg) == pytest.approx(expected, rel=1e-3)
 
         with subtests.test("distinct profiles get distinct cells"):

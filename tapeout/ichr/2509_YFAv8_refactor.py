@@ -116,9 +116,9 @@ def YFAv8(version="qswitch", multi=False):
             qsw.center,
         )
 
-        p_in = qsw.ports["in"].bend_north(add_to_component=c)
+        p_in = qsw.ports["o1"].bend_north(add_to_component=c)
 
-        p_out = qsw.ports["out"].bind(c).bend_south().extend(200).bend_east()
+        p_out = qsw.ports["o2"].bind(c).bend_south().extend(200).bend_east()
 
         p_out_target = timelens.ports["IN"].bend_north(add_to_component=c)
         route0(c, p_out, p_out_target, taper_length=200, routing_width=routing_width)
@@ -169,8 +169,8 @@ def YFAv8(version="qswitch", multi=False):
         c.add_ref(coplanar_pads()).connect("rf1", p)
 
         # Optical in
-        p_ul = am2.ports["ul"].bend_to(240, add_to_component=c)
-        p_ll = am2.ports["ll"].bend_to(240, add_to_component=c)
+        p_ul = am2.ports["o4"].bend_towards(240, add_to_component=c)
+        p_ll = am2.ports["o3"].bend_towards(240, add_to_component=c)
 
         p_ul_target = ec_top.ports["o1"].bind(c).extend(200, new_width=sm_width).bend_east()
         p_ll_target = ec_top.ports["o2"].bind(c).extend(200, new_width=sm_width).extend(10).bend_east()
@@ -179,8 +179,8 @@ def YFAv8(version="qswitch", multi=False):
         route0(c, p_ll, p_ll_target, routing_width=routing_width)
 
         # Optical out
-        p_ur = am2.ports["ur"].bend_south(add_to_component=c)
-        p_lr = am2.ports["lr"].bend_south(add_to_component=c)
+        p_ur = am2.ports["o2"].bend_south(add_to_component=c)
+        p_lr = am2.ports["o1"].bend_south(add_to_component=c)
 
         p_in_target = Port(
             name="qsw_in_target",
@@ -225,7 +225,7 @@ def YFAv8(version="qswitch", multi=False):
     bragg.move(bragg.ports["o1"].center, (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
     # bragg.o2 and timelens.OUT both face the same way — route0 (single bend)
     # can't; the arc-tangent-arc router handles same-orientation ports.
-    connect(bragg.ports["o2"], timelens.ports["OUT"], method="ata", radius=200,
+    connect(bragg.ports["o2"], timelens.ports["o2"], method="ata", radius=200,
             taper_length=200, routing_width=routing_width, add_to_component=c)
 
         # route0(c, bragg.ports["o1"], c1.ports["wg2"])
@@ -353,7 +353,7 @@ def YFAv8(version="qswitch", multi=False):
                     route0(
                         c,
                         port_out,
-                        test_pulsed.ports["i1"].bend_north(add_to_component=c),
+                        test_pulsed.ports["o3"].bend_north(add_to_component=c),
                         taper_length=taper_length
                     )
 

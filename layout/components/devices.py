@@ -1,12 +1,12 @@
 """Rebuild a frozen photonicspipeline device layout, optionally litho-biased.
 
 A waveguide device is stored as CSR polygons plus ports. Each waveguide is drawn as a
-*ribbon* -- one edge out, the other edge back -- so its centreline and half-width come back
+*ribbon* -- one edge out, the other edge back -- so its centerline and half-width come back
 exactly, and a litho bias becomes arithmetic on those rather than an approximate polygon
 offset. ``bias_width`` and ``bias_spacing`` carry the meanings
 :func:`layout.components.couplers.directional_coupler` gives them:
 
-* ``bias_width`` fattens every guide about its own centreline, so the centre-to-centre pitch
+* ``bias_width`` fattens every guide about its own centerline, so the center-to-center pitch
   is held and the gap closes by the same amount -- an under-etch.
 * ``bias_spacing`` moves the arms apart, holding the drawn width.
 
@@ -26,7 +26,7 @@ from gdsfactory import logger
 
 from layout.core import layers
 
-#: A port centre has to land this close (um) to the outline to cut it.
+#: A port center has to land this close (um) to the outline to cut it.
 _CAP_TOL = 1e-6
 
 #: How far a recovered width may sit from the one the file declares. pp rounds a stored port
@@ -44,17 +44,17 @@ def _dedupe(poly):
     return poly
 
 
-def _cut(poly, centre):
-    """Where a port centre cuts an outline: vertex ``i``, or ``i + 0.5`` for the edge after it.
+def _cut(poly, center):
+    """Where a port center cuts an outline: vertex ``i``, or ``i + 0.5`` for the edge after it.
 
     The end of an arm is wherever a port sits, not the halfway point of the vertex list: pp
-    writes some caps as a vertex at the port centre and others as a bare edge whose midpoint
-    is the centre, and one file uses both conventions at opposite ends. ``None`` when the
-    centre lies on neither.
+    writes some caps as a vertex at the port center and others as a bare edge whose midpoint
+    is the center, and one file uses both conventions at opposite ends. ``None`` when the
+    center lies on neither.
     """
     mids = (poly + np.roll(poly, -1, axis=0)) / 2
-    at_vertex = np.hypot(*(poly - centre).T)
-    at_edge = np.hypot(*(mids - centre).T)
+    at_vertex = np.hypot(*(poly - center).T)
+    at_edge = np.hypot(*(mids - center).T)
     i, j = int(at_vertex.argmin()), int(at_edge.argmin())
     if at_vertex[i] <= _CAP_TOL and at_vertex[i] <= at_edge[j]:
         return float(i)
@@ -64,7 +64,7 @@ def _cut(poly, centre):
 
 
 def _split_arm(poly, ports, element_name, index):
-    """One ribbon polygon -> ``(centres, halves, [names at one end, names at the other])``.
+    """One ribbon polygon -> ``(centers, halves, [names at one end, names at the other])``.
 
     ``halves`` is the stored half-*vector*, not a recomputed path normal: pp offsets its
     ribbons vertically even around the arcs, and one file offsets them along the port angle
@@ -73,7 +73,7 @@ def _split_arm(poly, ports, element_name, index):
     where = "arm {} of {!r}".format(index, element_name) if element_name else "arm {}".format(index)
     poly = _dedupe(poly)
     # Keyed by cut, not by port name: a pp coupler files its corner aliases (ll/ul/ur/lr) as
-    # ports of their own, and two names at one centre are still one end of one waveguide.
+    # ports of their own, and two names at one center are still one end of one waveguide.
     ends = {}
     for name, port in ports.items():
         cut = _cut(poly, np.asarray(port["center"], dtype=float).ravel())
@@ -82,7 +82,7 @@ def _split_arm(poly, ports, element_name, index):
     if len(ends) != 2:
         raise ValueError(
             "Cannot resolve {} into a waveguide: {} points of its outline sit on a stored port "
-            "centre, expected 2. Only ribbon-drawn devices can be biased.".format(
+            "center, expected 2. Only ribbon-drawn devices can be biased.".format(
                 where, len(ends)))
 
     # Walking the outline from one cut round to the other gives one edge, and the rest of the
@@ -101,7 +101,7 @@ def _split_arm(poly, ports, element_name, index):
             "Cannot resolve {} into a waveguide: its two edges have {} and {} points, so they "
             "do not pair.".format(where, len(edge_a), len(edge_b)))
 
-    centres = (edge_a + edge_b) / 2
+    centers = (edge_a + edge_b) / 2
     halves = (edge_a - edge_b) / 2
     widths = 2 * np.hypot(*halves.T)
     if not np.all(widths > 0):
@@ -120,7 +120,7 @@ def _split_arm(poly, ports, element_name, index):
             raise ValueError(
                 "Cannot resolve {} into a waveguide: it is {:.4f} um wide at port {!r}, which "
                 "the file declares {:.4f} um wide.".format(where, widths[end], names[0], stored))
-    return centres, halves, named
+    return centers, halves, named
 
 
 #: Design-block keys this library draws from. The rest of the block describes the *simulation*
@@ -153,7 +153,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
     settings = {arg: float(design[key]) for key, arg in _DESIGN_KEYS.items() if key in design}
     # A drawn width has to sit on an even number of database units, and the design block is
     # full precision (a = 0.5468...). Snap the width and the pitch, then take the gap from
-    # them, so the guide centres land on the grid too and the pitch stays exactly a + gap.
+    # them, so the guide centers land on the grid too and the pitch stays exactly a + gap.
     grid = 2 * gf.kcl.dbu
     width, gap = settings["width"], settings["gap"]
     settings["width"] = round(width / grid) * grid
@@ -226,13 +226,13 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
 
     offset = field("oy", 0.0)
     if bool(np.all(field("centered", 1.0))):
-        centre_1, centre_2 = offset - pitch / 2, offset + pitch / 2
+        center_1, center_2 = offset - pitch / 2, offset + pitch / 2
     else:
-        centre_1, centre_2 = offset, offset + pitch
+        center_1, center_2 = offset, offset + pitch
 
-    # Sample the outline at segment centres and stop there, which is pp's ``crop_ends``: a
+    # Sample the outline at segment centers and stop there, which is pp's ``crop_ends``: a
     # segment states its cross-section at its middle, so the half-segment beyond the first and
-    # last centres is not geometry the device claims. Centre on the origin to match ``origin=0.5``.
+    # last centers is not geometry the device claims. Center on the origin to match ``origin=0.5``.
     # The result is a ribbon -- one edge out, the other back -- which is what a bias is arithmetic on.
     edges = np.concatenate(([0.0], np.cumsum(lengths)))
     x = 0.5 * (edges[:-1] + edges[1:])
@@ -240,14 +240,14 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
 
     component = gf.Component()
     gds_layer = layers.layer(str(design.get("layer_name", "wg")))
-    rails = ((first, centre_1, "o1", "o3"),
-             (second, centre_2, "o2", "o4"))
-    for width, centre, west, east in rails:
-        upper = np.column_stack((x, centre + width / 2))
-        lower = np.column_stack((x[::-1], (centre - width / 2)[::-1]))
+    rails = ((first, center_1, "o1", "o3"),
+             (second, center_2, "o2", "o4"))
+    for width, center, west, east in rails:
+        upper = np.column_stack((x, center + width / 2))
+        lower = np.column_stack((x[::-1], (center - width / 2)[::-1]))
         component.add_polygon(np.vstack((upper, lower)), layer=gds_layer)
         for name, index, orientation in ((west, 0, 180.0), (east, -1, 0.0)):
-            component.add_port(name, center=(float(x[index]), float(centre[index])),
+            component.add_port(name, center=(float(x[index]), float(center[index])),
                                width=float(width[index]), orientation=orientation,
                                layer=gds_layer, port_type="optical")
 
@@ -257,12 +257,12 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
 
 
 def _arms(data, element_name):
-    """Every ribbon in the payload, as ``(layer name, centres, halves, end port names)``."""
+    """Every ribbon in the payload, as ``(layer name, centers, halves, end port names)``."""
     ports = data.get("ports", {})
     if not ports:
         raise ValueError(
             "Cannot bias {!r}: it declares no ports, and a waveguide's ends are what anchor "
-            "its centreline.".format(element_name))
+            "its centerline.".format(element_name))
     out = []
     for layer_name, group in data.get("polygons", {}).items():
         verts = np.asarray(group["vertices"], dtype=float).reshape(-1, 2)
@@ -277,13 +277,13 @@ def _arms(data, element_name):
 def _sides(arms):
     """``+/-1`` per arm: which way it moves when the arms are pushed apart.
 
-    Measured along each arm's own offset direction against the mean of the arm centres, so it
+    Measured along each arm's own offset direction against the mean of the arm centers, so it
     is independent of polygon winding and of the device being symmetric.
     """
-    middles = np.array([centres.mean(axis=0) for _, centres, _, _ in arms])
+    middles = np.array([centers.mean(axis=0) for _, centers, _, _ in arms])
     axis = middles.mean(axis=0)
     sides = []
-    for (_, centres, halves, _), middle in zip(arms, middles):
+    for (_, centers, halves, _), middle in zip(arms, middles):
         unit = halves.mean(axis=0)
         unit = unit / np.hypot(*unit)
         sides.append(np.sign(np.dot(middle - axis, unit)) or 1.0)
@@ -304,9 +304,9 @@ def _add_polygons(data, component):
 
 
 def _add_ports(data, component, moved=None, bias_width=0.0):
-    """Add the stored ports, each one an arm carried at that arm's biased centre and width.
+    """Add the stored ports, each one an arm carried at that arm's biased center and width.
 
-    ``moved`` maps those port names to their biased centres, so every name at an end -- a
+    ``moved`` maps those port names to their biased centers, so every name at an end -- a
     corner alias as much as the numbered port it duplicates -- travels with the arm. A port
     on no ribbon at all (an electrical pad, say) is not a waveguide end and passes through
     untouched.
@@ -337,10 +337,10 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     data : dict
         Stored ``device`` element payload (``polygons``, ``ports``).
     bias_width : float
-        Added to every drawn waveguide width -- an under-etch. Holds the centre-to-centre
+        Added to every drawn waveguide width -- an under-etch. Holds the center-to-center
         pitch, so a coupler's gap closes by the same amount.
     bias_spacing : float
-        Added to the centre-to-centre pitch: each arm moves ``bias_spacing / 2`` away from
+        Added to the center-to-center pitch: each arm moves ``bias_spacing / 2`` away from
         the others, holding the drawn width. A one-arm device has nothing to separate, so a
         non-zero value there is an error rather than a silent no-op.
     element_name : str
@@ -379,19 +379,19 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
 
     sides = _sides(arms) if bias_spacing else [0.0] * len(arms)
     moved = {}
-    for (layer_name, centres, halves, ends), side in zip(arms, sides):
+    for (layer_name, centers, halves, ends), side in zip(arms, sides):
         widths = 2 * np.hypot(*halves.T)
         if np.any(widths + bias_width <= 0):
             raise ValueError(
                 "bias_width={} narrows {!r} to {:.4f} um; the waveguide would invert.".format(
                     bias_width, element_name or "this element", (widths + bias_width).min()))
         unit = halves.mean(axis=0)
-        centres = centres + unit / np.hypot(*unit) * side * bias_spacing / 2
+        centers = centers + unit / np.hypot(*unit) * side * bias_spacing / 2
         halves = halves * ((widths + bias_width) / widths)[:, None]
-        c.add_polygon(np.vstack([centres + halves, (centres - halves)[::-1]]),
+        c.add_polygon(np.vstack([centers + halves, (centers - halves)[::-1]]),
                       layer=layers.layer(layer_name))
         for end, names in zip((0, -1), ends):
-            moved.update(dict.fromkeys(names, centres[end]))
+            moved.update(dict.fromkeys(names, centers[end]))
 
     logger.debug("rendered device {!r}: {} arms, bias_width={} bias_spacing={}",
                  element_name, len(arms), bias_width, bias_spacing)

@@ -43,7 +43,7 @@ class TestModulators:
             assert_has_ports(am_bent(), "rf1", "rf2")
 
         with subtests.test("has optical ports"):
-            assert_has_ports(am_bent(), "ul", "ll", "ur", "lr")
+            assert_has_ports(am_bent(), "o1", "o2", "o3", "o4")
 
         with subtests.test("recycler as second coupler still builds"):
             assert_valid_component(am_bent(coupler_spec2=recycler))
@@ -61,8 +61,8 @@ class TestModulators:
                   if "directional_coupler" in ref.cell.name]
             assert sum(x < -1e4 for x in xs) >= 2, f"recycling couplers misplaced: {xs}"
 
-        with subtests.test("has OUT/OUT2 ports"):
-            assert_has_ports(am_pm_pm(), "OUT", "OUT2")
+        with subtests.test("has o2/o4 ports"):
+            assert_has_ports(am_pm_pm(), "o2", "o4")
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
@@ -71,5 +71,5 @@ class TestModulators:
         with subtests.test("returns component with geometry"):
             assert_valid_component(pm_pm())
 
-        with subtests.test("has OUT/OUT2 ports"):
-            assert_has_ports(pm_pm(), "OUT", "OUT2")
+        with subtests.test("has o2/o4 ports"):
+            assert_has_ports(pm_pm(), "o2", "o4")

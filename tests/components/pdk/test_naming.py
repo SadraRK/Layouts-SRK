@@ -64,18 +64,39 @@ def test_committed_elements_all_follow_the_contract():
     assert not offenders, "off-contract element names: {}".format(offenders)
 
 
+def _stored_wavelength(tech, stem):
+    """Design wavelength(s) an element records, or ``None`` when it records none.
+
+    Most of the library is ``.json``-only, which ``pdk/README.md`` sanctions; the ``.h5``
+    is read in preference where both exist.
+    """
+    import json
+
+    import numpy as np
+
+    folder = pdk.LIBRARY / tech
+    if (folder / (stem + ".h5")).exists():
+        h5py = pytest.importorskip("h5py")
+        with h5py.File(folder / (stem + ".h5"), "r") as f:
+            meta = f["__meta__"]
+            if "wavelength" not in meta:
+                return None
+            return np.atleast_1d(np.asarray(meta["wavelength"][()], dtype=float)).ravel()
+    meta = json.loads((folder / (stem + ".json")).read_text()).get("__meta__", {})
+    if "wavelength" not in meta:
+        return None
+    return np.atleast_1d(np.asarray(meta["wavelength"], dtype=float)).ravel()
+
+
 def test_committed_element_names_agree_with_their_metadata():
     """A name that disagrees with the file's own wavelength is a mis-filed element."""
-    h5py = pytest.importorskip("h5py")
     import numpy as np
 
     offenders = []
     for tech, stem in _committed_elements():
-        with h5py.File(pdk.LIBRARY / tech / (stem + ".h5"), "r") as f:
-            meta = f["__meta__"]
-            if "wavelength" not in meta:
-                continue
-            stored = np.atleast_1d(np.asarray(meta["wavelength"][()], dtype=float)).ravel()
+        stored = _stored_wavelength(tech, stem)
+        if stored is None:
+            continue
         named = pdk.parse_element(stem)["wavelength"]
         if len(stored) != len(named) or not np.allclose(sorted(stored), sorted(named), rtol=1e-3):
             offenders.append("{}/{}: name says {}, file says {}".format(

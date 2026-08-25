@@ -499,7 +499,7 @@ def lc_nonlinear_chip(
 
     # MZI
     mzi_ = mzi(
-        type="horizontal-1arm",
+        arrangement="horizontal-1arm",
         unbalance_length=20,
         coupler_spec=y_junction,
         distance=1e3,

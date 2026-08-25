@@ -115,10 +115,10 @@ def YFAv8(version="qswitch", multi=False):
             qsw.center,
         )
 
-        p_in = qsw.ports["in"]
+        p_in = qsw.ports["o1"]
         p_in = bend_north(p_in, add_to_component=c)
 
-        p_out = qsw.ports["out"]
+        p_out = qsw.ports["o2"]
         p_out = bend_south(p_out, add_to_component=c)
         p_out = extend(p_out, distance=200, add_to_component=c)
         p_out = bend_east(p_out, add_to_component=c)
@@ -174,8 +174,8 @@ def YFAv8(version="qswitch", multi=False):
         c.add_ref(coplanar_pads()).connect("rf1", p)
 
         # Optical in
-        p_ul = am2.ports["ul"]
-        p_ll = am2.ports["ll"]
+        p_ul = am2.ports["o4"]
+        p_ll = am2.ports["o3"]
 
         p_ul = bend_towards(p_ul, 240, add_to_component=c)
         p_ll = bend_towards(p_ll, 240, add_to_component=c)
@@ -194,8 +194,8 @@ def YFAv8(version="qswitch", multi=False):
         route0(c, p_ll, p_ll_target, routing_width=routing_width)
 
         # Optical out
-        p_ur = am2.ports["ur"]
-        p_lr = am2.ports["lr"]
+        p_ur = am2.ports["o2"]
+        p_lr = am2.ports["o1"]
 
         p_ur = bend_south(p_ur, add_to_component=c)
         p_lr = bend_south(p_lr, add_to_component=c)
@@ -242,7 +242,7 @@ def YFAv8(version="qswitch", multi=False):
         bragg.mirror_x(x0=0)
     dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
     bragg.move("o1", (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
-    route0(c, bragg.ports["o2"], timelens.ports["OUT"], taper_length=200, routing_width=routing_width)
+    route0(c, bragg.ports["o2"], timelens.ports["o2"], taper_length=200, routing_width=routing_width)
 
         # route0(c, bragg.ports["o1"], c1.ports["wg2"])
 
@@ -371,7 +371,7 @@ def YFAv8(version="qswitch", multi=False):
                     route0(
                         c,
                         port_out,
-                        bend_north(test_pulsed.ports["i1"], add_to_component=c),
+                        bend_north(test_pulsed.ports["o3"], add_to_component=c),
                         taper_length=taper_length
                     )
 

@@ -108,23 +108,23 @@ class TestMzi:
             wide = mzi(directional_coupler, unbalance_width=2.0)
             assert wide.dxsize > plain.dxsize
 
-    def test_type_vertical(self, subtests):
+    def test_arrangement_vertical(self, subtests):
         with subtests.test("returns a valid component with the same port names"):
-            c = mzi(directional_coupler, type="vertical", distance=1000)
+            c = mzi(directional_coupler, arrangement="vertical", distance=1000)
             assert_valid_component(c)
             assert_has_ports(c, "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")
 
         with subtests.test("couplers stack along y, not x"):
-            c = mzi(directional_coupler, type="vertical", distance=1000)
+            c = mzi(directional_coupler, arrangement="vertical", distance=1000)
             assert c.ports["o1"].center[0] == pytest.approx(c.ports["o3"].center[0], abs=1e-3)
             assert (c.ports["o1"].center[1] - c.ports["o3"].center[1]) == pytest.approx(1000)
 
         with subtests.test("distance=None falls back to a fixed 150 um pitch"):
-            c = mzi(directional_coupler, type="vertical")
+            c = mzi(directional_coupler, arrangement="vertical")
             assert (c.ports["o1"].center[1] - c.ports["o3"].center[1]) == pytest.approx(150)
 
-    def test_type_horizontal_1arm(self, subtests):
-        kw = dict(type="horizontal-1arm", distance=1000)
+    def test_arrangement_horizontal_1arm(self, subtests):
+        kw = dict(arrangement="horizontal-1arm", distance=1000)
 
         # First, before any @gf.cell cache hit skips a build entirely.
         with subtests.test("built without a routing fallback across regimes"):
@@ -188,12 +188,12 @@ class TestMzi:
             assert c.ports["o3"].center[0] > 0
 
         with subtests.test("vertical junctions both leave westwards"):
-            c = mzi(y_junction, type="vertical", distance=1000)
+            c = mzi(y_junction, arrangement="vertical", distance=1000)
             assert [p.name for p in c.ports] == ["o1", "o2"]
             assert all(p.orientation == pytest.approx(180) for p in c.ports)
 
         with subtests.test("the arms still meet the unbalance, including horizontal-1arm"):
-            for kw in (dict(), dict(type="horizontal-1arm")):
+            for kw in (dict(), dict(arrangement="horizontal-1arm")):
                 lengths = mzi(y_junction, distance=1000, unbalance_length=300, **kw).info["arm_lengths"]
                 assert lengths[0] - lengths[1] == pytest.approx(300, abs=1e-2)
 
