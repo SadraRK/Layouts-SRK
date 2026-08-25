@@ -59,6 +59,46 @@ p = p.bend_by(20, add_to_component=c)
 p = p.bend_south(add_to_component=c)
 ```
 
+### ASML reticles.
+
+See `layout.core.asml`. `Reticle.write_gds` assembles a DUV reticle out of `Reticle.metadata`-wrapped patterns.
+Then `Reticle.from_gds` imports the results and assembles a `Wafer` out of them for export as
+a GDS and an ASML job file, using [ASML_JobCreator](https://github.com/demisjohn/ASML_JobCreator) as a dependency.
+
+```python
+from layout.core.asml import Reticle, Wafer
+from layout.core.layers import Layers
+
+# Assembling a plate: wrap each pattern so its name, layer and size travel with it.
+patterns = gf.Component("2608_harq")
+patterns.add_ref(Reticle.metadata(waveguides, "WG", layer=Layers.wg)).move((0, 5000))
+# ... margin= declares room around the drawn geometry (100 um a side by default), so a blade
+# landing short of where the image says still clears it, capped by the exposure field. The
+# plate has to carry it: Reticle warns when two declared fields overlap.
+patterns.add_ref(Reticle.metadata(pads, "METAL", layer=Layers.metal1)).move((0, -5000))
+Reticle.write_gds(patterns, "gds/2608_harq_duv.gds", name="2608_harq")
+
+# ... and stepping it, from the plate on disk.
+reticle = Reticle.from_gds("gds/2608_harq_duv.gds")
+print(reticle)              # every patch, with its layer, size and place on the plate
+reticle.plot()              # See the reticle
+
+wafer = Wafer(reticle)                        # sizes in um, as everywhere else
+
+wafer.place("WG", [(0, 0), (22000, 0)])       # positions in um
+wafer.place("YFA", sites)                     # many positions
+
+# Dose and focus ride on the image, so a setting per site is a call per site.
+for site, focus in zip(sites, focuses):
+    wafer.place("WG", site, focus=focus)      # ... which is a focus-exposure matrix
+
+wafer.plot()                                  # coloured by layer, faded by dose within it
+wafer.plot(layer="wg")                        # ... or one layer at a time; drawn like the
+                                              #     reticle, so the two read side by side
+wafer.write_gds("gds/2608_harq_wafer.gds")    # a subcell per layer, plus wafer and clearance
+wafer.export("gds/2608_harq_wafer.txt")       # one job per layer: _WG.txt, _METAL1.txt, ...
+```
+
 # Installation
 
 Install conda, python, and git (GitHub Desktop GUI) by following the [gitgood](https://github.com/Mengjie-Yu-Group/gitgood) tutorial. This will culminate with `pip install -e .` in the layout folder which installs the package in editable mode.
