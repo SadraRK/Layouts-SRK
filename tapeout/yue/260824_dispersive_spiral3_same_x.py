@@ -100,12 +100,17 @@ def spiral_with_same_x_facets(
     c.info["spiral_length"] = float(spiral.info["length"])
     c.info["end_extension_length"] = float(2 * end_extension_length)
     c.info["bend90_length"] = bend90_length
+    c.info["input_straight_length"] = float(input_straight_length)
+    c.info["output_straight_length"] = float(output_straight_length)
     c.info["n_arms"] = int(spiral.info["n_arms"])
     c.info["arm_length"] = float(spiral.info["arm_length0"])
-    c.info["length"] = (
+    c.info["length_excluding_input_output_straights"] = (
         c.info["spiral_length"]
         + 2 * end_extension_length
         + 2 * bend90_length
+    )
+    c.info["length"] = (
+        c.info["length_excluding_input_output_straights"]
         + input_straight_length
         + output_straight_length
     )

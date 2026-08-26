@@ -1,17 +1,15 @@
 
-"""Tapered-fiber device sweep with the four Layer-2 tether variants."""
+"""Sweep taper-end widths and Layer-2 tether variants over 20 devices."""
 
 import os
 import sys
 from functools import partial
-from itertools import cycle
+from itertools import product
 
 import gdsfactory as gf
-import numpy as np
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from layout.components.pdk import load_component
 # Local copy: edit tapered_local.py without changing the shared layout library.
 from tapered_local import (
     tapered_fiber_3d,
@@ -32,14 +30,16 @@ TETHER_VARIANTS = (1, 2, 3, 4)
 TETHER_PAD_SCALE = 1.0
 EXTRA_RECTANGLE_SIZE = (50.0, 40.0)
 EXTRA_RECTANGLE_GAP = 100.0
+TAPER_END_WIDTHS = (0.55, 0.6, 0.65, 0.7, 0.75)
 S_BEND_WIDTH = 0.8
 S_BEND_TAPER_LENGTH = 10.0
+DEVICE_Y_PITCH = 500.0
 
 
 ### Setup and fiducials
 
 name = __file__.split(os.sep)[-1].split(".")[0]
-top_cell_name = f"{name}_tether_sweep"
+top_cell_name = f"{name}_taper_end_width_tether_sweep"
 
 gf.gpdk.PDK.activate()
 
@@ -85,74 +85,44 @@ fin.add_ref(
 
 ### Tapered device setup
 
-tapers = {
-    "100:NIR:NL": partial(
-        load_component,
-        "taperedfiber/ln100",
-        "tf_1300+1550nm_coopt_f494_TE.json",
-    ),
-    "100:VIS:NL": partial(
-        load_component,
-        "taperedfiber/ln100",
-        "tf_780nm_f206_TE.json",
-    ),
-    "250:NIR:NL": partial(
-        load_component,
-        "taperedfiber/ln250",
-        "tf_1300+1550nm_coopt_f200_TE.json",
-    ),
-    "100:NIR:L": partial(
+
+def make_tapered_coupler(taper_end_width: float):
+    """Return a coupler with the selected width at its S-bend-side endpoint."""
+    if taper_end_width <= 0:
+        raise ValueError("taper_end_width must be positive")
+    taper_spec = partial(
         tapered_fiber_linear,
-        width1=0.98,
-        width2=0.2,
-        length=45,
-        taper_length=10,
-    ),
-    "100:VIS:L": partial(
-        tapered_fiber_linear,
-        width1=0.5,
-        width2=0.2,
-        length=70,
-    ),
-    "250:NIR:L": partial(
-        tapered_fiber_linear,
-        width1=0.68,
+        width1=taper_end_width,
         width2=0.2,
         length=65,
         taper_length=40,
-    ),
-}
-
-
-
-couplers = {
-    key: partial(
+    )
+    return partial(
         tapered_fiber_coupler,
-        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=spec),
+        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=taper_spec),
         # Remove the historical 20 um transition plus 10 um straight on the
-        # center side. The S-bend and tether now meet the coupler endpoint.
-        output_bend = False,
+        # center side. The 10 um routing taper ends directly on this endpoint.
+        output_bend=False,
         center_taper_length=0,
         center_straight_length=0,
-        label=key,
+        label=f"TAPER_END_W{taper_end_width:g}",
     )
-    for key, spec in tapers.items()
-}
 
 
-### Device and tether sweep
+### Device sweep: 5 taper-end widths x 4 tether variants = 20
 
-N = 12
-variant_iterator = cycle(TETHER_VARIANTS)
-TETHER_PAD_SCALES = np.linspace(1.0, 1.0, 2 * N)
+sweep_parameters = tuple(product(TAPER_END_WIDTHS, TETHER_VARIANTS))
+device_count = len(sweep_parameters)
+y_positions = tuple(
+    (index - (device_count - 1) / 2-3) * DEVICE_Y_PITCH
+    for index in range(device_count)
+)
 
-y_positions = np.arange(-N,N)*500.0
-
-for y_position, pad_scale in zip(
+for y_position, (taper_end_width, tether_variant) in zip(
     y_positions,
-    TETHER_PAD_SCALES,
+    sweep_parameters,
+    strict=True,
 ):
-    variant = next(variant_iterator)
     device_ref = fin.add_ref(
         tapered_fiber_inout(
             chip_length=6000,
@@ -162,7 +132,7 @@ for y_position, pad_scale in zip(
                 length=300,
                 taper_length = 100,
             ),
-            tapered_fiber_spec=couplers["250:NIR:L"],
+            tapered_fiber_spec=make_tapered_coupler(taper_end_width),
             # Remove the long outer bend/diagonal/edge-coupler section.
             include_edge_couplers=False,
             extra_rectangle_size=EXTRA_RECTANGLE_SIZE,
@@ -173,13 +143,23 @@ for y_position, pad_scale in zip(
             # Attach directly to the two tapered-fiber coupler endpoints while
             # retaining the required center S-bend.
             tether_spec=partial(
-                TETHER_FACTORIES[variant],
+                TETHER_FACTORIES[tether_variant],
                 layer=TETHER_LAYER,
-                pad_scale=float(pad_scale),
+                pad_scale=TETHER_PAD_SCALE,
             ),
         )
     )
     device_ref.move((0, y_position))
+
+
+fin.info["device_count"] = device_count
+fin.info["taper_end_widths"] = list(TAPER_END_WIDTHS)
+fin.info["s_bend_width"] = S_BEND_WIDTH
+fin.info["tether_variants"] = list(TETHER_VARIANTS)
+fin.info["sweep_parameters"] = [
+    [float(width), int(variant)]
+    for width, variant in sweep_parameters
+]
 
 
 fin.write_gds(os.path.join(GDS, f"{top_cell_name}.gds"))

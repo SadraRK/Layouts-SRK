@@ -224,7 +224,7 @@ def tapered_fiber_coupler(
         )
 
     # Glue spots
-    glue_spot_width = 200
+    glue_spot_width = 300
     glue_spot_offset = 450 + taper.ports["o2"].center[0]
 
     X = [glue_spot_offset, glue_spot_offset+500]
@@ -242,13 +242,13 @@ def tapered_fiber_coupler(
     # x0 = taper.ports["o1"].center[0]
     x0 = q2.center[0]
     open_length = 2e3
-    open_width = open_length * np.tan(np.radians(tapered_fiber_angle*3))
+    open_width = open_length * np.tan(np.radians(tapered_fiber_angle*1))
     c.add_polygon(
         [
-            (x0+open_length, 3-open_width/2),
-            (x0, -3),
-            (x0, 3),
-            (x0+open_length, 3+open_width/2),
+            (x0+open_length, 2-open_width/2),
+            (x0, -1),
+            (x0, 1),
+            (x0+open_length, 2+open_width/2),
         ],
         layer=Layers.via,
     )
