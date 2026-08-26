@@ -20,7 +20,7 @@ from tapered_local import (
 )
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
-from layout.core.paths import GDS
+from layout.core import GDS
 
 from tether_variants import TETHER_FACTORIES
 
@@ -76,6 +76,14 @@ fin.add_ref(
 fin.add_ref(
     calipermarker_array(
         chip_shape=(chip_shape[0] - 1000, chip_shape[1] - 1000),
+        arm_length=80,
+        layer1=Layers.wg,
+        layer2=None,
+    )
+).move((0, y))
+fin.add_ref(
+    calipermarker_array(
+        chip_shape=(chip_shape[0] - 2000, chip_shape[1] - 1000),
         arm_length=80,
         layer1=Layers.wg,
         layer2=None,

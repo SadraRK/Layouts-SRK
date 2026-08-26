@@ -5,7 +5,7 @@ from pathlib import Path
 import gdsfactory as gf
 
 from layout.core.layers import Layers
-from layout.core.paths import GDS
+from layout.core import GDS
 
 
 gf.gpdk.PDK.activate()

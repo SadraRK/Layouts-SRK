@@ -5,7 +5,7 @@ import gdsfactory as gf
 
 from coiled_single_180 import coiled
 from layout.core.layers import Layers
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.routing import bend_euler
 
 
