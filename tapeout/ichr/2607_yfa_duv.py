@@ -5,7 +5,7 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
 from layout.core.diagnostics import feature_size_test
 from layout.core.text import text

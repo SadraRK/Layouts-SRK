@@ -6,7 +6,7 @@ import math
 import matplotlib.pyplot as plt
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.asml import Reticle, Wafer
 
 

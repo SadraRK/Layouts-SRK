@@ -5,8 +5,13 @@ Group layout library using `gdsfactory`.
 Wouldn't it be dumb if everyone wrote their own layout code independently? Let's not do that anymore.
 
 - The main installable package `layout` contains shared elements.
-  * `layout.components` contains building block devices (mostly photonic or microwave).
-  * `layout.components.pdk` stores `.json` files with inverse-designed components, importable via `load_component`.
+  * `layout.devices` contains the basic building blocks: couplers, Bragg gratings, interferometers, and coiled delay lines.
+  * `layout.resonators` contains rings, racetracks, spirals, photonic crystal cavities, and OPOs.
+  * `layout.coupling` contains the ways light gets on and off the chip: tapered fibers, edge couplers, gratings, and the test structures built from them.
+  * `layout.electrooptics` contains RF electrodes, modulators, and the woven assemblies built on them.
+  * `layout.nonlinear` contains the poling electrodes for periodically poled devices.
+  * `layout.superconducting` contains microwave tapers, phononic structures, resonators, and transducers.
+  * `layout.pdk` stores `.json` files with inverse-designed components, importable via `load_component`.
   * `layout.core` contains elements that are not exactly photonic components but are used to build layouts, such as waveguide `routing`, `markers`, `logos`, etc.
 - The `tapeout` folder contains the tapeout scripts for various projects for reference.
 Some of the older ones might not be compatible with the current version of `gdsfactory` or `layout`, but they can be used as a reference.

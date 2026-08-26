@@ -7,17 +7,17 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
 
 from layout.core.routing import route0, extend, route, bend_towards
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, grating_loopback
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 from layout.core.text import text
 from layout.core.logos import get_harq
 
-from layout.components.cavities import cavity_bank, edge_cavity, get_modified_cavity
+from layout.resonators.phc import cavity_bank, edge_cavity, get_modified_cavity
 
 from cavitypipeline.cavity import Cavity #, Cavity_Tidy
 

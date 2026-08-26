@@ -9,7 +9,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.markers import calipermarker
 from layout.core.layers import Layers
 from layout.core.asml import ASML_SHAPE_PATTERN, Reticle

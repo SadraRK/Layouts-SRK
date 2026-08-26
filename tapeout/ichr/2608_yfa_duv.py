@@ -7,19 +7,21 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.logos import get_cal, get_mj
 
-from layout.components.bragg import bragg
-from layout.components.resonators import racetrack, ring_point
-from layout.components.testing import sweep, grating_sweep
-from layout.components.couplers import crossing, directional_coupler, directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.pdk import load_component
+from layout.devices.bragg import bragg
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import crossing, directional_coupler, directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.pdk import load_component
 
 import gdsfactory as gf
 
@@ -113,7 +115,7 @@ def test_bragg():
                 label_ = name_ + "".join(f"\n{key}={value:.3f}" for key, value in kwargs_wl.items())
 
                 c.add_ref(
-                    grating_sweep(
+                    connect_grating_couplers(
                         device_spec=partial(
                             bragg,
                             **kwargs,
@@ -127,7 +129,7 @@ def test_bragg():
 
     # for wl in [1.55, 1.3]:
     #     c.add_ref(
-    #         grating_sweep(
+    #         connect_grating_couplers(
     #             wavelength=wl,
     #             layer=Layers.wg,
     #         )
@@ -221,7 +223,7 @@ def test_dc_grating(vertical=True):
                 bias_width = da[k]
                 bias_spacing = dd[i]
                 c.add_ref(
-                    grating_sweep(
+                    connect_grating_couplers(
                         device_spec=partial(
                             partial(
                                 mzi,
@@ -256,7 +258,7 @@ def test_dc_grating(vertical=True):
             c.add_ref(
                 sweep(
                     partial(
-                        grating_sweep,
+                        connect_grating_couplers,
                         device_spec=None,
                         grating_spec=invdes,
                         # ports=("o2", "o1"),
@@ -279,7 +281,7 @@ def test_xing():
     c.add_ref(get_chip_outline(chip_shape=(2e3, 2e3), name=name_))
 
     # c.add_ref(
-    #     grating_sweep(
+    #     connect_grating_couplers(
     #         device_spec=partial(
     #             racetrack,
     #             length=2000,
@@ -295,7 +297,7 @@ def test_xing():
             c.add_ref(
                 sweep(
                     partial(
-                        grating_sweep,
+                        connect_grating_couplers,
                         grating_spec=partial(
                             load_component,
                             "ln600/etch300/cladSiO2/",

@@ -27,9 +27,10 @@ test = ["pytest", "pytest-subtests"]
 include = ["layout*"]
 
 [tool.setuptools.package-data]
-# Committed PDK data (tech.json, frozen component specs, pp element .h5); technologies nest,
-# so a stack sits up to three levels below the package.
-"layout.components.pdk" = ["README.md", "**/*.json", "**/*.h5"]
+# Committed PDK data (tech.json, frozen component specs, pp element copies); technologies nest,
+# so a stack sits up to three levels below the package. The .h5 originals are not in the
+# repository, so the .json copies are what ships -- see layout/pdk/README.md.
+"layout.pdk" = ["README.md", "**/*.json"]
 "layout.core.asml" = ["*.gds"]
 "layout.core.logos" = ["*.gds"]
 
