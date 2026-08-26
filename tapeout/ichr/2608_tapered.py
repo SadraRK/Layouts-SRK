@@ -7,23 +7,23 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.routing import connect, bend_circular
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import grating_sweep
-from layout.components.couplers import directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.tapered import (
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.coupling.tapered import (
     tapered_fiber_device,
     tapered_fiber_test,
     tapered_fiber_coupler,
     tapered_fiber_3d,
-    tapered_fiber_linear
+    tapered_fiber_linear,
 )
 
 
@@ -291,7 +291,7 @@ if True:
                     )
 
             fin.add_ref(
-                grating_sweep(
+                connect_grating_couplers(
                     device_spec=partial(
                         racetrack,
                         length=3200,

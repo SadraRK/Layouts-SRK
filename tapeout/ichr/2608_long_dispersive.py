@@ -7,7 +7,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.core.logos import get_cal

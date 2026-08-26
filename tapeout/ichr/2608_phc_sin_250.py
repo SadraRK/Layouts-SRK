@@ -9,15 +9,15 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.routing import route0, extend, route, bend_towards
 from layout.core.text import text
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, grating_loopback
-from layout.components.pdk import load_component
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
+from layout.pdk import load_component
 
 # from cavitypipeline.cavity import Cavity, Cavity_Tidy
 # from cavitypipeline.cavities import Cavity, Cavity_Tidy

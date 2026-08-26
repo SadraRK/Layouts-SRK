@@ -8,12 +8,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 
 import gdsfactory as gf
 
-from layout.core.paths import GDS
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack, ring_point
-from layout.components.testing import sweep, grating_sweep
-from layout.components.interferometers import mzi
-from layout.components.couplers import y_junction
+from layout.core import GDS
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.interferometers import mzi
+from layout.devices.couplers import y_junction
 
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.layers import Layers
@@ -417,7 +419,7 @@ def lc_nonlinear_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        grating_sweep,
+                        connect_grating_couplers,
                         device_spec=partial(
                             ring_point,
                             width=1.0,
@@ -435,7 +437,7 @@ def lc_nonlinear_chip(
             ).move((2.5e3 * (2*i-1), j * (1e3)))
 
     # Racetracks
-    race = grating_sweep(
+    race = connect_grating_couplers(
         device_spec=partial(
             racetrack,
             radius=150,
@@ -499,7 +501,7 @@ def lc_nonlinear_chip(
 
     # MZI
     mzi_ = mzi(
-        type="horizontal-1arm",
+        arrangement="horizontal-1arm",
         unbalance_length=20,
         coupler_spec=y_junction,
         distance=1e3,

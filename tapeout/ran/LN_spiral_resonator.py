@@ -4,7 +4,7 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.markers import marker_ebl
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
@@ -12,7 +12,7 @@ from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.core.routing import connect
 
-from layout.components.resonators import spiral_ring
+from layout.resonators.spiral import spiral_ring
 
 
 import gdsfactory as gf

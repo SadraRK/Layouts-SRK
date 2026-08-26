@@ -3,13 +3,13 @@ import os
 import numpy as np
 from functools import partial
 
-from layout.core.paths import GDS
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, crossing_tapered
+from layout.core import GDS
+from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from layout.devices.couplers import crossing, y_junction, directional_coupler, crossing_tapered
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, route0
 # layout.rf import coplanar, coplanar_pads, coplanar_waveguide
-from layout.components.modulators import am_pm_pm
+from layout.electrooptics.modulators import am_pm_pm
 
 from layout.core.logos import get_cal
 from layout.core.layers import Layers

@@ -32,7 +32,7 @@ from layout.core.routing import (
     connect_intersection, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
     bend_by, get_intersection, get_direction, connect_spline, connect, connect_circular, connect_ata, connect_aaa,
     connect_manhattan,
-    _perp_ccw, _solve_circular, _solve_ata, _solve_aaa, _simulate_segments, _segments_length,
+    _perp_ccw, _solve_circular, _solve_ata, _solve_aaa, _simulate_segments,
     _cardinal, _solve_manhattan_waypoints, _waypoints_to_segments, _max_fillet_radius,
 )
 from tests.helpers import poly_count, assert_valid_component, assert_has_ports
@@ -1447,6 +1447,41 @@ class TestRoutingStrategies:
             assert bb.left <= 1 and bb.right >= 299
             assert ret == pytest.approx(300, abs=1)  # returns the route length
 
+        with subtests.test("routing_width applies whichever port is wider"):
+            # The taper lands against the bend or against the thin port depending
+            # on which leg is longer; routing_width must survive either way.
+            def area(w1, w2, l1, l2, rw):
+                c = gf.Component()
+                connect_intersection(
+                    c, make_port(center=(-l1, 0), orientation=0, width=w1),
+                    make_port(center=(0, l2), orientation=270, width=w2),
+                    radius=50, routing_width=rw)
+                return sum(abs(p.area()) for ps in c.get_polygons().values() for p in ps)
+
+            widened = {area(w1, w2, l1, l2, 3.0)
+                       for w1, w2 in ((1.0, 2.0), (2.0, 1.0))
+                       for l1, l2 in ((900.0, 400.0), (400.0, 900.0))}
+            assert len(widened) == 1, widened
+            assert widened.pop() > area(1.0, 2.0, 900.0, 400.0, None)
+
+        with subtests.test("routing_width still tapers down into the bend"):
+            # A short opposite leg puts the width taper against the bend, which
+            # leaves its port facing back down the long leg.
+            def leg(l1, l2):
+                c = gf.Component()
+                connect_intersection(
+                    c, make_port(center=(-l1, 0), orientation=0, width=2.0),
+                    make_port(center=(0, l2), orientation=270, width=1.0),
+                    radius=50, routing_width=3.0)
+                return c
+
+            # The bend runs at the thin width when the taper sits against it,
+            # at the wide one when it sits against the thin port.
+            for (l1, l2), bend_width in (((900.0, 140.0), 1.0), ((900.0, 400.0), 2.0)):
+                c = leg(l1, l2)
+                assert _width_at(c, LAYER, x=-300.0) == pytest.approx(3.0, abs=0.05)
+                assert _width_at(c, LAYER, x=-51.0) == pytest.approx(bend_width, abs=0.05)
+
         with subtests.test("right-angle turn produces geometry"):
             # Port 2 faces south (270): the route arrives traveling north,
             # head-on into the port, with the fillet corner at (300, 0).
@@ -2049,6 +2084,51 @@ class TestConnect:
     def _covers(bb, pt, tol=2.0):
         return (bb.left - tol <= pt[0] <= bb.right + tol and
                 bb.bottom - tol <= pt[1] <= bb.top + tol)
+
+    @staticmethod
+    def _bodies(component):
+        layout = component.kcl.layout
+        return {layout.cell(i).name for i in component.called_cells()
+                if layout.cell(i).name.startswith("route")}
+
+    def test_routes_share_one_body(self, subtests):
+        def fan(method, n, angle=0.0, dx=400.0, dy=400.0, a2=270.0):
+            c = gf.Component()
+            for i in range(n):
+                x = i * 2000.0
+                connect(make_port(center=(x, 0.0), orientation=angle, width=1.0),
+                        make_port(center=(x + dx, dy), orientation=a2 + angle, width=1.0),
+                        method=method, radius=60.0, add_to_component=c)
+            return c
+
+        for method in ("ata", "aaa", "circular", "manhattan"):
+            with subtests.test(method):
+                # aaa has no three-arc solution for the wide pair; use a tight one.
+                c = (fan(method, 8, dx=70.0, dy=0.0, a2=75.0) if method == "aaa"
+                     else fan(method, 8))
+                assert len(self._bodies(c)) == 1, method
+
+        with subtests.test("off-grid start orientation"):
+            assert len(self._bodies(fan("ata", 8, angle=37.0))) == 1
+
+        with subtests.test("the intersection fallback shares like the ata it falls back to"):
+            # Parallel same-facing ports have no forward ray crossing.
+            with pytest.warns(UserWarning, match="falling back to connect_ata"):
+                c = fan("intersection", 8, a2=0.0)
+            assert len(self._bodies(c)) == 1
+
+        with subtests.test("solver last-bit noise shares a body, a real offset splits it"):
+            def pair(delta):
+                c = gf.Component()
+                for j, d in enumerate((0.0, delta)):
+                    connect(make_port(center=(0.0, j * 3000.0), orientation=0, width=1.0),
+                            make_port(center=(400.0 + d, j * 3000.0 + 400.0),
+                                      orientation=270, width=1.0),
+                            method="ata", radius=60.0, add_to_component=c)
+                return len(self._bodies(c))
+
+            assert pair(1e-12) == 1
+            assert pair(1e-3) == 2
 
     def test_dispatch(self, subtests):
         # Port 2 faces south (270) so the pair is routable by every method,

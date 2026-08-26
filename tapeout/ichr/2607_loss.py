@@ -6,12 +6,13 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
-from layout.components.resonators import ring_point
-from layout.components.testing import sweep, grating_sweep
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
 from layout.core.logos import get_cal, get_mj
 
 
@@ -65,7 +66,7 @@ for polarity in ["pos", "neg"]:
     fin.add_ref(
         sweep(
             partial(
-                grating_sweep,
+                connect_grating_couplers,
                 device_spec=partial(
                     ring_point,
                     width=1.0,

@@ -7,7 +7,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
@@ -16,13 +16,13 @@ from layout.core.logos import get_mj, get_alp
 from layout.core.ports import Port
 from layout.core.text import text
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import grating_sweep
-from layout.components.couplers import directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.coiled import coiled, width_profile
-from layout.components.ppln import ppln_electrode
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.devices.coiled import coiled, width_profile
+from layout.nonlinear.ppln import ppln_electrode
 
 
 ### Setup and fiducials
