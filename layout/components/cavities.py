@@ -27,7 +27,6 @@ gf.gpdk.PDK.activate()
 import tidy3d as td
 
 
-
 # Change period (normalized fraction)
 period_perturb_norm = .01
 
@@ -56,8 +55,10 @@ def _index2hex(index):
 
 def _as_params(p):
     """Normalise a {lattice, hole_params} dict to the array form Cavity expects."""
-    return {"lattice": float(p["lattice"]),
-            "hole_params": np.asarray(p["hole_params"], dtype=float)}
+    return {
+        "lattice": float(p["lattice"]),
+        "hole_params": np.asarray(p["hole_params"], dtype=float)
+    }
 
 def _get_class_name(class_name="A", coupling_perturb=0, dilation_perturb=0, period_perturb=0):
     return class_name + _index2hex(coupling_perturb) + _index2hex(dilation_perturb) + _index2hex(period_perturb)
@@ -71,7 +72,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
     )
     c0 = td.constants.C_0
 
-    if class_name in ["3", "4", "5", "6", "8", "9"]: # Old formalism
+    if class_name in ["3", "4", "5", "6", "8", "9", "A", "B"]: # Old formalism
 
         # if True:
         if class_name == "6":       # GOOD
@@ -230,6 +231,58 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             n_tapered       = 30       # defect taper holes (odd → includes centre hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
+        if class_name == "A":       # Modification of 3
+            wavelength = 1.324
+            freq0 = c0 / wavelength
+            fwidth = freq0 * 0.01
+
+            thickness = 0.25           # µm  (slab thickness)
+            width = 0.7           # µm  (nanobeam width)
+            n_beam    = 2            # refractive index of the nanobeam material
+
+            # Mirror region
+            mirror_params_l = {"lattice": 0.6, "hole_params": [0.35, 0.35]}
+            mirror_params_r = {"lattice": 0.6, "hole_params": [0.35, 0.35]}
+
+            # Defect (taper center)
+            defect_params = {"lattice": 0.54, "hole_params": [0.35, 0.35]}
+
+            # Linear taper targets (outermost holes)
+            linear_taper_params_l = {"lattice": 0.498, "hole_params": [0.1, 0.1]}
+            linear_taper_params_r = {"lattice": 0.498, "hole_params": [0.01, 0.01]}
+
+            # Counts
+            n_mirrors_left  = 1
+            n_mirrors_right = 30
+            n_tapered       = 50       # defect taper holes (odd → includes centre hole)
+            n_lin_taper_l   = 5
+            n_lin_taper_r   = 0
+        if class_name == "B":       # Modification of 3
+            wavelength = 1.324
+            freq0 = c0 / wavelength
+            fwidth = freq0 * 0.01
+
+            thickness = 0.25           # µm  (slab thickness)
+            width = 0.7           # µm  (nanobeam width)
+            n_beam    = 2            # refractive index of the nanobeam material
+
+            # Mirror region
+            mirror_params_l = {"lattice": 0.6, "hole_params": [0.35, 0.35]}
+            mirror_params_r = {"lattice": 0.6, "hole_params": [0.35, 0.35]}
+
+            # Defect (taper center)
+            defect_params = {"lattice": 0.54, "hole_params": [0.35, 0.35]}
+
+            # Linear taper targets (outermost holes)
+            linear_taper_params_l = {"lattice": 0.498, "hole_params": [0.1, 0.1]}
+            linear_taper_params_r = {"lattice": 0.498, "hole_params": [0.01, 0.01]}
+
+            # Counts
+            n_mirrors_left  = 1
+            n_mirrors_right = 20
+            n_tapered       = 60       # defect taper holes (odd → includes centre hole)
+            n_lin_taper_l   = 5
+            n_lin_taper_r   = 0
 
         # if True:
         #     # Counts
@@ -301,6 +354,12 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
         thickness = 0.25
         wavelength = 0.78
 
+        folder = ""
+        if class_name[0] == "s":
+            folder = 'Solinide'
+        elif class_name[0] == "a":
+            folder = 'ANT'
+
         if class_name == "s1":
             n_cells = {
                 "N_left_taper":    5,
@@ -310,7 +369,6 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                 "N_right_taper":   1,
             }
             save_name = 'Design1'
-            folder = 'Solinide'
             tidy_directory = '780_250_thickness'
             cav = Workflow(save_name, folder, tidy_directory, taskID=False)
             cav.general_setup(mldx=0.14, mldy=0.14, mrdx=0.14, mrdy=0.14, ddx=0.14, ddy=0.14,
@@ -327,7 +385,6 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                 "N_right_taper":   1,
             }
             save_name = 'Design2'
-            folder = 'Solinide'
             tidy_directory = '780_250_thickness'
             cav = Workflow(save_name, folder, tidy_directory, taskID=False)
             cav.general_setup(mldx=0.12, mldy=0.12, mrdx=0.12, mrdy=0.12, ddx=0.12, ddy=0.12,
@@ -335,6 +392,133 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                                 width=0.36, thickness=thickness, num_cells=n_cells,
                                 wavelength=wavelength, run_time=5e-12)
             c = cav.cavity
+        elif class_name == "a10":   # 40
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       40,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design1'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, folder, directory)
+            d1.general_setup(mldx=0.15, mldy=0.15, mrdx=0.15, mrdy=0.15, ddx=0.15, ddy=0.15,
+                                ml_lattice=0.32, mr_lattice=0.33, defect_lattice=0.3,
+                                width=0.4, thickness=thickness, num_cells=n_cells,
+                                wavelength=wavelength, run_time=5e-12)
+            c = d1.cavity
+        elif class_name == "a11":   # 40
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       40,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design1_2'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, directory)
+            d1.general_setup(mldx=0.15, mldy=0.15, mrdx=0.15, mrdy=0.15, ddx=0.15, ddy=0.15,
+                                ml_lattice=0.3, mr_lattice=0.31, defect_lattice=0.28,
+                                width=0.53, thickness=thickness, num_cells=n_cells,
+                                wavelength=wavelength, run_time=5e-12)
+            c = d1.cavity
+        elif class_name == "a20":   # 34
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       34,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design2'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, folder, directory)
+            d1.basic_setup(dx=0.14, dy=0.14,
+                            mirror_lattice=0.34, defect_lattice=0.3,
+                            width=0.38, thickness=thickness, num_cells=n_cells,
+                            wavelength=wavelength, run_time=5e-12)
+            c = d1.cavity
+        elif class_name == "a21":   # 36
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       36,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'Design2_1'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, folder, directory)
+            d1.vary_lattice(dx=0.14, dy=0.14,
+                            ml_lattice=0.31, mr_lattice=0.31, defect_lattice=0.28,
+                            width=0.5, thickness=thickness, num_cells=n_cells,
+                            wavelength=wavelength, run_time=5e-12)
+            c = d1.cavity
+        elif class_name == "a31":   # 41
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       41,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design3_1'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, folder, directory)
+            d1.basic_setup(dx=0.13, dy=0.13,
+                            mirror_lattice=0.33, defect_lattice=0.3,
+                            width=0.39, thickness=thickness, num_cells=n_cells,
+                            wavelength=wavelength, run_time=5e-12)
+            c = d1.cavity
+        elif class_name == "a33":   # 42
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       42,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design3_3'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, folder, directory)
+            d1.vary_lattice(dx=0.13, dy=0.13,
+                            ml_lattice=0.305, mr_lattice=0.305, defect_lattice=0.28,
+                            width=0.5, thickness=thickness, num_cells=n_cells,
+                            wavelength=wavelength, run_time=5e-12)
+
+            c = d1.cavity
+        elif class_name == "a41":   # 41
+            n_cells = {
+                "N_left_taper":    5,
+                "N_left_mirror":   1,
+                "N_defect":       40,
+                "N_right_mirror": 40,
+                "N_right_taper":   1,
+            }
+
+            save_name = 'ANT/Design4_1'
+            directory = '780_150_thickness'
+            d1 = Workflow(save_name, directory)
+            d1.vary_lattice(dx=0.125, dy=0.125,
+                            ml_lattice=0.31, mr_lattice=0.32, defect_lattice=0.29,
+                            width=0.43, thickness=thickness, num_cells=n_cells,
+                            wavelength=wavelength, run_time=1e-11)
+
+            c = d1.cavity
+        elif class_name == "a52":   # 38
+            pass
+
+
+
+
 
     return c.render_gdsfactory(name=name, **kwargs)
 
@@ -352,8 +536,118 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
     # test_cavity = c.render_gdsfactory(name=name)
     # print(test_cavity.name)
 
+def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1, 0)):
+    """
+    Parameters
+    ----------
+    holes : array
+        Hole sizes.
+    width : float
+        Waveguide width.
+    gaps : float or array
+        Gap between holes. If this is an array, it is meshgridded with
+        `holes`, so the single cavity sweeps every hole size once per
+        gap value (holes vary fastest).
+    name : str, optional
+        Name of the cavity.
+    layer : tuple, optional
+        GDS layer for the cavity.
+    """
+    holes1 = holes[holes < width]
 
-# fin.add_ref(test_cavity).move((0, 0))
+    # meshgrid holes against gaps, then flatten into one linear beam
+    gaps1 = np.atleast_1d(gaps)
+    holes_, gaps_ = np.meshgrid(holes1, gaps1, indexing="ij")
+    holes_, gaps_ = holes_.ravel(), gaps_.ravel()
+
+    period = holes_ + gaps_
+    period_ = period - np.concatenate(([0], np.diff(period))) / 2
+    x = np.cumsum(period_)
+
+    xx = x[::len(gaps1)]
+
+    cav = Cavity()
+    cav.beam_layout["positions"] = x
+    cav.beam_layout["lattice"] = period
+    cav.beam_layout["hole_params"] = np.vstack((holes_, holes_)).T
+    cav.context["width"] = width
+    cav.context["geometry"] = "ellipse"
+
+    cav.n_cells = {
+        "N_left_taper":   0,
+        "N_left_mirror":  0,
+        "N_defect":       len(x),
+        "N_right_mirror": 0,
+        "N_right_taper":  0,
+    }
+
+    return cav.render_gdsfactory(
+        name=name, layer=layer, label_layer=(1, 1)
+    ), xx
+
+@gf.cell
+def cavity_resolution_test():
+    c = gf.Component()
+
+    # X
+    I = np.arange(6)
+    X = I * 10 + 10
+    W = [.3, .4, .5, .6, .7, .8]
+
+    # Y
+    J = np.arange(18)
+    Y = J * 10 + 15
+    G = J * .02
+
+    # Test 45 um long?
+    dh = .02
+    H = np.arange(dh, .4+dh, dh)
+
+    layer = (2, 1)
+    z = 100
+
+    for i, x, w in zip(I, X, W):
+        # for j, y, g in zip(J, Y, G):
+            j = 0
+            jj = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[j % 26]
+            code = f"w={w:.2f}"
+
+            cav, xx = _cavity_resolution_test_cav(
+                H, w, G, name=code, layer=layer # {name}
+            )
+            tg = 3.
+            tl = .5
+            tw = 0.2
+            iii = 0
+            jjj = 0
+            for xxx in xx:
+                for s in [-1,]:
+                    cav.add_polygon(
+                        [
+                            [xxx-tw/2, s*(tg)],
+                            [xxx+tw/2, s*(tg)],
+                            [xxx+tw/2, s*(tg+tl)],
+                            [xxx-tw/2, s*(tg+tl)]
+                        ],
+                        layer=layer
+                    )
+                    if iii % 2 == 0:
+                        cav.add_ref(
+                            text(str(jjj), size=2, layer=layer, justify="center")
+                        ).move((xxx, -6))
+                        jjj += 1
+                    iii += 1
+
+            c.add_ref(cav).move((float(z), float(x)))
+
+            # convert to alpha labels for readability
+
+            c.add_ref(
+                text(code, size=2, layer=layer, justify="center")
+            # ).move((float(x + xx[-1])+1, float(y)-4))
+            ).move((z-10, float(x)-1))
+
+    return c
 
 @gf.cell
 def make_taper(w_max=.8, w_min=.2, length=10, extend=0, layer=(1, 0)):
@@ -525,5 +819,155 @@ def cavity_bank(cavity=get_modified_cavity, edge_mapping=edge_cavity, layer=(1, 
     c.add_ref(
         gf.components.rectangle(size=(HF_end - HF_start, dy*(N+1)), centered=True, layer=(200,0))
     ).move((HF_start + (HF_end - HF_start)/2, 0))
+
+    return c
+
+
+
+@gf.cell
+def edge_couplers(coupler=partial(make_taper, length=300), N=9, pitch=127):
+    c = gf.Component()
+
+    for i, y in enumerate(np.arange(-(N-1)/2*pitch, (N-1)/2*pitch+1, pitch)):
+        cref = c.add_ref(coupler(extend=40)).move((0, y))
+        c.add_port(
+            name=f"coupler_{i}",
+            center=cref.ports["waveguide"].center,
+            width=cref.ports["waveguide"].width,
+            orientation=0,
+            layer=(1, 0),
+        )
+
+    return c
+
+@gf.cell
+def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), coupler_shift=(-2250, 0)):
+    c = gf.Component()
+
+    bref = c.add_ref(bank(edge_mapping=partial(edge_cavity, flip_cavity=False, taper_x=40), N=N, name="")).move(bank_shift)
+    cref = c.add_ref(coupler(N=N)).move(coupler_shift)
+
+    for i in range(N):
+        begin_port = bref.ports[f"cavity_{i}"]
+        end_port = cref.ports[f"coupler_{i}"]
+
+        begin_port2 = extend(
+            begin_port,
+            distance=100,
+            new_width=end_port.width,
+            add_to_component=c,
+        )
+
+        mid_port = extend(
+            begin_port2,
+            distance=bank_shift[0] - coupler_shift[0] - 500-100,
+            add_to_component=c,
+        )
+
+        dport = np.array(mid_port.center) - np.array(end_port.center)
+        # dport = dport / np.linalg.norm(dport)
+        dport[0] -= 200
+        print(dport)
+        dport_orientation = np.arctan2(dport[1], dport[0]) * 180 / np.pi - 180
+
+        j = i
+
+        if coupler_shift[1] > 0:
+            j = N - 1 - i
+
+        mid_port2 = bend_towards(
+            mid_port,
+            orientation=dport_orientation,
+            add_to_component=c,
+            bend=partial(gf.components.bend_euler_all_angle, radius=100+j*10, p=.1)
+        )
+
+        route0(
+            c,
+            mid_port2,
+            end_port,
+            bend=partial(gf.components.bend_euler_all_angle, radius=100, p=.1)
+        )
+
+    return c
+
+@gf.cell
+def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, name=""):
+    c = gf.Component()
+
+    width = .6
+
+    if cavity is not None:
+        cav_cell = cavity()
+        cav = c.add_ref(cav_cell).move((0, 0))
+        c.add_ref(gf.components.rectangle(size=(70, 15), centered=True, layer=(201,0)))
+        left = cav.ports["left"]
+        right = cav.ports["right"]
+        width = left.width
+    else:
+        left = gf.port.Port(center=(0, 0), width=width, orientation=180, layer=1)
+        right = gf.port.Port(center=(0, 0), width=width, orientation=0, layer=1)
+
+        c.add_label(
+            text=name,
+            position=(0, 0),
+            layer=(1, 2),
+        )
+
+    g1 = c.add_ref_off_grid(grating(layer=1, width=width)).rotate(135).move((-dx/2, dy))
+    g2 = c.add_ref_off_grid(grating(layer=1, width=width)).rotate(45).move((dx/2, dy))
+
+    R = 40
+
+    route0(
+        c,
+        left,
+        g1.ports["o1"], taper_length=0,
+        bend=partial(gf.components.bend_euler_all_angle, radius=R, p=.1)
+    )
+    route0(
+        c,
+        right,
+        g2.ports["o1"], taper_length=0,
+        bend=partial(gf.components.bend_euler_all_angle, radius=R, p=.1)
+    )
+
+
+    # Label on the gds with 20 um tall letters
+    # print(cav_cell.name)
+    # name = cav_cell.name[:-1]  # Remove the last character which is the period perturbation index
+    # if name != "":
+    #     height = 5
+
+    #     text = gf.components.text(
+    #         text=name,
+    #         size=height,
+    #         layer=(1, 0),
+    #         justify="right",
+    #     )
+
+    #     c.add_ref(text).move((35, -5-height))
+
+    # c.add_ref(route(cav.ports["right"], g1.ports["o1"]))
+
+    # g1.flatten()
+    # g2.flatten()
+
+    return c
+
+@gf.cell
+def thru_waveguide(length=4700):
+    c = gf.Component()
+
+    ec = make_taper(length=300, extend=40)
+
+    e1 = c.add_ref(ec).move((-length/2+300, 0))
+    e2 = c.add_ref(ec).rotate(180).move((length/2-300, 0))
+
+    route0(
+        c,
+        e1.ports["waveguide"],
+        e2.ports["waveguide"],
+    )
 
     return c
