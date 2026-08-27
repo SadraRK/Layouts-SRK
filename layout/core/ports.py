@@ -2,7 +2,7 @@
 Port-level helpers for gdsfactory ports.
 
 Free functions operating on ``gf.Port`` (``extend``, ``extend_to``,
-``bend_towards``/``bend_to`` and the cardinal/relative wrappers, ``flipped``,
+``bend_towards`` and the cardinal/relative wrappers, ``flipped``,
 ``rotated``, ``translated``, ``mirrored``, ``copy``, ``measure``,
 ``route_to``, ``bind``, ``get_direction``, ``get_position``,
 ``get_intersection``), a
@@ -14,7 +14,7 @@ attaches the helpers as methods on ``gf.Port`` itself so every port instance
     from layout.core.ports import Port
 
     p = Port((0, 0), 90)                                    # center, direction
-    q = p.bend_to(orientation=(1, 1), add_to_component=c)   # angle/vector/Port
+    q = p.bend_towards(orientation=(1, 1), add_to_component=c)   # angle/vector/Port
     r = q.extend(50, add_to_component=c).flipped()
     s = c.ports["o1"].bend_east(add_to_component=c)         # read-back ports too
     w = s.copy(width=2.0)                                   # copy-with-overrides
@@ -37,14 +37,15 @@ any ``bend_*`` overrides whatever radius that bend resolves to).
 
 Drawing helpers accumulate traversed length on the returned port as
 ``port.info["pathlength"]`` (read it via the ``pathlength`` property; it is
-preserved across ``copy``/``flip``/``rotate`` and reset with
+preserved across ``copy``/``flipped``/``rotated`` and reset with
 ``copy(pathlength=0)``), so a chain of ``extend``/``bend_*``/``route_to``
 calls tracks its own length.
 
-Note: ``mirrored`` is a participle partly because kfactory already defines
-``port.mirror`` as the boolean mirror *flag*, which must not be shadowed.
-Also ``from layout.core.ports import Port`` shadows the gdsfactory Port
-*class* with the factory function: use ``gf.Port`` for ``isinstance`` checks.
+Note: ``mirrored`` is a participle because kfactory already defines
+``port.mirror`` as the boolean mirror *flag*, which must not be shadowed;
+its siblings follow the same form.  Also ``from layout.core.ports import
+Port`` shadows the gdsfactory Port *class* with the factory function: use
+``gf.Port`` for ``isinstance`` checks.
 
 ``install()`` is called from ``layout/core/__init__.py``, so importing any
 ``layout.core.*`` module activates the methods.
@@ -68,9 +69,8 @@ from gdsfactory.typings import CrossSectionSpec
 
 from layout.core.layers import Layers
 
-# Default euler bend radius for drawing helpers (bend_towards and the
-# connect_intersection fallback derive their radius from this when the caller
-# gives none).
+# Euler bend radius used by bend_towards and the connect_intersection fallback
+# when the caller gives none.
 _DEFAULT_BEND_RADIUS = 200.0
 
 
@@ -191,17 +191,12 @@ def Port(
 # Geometric queries
 
 def get_direction(port) -> np.ndarray:
-    """Return the unit direction vector for *port*'s orientation (``port.direction``).
-
-    Parameters
-    ----------
-    port : Port
-        Port whose orientation is used.
+    r"""Unit direction vector for *port*'s orientation (``port.direction``).
 
     Returns
     -------
     numpy.ndarray
-        ``[cos(theta), sin(theta)]`` where theta is ``port.orientation`` in degrees.
+        :math:`[\cos\theta, \sin\theta]` for ``port.orientation`` in degrees.
     """
     return np.array([np.cos(np.deg2rad(port.orientation)), np.sin(np.deg2rad(port.orientation))])
 
@@ -393,9 +388,7 @@ def mirrored(port, other=None, *, x=None, y=None) -> _GfPort:
     * ``x`` — the vertical line ``x = const``;
     * ``y`` — the horizontal line ``y = const``.
 
-    Both the position and the orientation are reflected.  (Named with the
-    participle also because kfactory already uses ``port.mirror`` for the
-    boolean mirror flag, which must not be shadowed.)
+    Both the position and the orientation are reflected.
     """
     _one_target("mirrored", other, x, y)
 
@@ -481,9 +474,8 @@ def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = No
     else:
         extruded = gf.path.extrude_transition(path, gf.path.transition(
             xs.copy(width=p_from.width), xs.copy(width=p_to.width), width_type="linear"))
-    # The path is already in absolute coordinates, so a plain add_ref places the
-    # straight correctly — no connect (which would flip a segment whose p_from
-    # faces away from p_to, e.g. connect_intersection's second leg).
+    # Absolute coordinates, so add_ref places it; connect would flip a leg
+    # whose p_from faces away from p_to.
     component.add_ref(extruded)
 
 
@@ -496,16 +488,11 @@ def extend(
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 
-    The new port center is ``port.center + distance * [cos(theta), sin(theta)]`` where
-    theta is ``port.orientation`` in degrees.  Negative *distance* moves the port
-    backwards (against its orientation).  Orientation and layer are preserved.
+    Negative *distance* moves the port backwards, against its orientation;
+    orientation and layer are preserved either way.
 
     Parameters
     ----------
-    port : Port
-        Source port to extend from.
-    distance : float
-        Displacement along the port orientation.
     new_width : float, optional
         Width of the returned port.  Defaults to ``port.width``.
     add_to_component : gf.Component, optional
@@ -515,11 +502,6 @@ def extend(
         Cross-section used when drawing into *add_to_component*.  ``None``
         uses the port's bound cross-section (see `bind`) if any, else a
         simple filled quad.
-
-    Returns
-    -------
-    Port
-        A new port at the extended position.
     """
     dv = distance * get_direction(port)
     if new_width is None:
@@ -592,8 +574,6 @@ def bend_towards(
 
     Parameters
     ----------
-    port : Port
-        Input port before the bend.
     orientation : float | (dx, dy) | Port
         Target direction: an angle in degrees (0 = east, 90 = north,
         180 = west, 270 = south), a 2-vector, or another Port (its
@@ -643,13 +623,10 @@ def bend_towards(
     orientation = _parse_orientation(orientation)
     angle = np.mod(180 + port.orientation - orientation, 360) - 180
 
-    # Tolerance (not exact equality): float drift in chained port math must
-    # not spawn a degenerate near-zero-angle bend.  1e-6 deg is far below the
-    # 1 nm layout grid at any practical bend radius.  Return a copy, not the
-    # input: every helper here has value semantics, and an aliased return
-    # would let a later `q.name = ...` mutate the caller's port.
+    # A tolerance, not exact equality: float drift in chained port math would
+    # otherwise spawn a degenerate near-zero-angle bend.
     if abs(angle) < 1e-6:
-        return copy(port)
+        return copy(port)  # value semantics: never alias the caller's port
 
     # Honor a forced turn direction by taking the long way around to the
     # same final orientation (e.g. a +90 left turn becomes a -270 right turn).
@@ -676,9 +653,8 @@ def bend_towards(
 
     add_to_component = _resolve_component(port, add_to_component)
     if add_to_component is None:
-        # Dry run: compute the output port arithmetically instead of placing
-        # the bend in a throwaway Component (which would leak a cell into the
-        # layout registry on every call).
+        # Dry run: pure arithmetic, else every call leaks a throwaway cell
+        # into the layout registry.
         new_port = port
         for _ in range(n_sub):
             new_port = _connected_output_port(extruded, new_port)
@@ -686,10 +662,8 @@ def bend_towards(
         cursor = port
         for _ in range(n_sub):
             b = add_to_component.add_ref_off_grid(extruded)
-            # connect only positions the bend at the port; a bend extruded from
-            # a cross-section carries its own ports (a heater heater bend, an RF
-            # bend), so tolerate layer/width/type mismatches — the geometry is
-            # correct.
+            # Position-only connect: a bend extruded from a cross-section (a
+            # nicr heater bend, an RF bend) carries its own optical ports.
             b.connect("o2", cursor, allow_type_mismatch=True,
                       allow_width_mismatch=True, allow_layer_mismatch=True)
             cursor = b.ports["o1"]
@@ -728,26 +702,10 @@ def bend_south(port, **kwargs) -> _GfPort:
 def bend_by(port, angle: float = 90, **kwargs) -> _GfPort:
     """Bend *port* by a relative *angle* (degrees, CCW positive).
 
-    Parameters
-    ----------
-    port : Port
-        Input port.
-    angle : float
-        Signed turning angle in degrees.  Positive values turn CCW (left),
-        negative values turn CW (right).
-    **kwargs
-        Forwarded to `bend_towards`.
-
-    Returns
-    -------
-    Port
-        Output port after the relative bend.
+    Keyword arguments are forwarded to `bend_towards`.
     """
     return bend_towards(port, orientation=port.orientation + angle, **kwargs)
 
-
-# Naming twin: `bend_to` matches `extend_to` / `route_to`; both names stay.
-bend_to = bend_towards
 
 
 def route_to(port, other, method: str = "intersection", add_to_component=None, **kwargs) -> _GfPort:
@@ -783,9 +741,10 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     if bound_cs is not None:
         kwargs.setdefault("cross_section", bound_cs)
     route = connect(port, other, method=method, add_to_component=add_to_component, **kwargs)
+    length = (float(route.length()) if isinstance(route, gf.Path)
+              else float(route.info.get("length", 0.0)))
     end = copy(other)
-    end.info["pathlength"] = (float(port.info.get("pathlength", 0.0))
-                              + float(route.info.get("length", 0.0)))
+    end.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + length
     # The chain's bindings continue at the far end.
     for key in ("bind_component", "bind_bend", "bind_cross_section"):
         v = port.info.get(key)
@@ -813,15 +772,11 @@ def get_pathlength(port) -> float:
     return float(port.info.get("pathlength", 0.0))
 
 
-# Bound drawing defaults: a port can carry a default drawing target plus a
-# default bend and cross-section, so a chain does not repeat kwargs on every
-# step.  port.info only holds serializable scalars (it is written into GDS
-# metadata), so scalars (a bend radius, a spec string, the component's
-# *name*) are stored directly and live objects (bend factories, CrossSection
-# objects) are stored as registry tokens.  The component registry is needed
-# even though components have names: kfactory's own name lookups
-# (gf.kcl[name] / kcl.dkcells[name]) return bare KCell/DKCell views without
-# the gf.Component drawing API, so the name alone cannot recover a target.
+# Bound drawing defaults, so a chain does not repeat kwargs on every step.
+# port.info is written into GDS metadata and holds serializable scalars only,
+# so live objects (bend factories, CrossSection objects) go in these
+# registries; a component's name alone cannot recover it, since kfactory's own
+# lookups return bare KCell views without the gf.Component drawing API.
 _BOUND_COMPONENTS: dict = {}
 _BOUND_OBJECTS: dict = {}
 
@@ -927,7 +882,6 @@ _METHODS = {
     "extend": extend,
     "extend_to": extend_to,
     "bend_towards": bend_towards,
-    "bend_to": bend_to,
     "bend_west": bend_west,
     "bend_east": bend_east,
     "bend_north": bend_north,
@@ -954,6 +908,7 @@ _PROPERTIES = {
 
 
 def _is_ours(attr) -> bool:
+    """True when a ``gf.Port`` attribute is one this module installed."""
     fn = attr.fget if isinstance(attr, property) else attr
     return getattr(fn, "__module__", "") == __name__ or getattr(fn, "_layout_ports_wrapper", False)
 

@@ -7,22 +7,25 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.logos import get_cal, get_mj
 
-from layout.components.bragg import bragg
-from layout.components.resonators import racetrack, ring_point
-from layout.components.testing import sweep, test_grating
-from layout.components.couplers import crossing, directional_coupler, directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.pdk import load_component
+from layout.devices.bragg import bragg
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import crossing, directional_coupler, directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.pdk import load_component
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 
 gf.gpdk.PDK.activate()
 
@@ -30,7 +33,7 @@ gf.gpdk.PDK.activate()
 gf.config.allow_duplicate_cell_names = True
 
 # Whether in a 2 x 11 mm 1-column or 8 x 3 mm 4-column layout.
-VERTICAL_ORIENTATION = False
+VERTICAL_ORIENTATION = True
 
 def get_chip_outline(chip_shape=(2e3, 3e3), name="chip_outline"):
     fin = gf.Component(name+"_outline")
@@ -112,7 +115,7 @@ def test_bragg():
                 label_ = name_ + "".join(f"\n{key}={value:.3f}" for key, value in kwargs_wl.items())
 
                 c.add_ref(
-                    test_grating(
+                    connect_grating_couplers(
                         device_spec=partial(
                             bragg,
                             **kwargs,
@@ -126,7 +129,7 @@ def test_bragg():
 
     # for wl in [1.55, 1.3]:
     #     c.add_ref(
-    #         test_grating(
+    #         connect_grating_couplers(
     #             wavelength=wl,
     #             layer=Layers.wg,
     #         )
@@ -220,7 +223,7 @@ def test_dc_grating(vertical=True):
                 bias_width = da[k]
                 bias_spacing = dd[i]
                 c.add_ref(
-                    test_grating(
+                    connect_grating_couplers(
                         device_spec=partial(
                             partial(
                                 mzi,
@@ -232,7 +235,7 @@ def test_dc_grating(vertical=True):
                                 unbalance_length=unbalance_length,
                                 unbalance_width=0.8,
                             ),
-                            type="vertical",
+                            arrangement="vertical",
                             bend_kwargs=dict(radius=40, taper_length=10, method="ata"),
                         ),
                         grating_spec=invdes,
@@ -255,7 +258,7 @@ def test_dc_grating(vertical=True):
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=None,
                         grating_spec=invdes,
                         # ports=("o2", "o1"),
@@ -278,7 +281,7 @@ def test_xing():
     c.add_ref(get_chip_outline(chip_shape=(2e3, 2e3), name=name_))
 
     # c.add_ref(
-    #     test_grating(
+    #     connect_grating_couplers(
     #         device_spec=partial(
     #             racetrack,
     #             length=2000,
@@ -294,7 +297,7 @@ def test_xing():
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         grating_spec=partial(
                             load_component,
                             "ln600/etch300/cladSiO2/",
@@ -312,7 +315,7 @@ def test_xing():
                         bend_kwargs=dict(radius=50, taper_length=10, method="ata"),
                     ),
                     pitch=(1000, 1e3/3),
-                    sweep=(None, {"test_device_num": np.flip(np.arange(3)*3)}),
+                    sweep=(None, {"num_devices": np.flip(np.arange(3)*3)}),
                     label=name_ + f"\nwavelength={wl}\nxwidth={width}",
                 )
             ).move((500*(2*i-1), 500*(2*j-1)))
@@ -337,4 +340,4 @@ else:
     fin.add_ref(test_bragg()).move((3e3,0))
 
 
-fin.write_gds("gds/{}.gds".format(name + ("" if VERTICAL_ORIENTATION else "_horz")))
+fin.write_gds(os.path.join(GDS, "{}.gds".format(name + ("" if VERTICAL_ORIENTATION else "_horz"))))

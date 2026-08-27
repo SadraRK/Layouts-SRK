@@ -6,13 +6,14 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, test_grating
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 @gf.cell
@@ -56,7 +57,7 @@ def grating_tests(array_pitch, xshift=0):
             if i // M == 0:
                 # Devices with rings.
                 dev = c.add_ref(
-                    test_grating(
+                    grating_loopback(
                         grating_spec=partial(grating, bias_period=bias_period),
                         device_spec=partial(ring_point, gap=gap),
                         reduce_etaloning=reduce_etaloning,
@@ -68,7 +69,7 @@ def grating_tests(array_pitch, xshift=0):
                 # Make the grating-only more compact
                 xshift0 = (i - M) * 390 - xshift + 100
                 dev = c.add_ref(
-                    test_grating(
+                    grating_loopback(
                         grating_spec=partial(grating, bias_period=bias_period, bias_gap=bias_gap),
                         device_spec=None,
                         reduce_etaloning=reduce_etaloning,
@@ -101,4 +102,4 @@ fin.add_ref(
     )
 )
 
-fin.write_gds("gds/2605_duv_qr.gds")
+fin.write_gds(os.path.join(GDS, "2605_duv_qr.gds"))

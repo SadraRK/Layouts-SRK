@@ -8,11 +8,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 
 import gdsfactory as gf
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack, ring_point
-from layout.components.testing import sweep, test_grating
-from layout.components.interferometers import mzi
-from layout.components.couplers import y_junction
+from layout.core import GDS
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.interferometers import mzi
+from layout.devices.couplers import y_junction
 
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.layers import Layers
@@ -22,7 +25,7 @@ from layout.core.text import text
 from layout.core.logos import get_cal
 from layout.core.routing import connect
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -241,7 +244,7 @@ def waveguide(
 
 
 c = gf.Component("FIN")
-fname_out = "gds" + os.sep + name + ".gds"
+fname_out = os.path.join(GDS, name + ".gds")
 
 @gf.cell
 def lc_nonlinear(
@@ -416,7 +419,7 @@ def lc_nonlinear_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=partial(
                             ring_point,
                             width=1.0,
@@ -434,7 +437,7 @@ def lc_nonlinear_chip(
             ).move((2.5e3 * (2*i-1), j * (1e3)))
 
     # Racetracks
-    race = test_grating(
+    race = connect_grating_couplers(
         device_spec=partial(
             racetrack,
             radius=150,
@@ -498,7 +501,7 @@ def lc_nonlinear_chip(
 
     # MZI
     mzi_ = mzi(
-        type="horizontal-1arm",
+        arrangement="horizontal-1arm",
         unbalance_length=20,
         coupler_spec=y_junction,
         distance=1e3,
@@ -590,7 +593,7 @@ if False:
 
     c = gf.Component("FIN")
     fname = "qr_test_wafer_v1"
-    fname_out = "ichr_" + fname + ".gds"
+    fname_out = os.path.join(GDS, "ichr_" + fname + ".gds")
 
     c.add_ref(gf.components.circle(radius=100/2*1e3, layer=(0,0)))
 

@@ -4,23 +4,26 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core import GDS
 from layout.core.markers import marker_ebl
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_cross_section
-from layout.components.bragg import ramped_chirped_bragg, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
+from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from layout.devices.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
+from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent
+from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 @gf.cell
@@ -54,7 +57,7 @@ def grating_tests(array_pitch):
 
             if i // 11 == 0:
                 dev = c.add_ref(
-                    test_grating(
+                    grating_loopback(
                         device=partial(ring_point, gap=gap_options[j % 11]),
                         reduce_etaloning=reduce_etaloning,
                         label=f"{dev}\n\ngrating\nreduce_etaloning={reduce_etaloning}\n\nring\ngap={gap_options[j % 11]:.2f}"
@@ -63,7 +66,7 @@ def grating_tests(array_pitch):
                 dev.move((x, y))
             else:
                 dev = c.add_ref(
-                    test_grating(
+                    grating_loopback(
                         grating=partial(grating, bias_period=bias[i % 11], bias_gap=bias[j % 11]),
                         device=ring_point,
                         reduce_etaloning=reduce_etaloning,
@@ -75,13 +78,13 @@ def grating_tests(array_pitch):
     return c
 
 fnames = [
-    "/Users/i/Documents/GitHub/layout/250302_Steppertest_TestAMPM_4halfcm_v1.gds",
-    "/Users/i/Documents/GitHub/layout/251118_16xNIRMODv6_Seg_MC_stepperv2.gds"
+    os.path.join(GDS, "250302_Steppertest_TestAMPM_4halfcm_v1.gds"),
+    os.path.join(GDS, "251118_16xNIRMODv6_Seg_MC_stepperv2.gds")
 ]
 
 fnames_out = [
-    "/Users/i/Documents/GitHub/layout/250302_Steppertest_TestAMPM_4halfcm_v1_ichr_edit.gds",
-    "/Users/i/Documents/GitHub/layout/251118_16xNIRMODv6_Seg_MC_stepperv2_ichr_edit.gds"
+    os.path.join(GDS, "250302_Steppertest_TestAMPM_4halfcm_v1_ichr_edit.gds"),
+    os.path.join(GDS, "251118_16xNIRMODv6_Seg_MC_stepperv2_ichr_edit.gds")
 ]
 
 chip_shifts = [

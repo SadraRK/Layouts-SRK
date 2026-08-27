@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=62.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,22 +9,30 @@ description = "Photonic GDS layout library, built on gdsfactory."
 requires-python = ">=3.11"
 dependencies = [
     "gdsfactory",
+    "aenum",
     "numpy",
+    "qrcode",
     "scipy",
+    "shapely",
     "tqdm",
     "h5py",
     "slmsuite",
+    "matplotlib",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests", "matplotlib"]
+test = ["pytest", "pytest-subtests"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]
 
 [tool.setuptools.package-data]
-# Committed PDK data (tech.json, frozen component specs, pp element .h5) under layout/pdk/<tech>/.
-"layout.pdk" = ["*/*.json", "*/*.h5"]
+# Committed PDK data (tech.json, frozen component specs, pp element copies); technologies nest,
+# so a stack sits up to three levels below the package. The .h5 originals are not in the
+# repository, so the .json copies are what ships -- see layout/pdk/README.md.
+"layout.pdk" = ["README.md", "**/*.json"]
+"layout.core.asml" = ["*.gds"]
+"layout.core.logos" = ["*.gds"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

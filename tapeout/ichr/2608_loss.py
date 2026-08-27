@@ -6,17 +6,19 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.logos import get_cal, get_mj
 
-from layout.components.resonators import ring_point
-from layout.components.bragg import bragg
-from layout.components.testing import sweep, test_grating
-from layout.components.gratings import grating
-from layout.components.pdk import load_component
+from layout.resonators.rings import ring_point
+from layout.devices.bragg import bragg
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.coupling.grating import grating
+from layout.pdk import load_component
 
 name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
@@ -80,7 +82,7 @@ for polarity in ["neg", "pos"]:
         fin.add_ref(
             sweep(
                 partial(
-                    test_grating,
+                    connect_grating_couplers,
                     device_spec=partial(
                         ring_point,
                         width=1.0,
@@ -98,7 +100,7 @@ for polarity in ["neg", "pos"]:
         ).move((0, 1e3 * (i-1)))
 
         # fin.add_ref(
-        #     test_grating(
+        #     connect_grating_couplers(
         #         grating_spec=invdes,
         #         bend_kwargs=dict(radius=40),
         #     )
@@ -108,7 +110,7 @@ for polarity in ["neg", "pos"]:
         fin.add_ref(
             sweep(
                 partial(
-                    test_grating,
+                    connect_grating_couplers,
                     device_spec=None,
                     grating_spec=invdes,
                     # ports=("o2", "o1"),
@@ -159,4 +161,4 @@ for polarity in ["neg", "pos"]:
         )
         fin.name = name_
 
-    fin.write_gds(os.path.join(f"gds", f"{name_}.gds"))
+    fin.write_gds(os.path.join(GDS, f"{name_}.gds"))

@@ -21,7 +21,7 @@ def load_module(rel_path, name):
     normal ``import``) for robustness against sys.path ordering and @gf.cell
     name collisions. This wraps the importlib boilerplate.
 
-        chip = load_module("layout/core/chip.py", "layout.core.chip").chip
+        text = load_module("layout/core/text.py", "layout.core.text").text
     """
     path = _REPO_ROOT / rel_path
     spec = importlib.util.spec_from_file_location(name, path)

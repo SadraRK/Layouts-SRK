@@ -7,21 +7,22 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
 
-from layout.components.pdk import load_component
-from layout.components.tapered import (
+from layout.pdk import load_component
+from layout.coupling.tapered import (
     tapered_fiber_inout,
     tapered_fiber_coupler,
     tapered_fiber_3d,
-    tapered_fiber_linear
+    tapered_fiber_linear,
 )
 
 
 ### Setup and fiducials
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -85,4 +86,4 @@ for y in np.arange(-N, N+1) * 500.:
     ).move((0, y))
 
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))

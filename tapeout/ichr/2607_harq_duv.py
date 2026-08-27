@@ -8,20 +8,22 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
+from layout.core.asml import Reticle
 from layout.core.markers import calipermarker_array
 from layout.core.text import text
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating
-from layout.components.interferometers import mzi
-from layout.components.testing import test_grating, sweep
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating
+from layout.devices.interferometers import mzi
+from layout.coupling.testing import connect_grating_couplers
+from layout.core.sweep import sweep
 
-from layout.components.superconducting.transducers import transducer
-from layout.components.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
-from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
+from layout.superconducting.transducers import transducer
+from layout.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
+from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
 
 gf.gpdk.PDK.activate()
 
@@ -76,7 +78,7 @@ def device_resonator(device, pnc_pitch=1.0):
     signal_width = device["signal_width_nm"] / 1000
     # device["coupler_slab_width_um"] = 15 # Force always 15.
     device["slab_width_um"] = 15 # Force always 15.
-    slab = partial(phononic_shield, gap=device["slab_width_um"], pitch=pnc_pitch)
+    slab = partial(phononic_shield, slab_width=device["slab_width_um"], pitch=pnc_pitch)
 
     return partial(
         resonator,
@@ -95,7 +97,7 @@ def device_resonator(device, pnc_pitch=1.0):
         phononic_shield_spec=slab,
         phononic_shield_bend_spec=slab,
         phononic_shield_coupler_spec=slab,
-        phononic_cap_spec=partial(phononic_cap, gap=device["slab_width_um"]),
+        phononic_cap_spec=partial(phononic_cap, slab_width=device["slab_width_um"]),
     )
 
 
@@ -175,7 +177,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=partial(
                             mzi,
                             distance=130,
@@ -230,7 +232,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=None,
                         ports=("o2", "o1"),
                         bend_kwargs=dict(radius=60),
@@ -263,7 +265,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=partial(
                             ring_point,
                             width=1.0,
@@ -297,7 +299,7 @@ def resonator_pair_chip(
 
     return c
 
-from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
+from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
 def pnc_tests():
@@ -381,11 +383,11 @@ if True:
 
         if name in ["S500_Qe10000", "S500_Qe500"]:
             # print()
-            dev.write_gds(f"gds/2607_harq_duv_{name}.gds")    # Monitor patterns with all patterns together.
+            dev.write_gds(os.path.join(GDS, f"2607_harq_duv_{name}.gds"))    # Monitor patterns with all patterns together.
 
         row, column = divmod(i+3, PAIR_COLUMNS)
         fin.add_ref(
-            asml_metadata(dev, name, layer=Layers.metal1)
+            Reticle.metadata(dev, name, layer=Layers.metal1)
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
@@ -400,7 +402,7 @@ if True:
 
     row, column = divmod(12, PAIR_COLUMNS)
     fin.add_ref(
-        asml_metadata(dev, "WG", layer=Layers.wg)
+        Reticle.metadata(dev, "WG", layer=Layers.wg)
     ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
@@ -416,20 +418,20 @@ if True:
 
         row, column = divmod(i, PAIR_COLUMNS)
         fin.add_ref(
-            asml_metadata(dev, f"PnC_P{p}", layer=Layers.wg_doubleetch)
+            Reticle.metadata(dev, f"PnC_P{p}", layer=Layers.wg_doubleetch)
         ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
 
 
 # Photonic tests
 fin.add_ref(
-    asml_metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch)
+    Reticle.metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch)
 ).move((0, -13000))
 
 
 # PhC
 if True:
-    phc = import_gds("gds/2603_phc_sin_250.v3.gds").rotate(90)
-    phc = asml_metadata(phc, "PhC", layer=(1,0))
+    phc = import_gds(os.path.join(GDS, "2603_phc_sin_250.v3.gds")).rotate(90)
+    phc = Reticle.metadata(phc, "PhC", layer=(1,0))
 
     y = 13000. - 1750. - 250.
     fin.add_ref(phc).move((3500., y))
@@ -437,13 +439,13 @@ if True:
 
 # Loss
 if True:
-    loss = import_gds("gds/2607_loss.gds")
-    loss = asml_metadata(loss, "Loss_neg", layer={Layers.wg, Layers.label})
+    loss = import_gds(os.path.join(GDS, "2607_loss.gds"))
+    loss = Reticle.metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
 
     fin.add_ref(loss).move((500., 9500))
 
-    loss = import_gds("gds/2607_loss_pos.gds")
-    loss = asml_metadata(loss, "Loss_pos", layer=Layers.wg)
+    loss = import_gds(os.path.join(GDS, "2607_loss_pos.gds"))
+    loss = Reticle.metadata(loss, "Loss_pos", layer=Layers.wg)
 
     # fin.add_ref(loss).move((0., 7500))
     fin.add_ref(loss).move((9500., 9500))
@@ -453,5 +455,5 @@ if True:
 # ).move((0, 20000.))
 
 if True:
-    save_asml_mask(fin, "gds/2607_harq_duv.gds", name="2607_harq")
-    # save_asml_mask(fin, "gds/2607_harq_duv_compiled.gds", name="2607_harq", compile=True)
+    Reticle.write_gds(fin, os.path.join(GDS, "2607_harq_duv.gds"), name="2607_harq")
+    # Reticle.write_gds(fin, os.path.join(GDS, "2607_harq_duv_compiled.gds"), name="2607_harq", compiled=True)

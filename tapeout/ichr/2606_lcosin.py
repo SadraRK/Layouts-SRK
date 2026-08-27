@@ -5,6 +5,7 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core import GDS
 from layout.core.routing import extend
 
 import gdsfactory as gf
@@ -47,12 +48,12 @@ def pad():
     return c
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0] + f".v{version}"
+name = __file__.split(os.sep)[-1].split(".")[0] + f".v{version}"
 print(name)
 gds = gf.Component("TOP")
 fin = gf.Component("TOP2")
 fname = name
-fname_out = "gds/" + fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 
 width_center = 4.3

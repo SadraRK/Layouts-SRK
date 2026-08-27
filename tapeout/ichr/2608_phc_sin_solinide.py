@@ -7,16 +7,17 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
 
+from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
 
 from layout.core.routing import route0, extend, route, bend_towards
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, test_grating
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 from layout.core.text import text
 from layout.core.logos import get_harq
 
-from layout.components.cavities import cavity_bank, edge_cavity, get_modified_cavity, cavity_resolution_test
+from layout.resonators.phc import cavity_bank, edge_cavity, get_modified_cavity, cavity_resolution_test
 
 from cavitypipeline.cavity import Cavity #, Cavity_Tidy
 
@@ -97,10 +98,10 @@ def get_cavity_res_test(holes, width, gaps, name="cavity_test", layer=(1, 0)):
 
 if __name__ == "__main__":
     # Setup
-    name = __file__.split("/")[-1].split(".")[0]
+    name = __file__.split(os.sep)[-1].split(".")[0]
     print(name)
 
-    fname = os.path.join(os.path.dirname(__file__), '..', '..', 'gds', f"{name}.gds")
+    fname = os.path.join(GDS, f"{name}.gds")
 
     fin = gf.Component("TOP")
     # Cavities
@@ -115,11 +116,11 @@ if __name__ == "__main__":
     for i, design in enumerate(designs):
         fin.add_ref(
             cavity_bank(
-                cavity=partial(
+                cavity_spec=partial(
                     get_modified_cavity,
                     class_name=design,
                 ),
-                edge_mapping=partial(
+                edge_mapping_spec=partial(
                     edge_cavity,
                     waveguide_x=70
                 ),

@@ -328,11 +328,6 @@ class TestInstalledMethods:
             assert isinstance(p.position, np.ndarray)
             np.testing.assert_allclose(q.position - p.position, (100, 50))
 
-        with subtests.test("bend_to is bend_towards"):
-            a = p.bend_to(orientation=90)
-            b = bend_towards(p, orientation=90)
-            np.testing.assert_allclose(a.center, b.center)
-
         with subtests.test("intersect"):
             np.testing.assert_allclose(p.intersect(q), get_intersection(p, q))
 
@@ -367,6 +362,9 @@ class TestInstalledMethods:
             assert _poly_count(c) > 1         # route geometry actually placed
             free = route_to(a, b, method="ata", radius=100)  # dry: no placement
             assert free.pathlength == pytest.approx(end.pathlength)
+            off = a.route_to(b, method="ata", radius=100, add_to_component=False)
+            # A dry run measures the analytic path; a placed one is grid-snapped.
+            assert off.pathlength == pytest.approx(end.pathlength, abs=2 * gf.kcl.dbu)
 
     def test_pathlength_accumulates_on_info(self, subtests):
         with subtests.test("extend and bends accumulate, dry run"):

@@ -7,12 +7,13 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.core.logos import get_cal
 
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -54,4 +55,4 @@ for i in range(3):
         q = q.extend(500, add_to_component=fin, new_width=3)
         q = q.extend(1000, add_to_component=fin, new_width=3)
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))

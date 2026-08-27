@@ -39,8 +39,12 @@ def lines_n_gaps(
         Extra width added to features, in um.
     padding : float
         Line thickness (vertical extent) of each drawn feature, in um.
-    layer, label_layer : Layer
-        Geometry and text layers.
+    support : float
+        Vertical ribs joining the segment ends, drawn from the centre line out
+        to ``support * (steps + 1) * s``; ``+1``/``-1`` selects up/down and
+        ``0`` omits them.
+    layer : Layer
+        Geometry and text layer.
     """
     c = gf.Component()
     w, g, basezeno, zeno = padding, 0.5, length / 2, 5
@@ -52,8 +56,7 @@ def lines_n_gaps(
             c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
 
     def text_(t, pos):
-        # Drop only a leading "0" ("0.50" -> ".50", the legacy C++ str+1
-        # rendering) — labels >= 1 ("1.00") keep their first digit.
+        # Labels drop a leading "0" ("0.50" -> ".50"); "1.00" keeps its digit.
         c.add_ref(
             text(text=t.removeprefix("0"), size=s, layer=layer, justify="left")
         ).move(pos)
@@ -62,7 +65,7 @@ def lines_n_gaps(
     for i in range(1, steps + 1):
         x = -length/2
         for j in range(0, zeno):
-            x2 = x + (20 if j == -1 else basezeno / 2**j)
+            x2 = x + basezeno / 2**j
             if sep:
                 rect((x2, -i * s + gap / 2), (x, -i * s - gap / 2))
                 rect((x2, -i * (s + dw) - gap / 2), (x, -i * (s + dw) - w - gap / 2))
@@ -97,7 +100,7 @@ def lines_n_gaps(
         x = -length/2
         rect((x-g, 0), (x, y))
         for j in range(0, zeno):
-            x2 = x + (20 if j == -1 else basezeno / 2**j)
+            x2 = x + basezeno / 2**j
             rect((x2, 0), (x2+g, y))
             x = x2 + g
 

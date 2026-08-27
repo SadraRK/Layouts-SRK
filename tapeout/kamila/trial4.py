@@ -5,25 +5,28 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core import GDS
 from layout.core.markers import marker_ebl, calipermarker, calipermarker_array
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
-from layout.components.ppln import ppln_electrode_2layer, ppln_electrode
+from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from layout.devices.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
+from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent
+from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
+from layout.nonlinear.ppln import ppln_electrode_2layer, ppln_electrode
 
 import gdsfactory as gf
 gf.gpdk.PDK.activate()
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 shape = (1.5e4, 1.5e4) # where we will cleave (boundaries at +/- 7500)
 
 ec_width = 3
@@ -66,7 +69,7 @@ def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
 
 chip = gf.Component("TOP")
 fname = name
-fname_out = "tapeout/kamila/gds/" + fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 # Pattern outline
 chip.add_ref(gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0,0)))

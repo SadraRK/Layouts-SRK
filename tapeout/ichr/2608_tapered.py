@@ -7,28 +7,29 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.routing import connect, bend_circular
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import test_grating
-from layout.components.couplers import directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.tapered import (
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.coupling.tapered import (
     tapered_fiber_device,
     tapered_fiber_test,
     tapered_fiber_coupler,
     tapered_fiber_3d,
-    tapered_fiber_linear
+    tapered_fiber_linear,
 )
 
 
 ### Setup and fiducials
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -290,7 +291,7 @@ if True:
                     )
 
             fin.add_ref(
-                test_grating(
+                connect_grating_couplers(
                     device_spec=partial(
                         racetrack,
                         length=3200,
@@ -316,7 +317,7 @@ for i, (key, value) in enumerate(couplers.items()):
         )
     ).move((7500-150+700*i, 450))
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))
 
 
 fin2 = gf.Component(name + "_test")
@@ -350,4 +351,4 @@ for j, o in enumerate([-.05, 0, .05]):
             )
         ).move(((i-1)*700-50, 700*(j-1)))
 
-fin2.write_gds(f"gds/{name}_test.gds")
+fin2.write_gds(os.path.join(GDS, f"{name}_test.gds"))

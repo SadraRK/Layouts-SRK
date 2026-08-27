@@ -72,11 +72,8 @@ class TestQrcodes:
             assert _label_count(qrcode(data="qr_label_abc", scale=2, layer=Layers.wg)) > 0
 
         with subtests.test("d= stamp matches the placed matrix dimension"):
-            # Regression: the dimension used to be probed on a base64 payload
-            # while the plain payload was placed, stamping d= ~10% too large —
-            # a scale error for any camera-calibration reader.
             scale = 5
-            data = get_coordinate_qrcode_data(coordinate=(3000, -3000), scale=scale,
+            data = get_coordinate_qrcode_data(scale=scale,
                                               pattern_name="dim_check")
             c = qrcode(data=data, scale=scale, layer=Layers.label)
             label = next(t for t in _label_texts(c) if t.startswith("__qr__"))
@@ -90,18 +87,16 @@ class TestQrcodes:
             assert a is b
 
     def test_get_coordinate_qrcode_data(self, subtests):
-        # The 2026-07 "QR compression" payload: pattern name + unique n=
-        # counter + s= scale + d= dimension + v= version. The coordinate is
-        # no longer encoded — readers recover position from the GDS label /
-        # the n= index.
+        # Payload: pattern name + unique n= counter + s= scale + d= dimension
+        # + v= version. Position comes from the GDS label, indexed by n=.
         with subtests.test("returns string"):
-            assert isinstance(get_coordinate_qrcode_data(coordinate=(0, 0)), str)
+            assert isinstance(get_coordinate_qrcode_data(), str)
 
         with subtests.test("contains pattern name"):
-            assert "MyPattern" in get_coordinate_qrcode_data(coordinate=(0, 0), pattern_name="MyPattern")
+            assert "MyPattern" in get_coordinate_qrcode_data(pattern_name="MyPattern")
 
         with subtests.test("contains counter, scale and version keys"):
-            result = get_coordinate_qrcode_data(coordinate=(10, 20), scale=7)
+            result = get_coordinate_qrcode_data(scale=7)
             assert "n=" in result and "s=7" in result and "v=" in result
 
         with subtests.test("counter increments per call"):
@@ -110,7 +105,7 @@ class TestQrcodes:
             assert n2 == n1 + 1
 
         with subtests.test("contains dimension placeholder"):
-            assert "d=??" in get_coordinate_qrcode_data(coordinate=(0, 0))
+            assert "d=??" in get_coordinate_qrcode_data()
 
     def test_add_coordinate_qrcode(self, subtests):
         with subtests.test("adds geometry to parent"):

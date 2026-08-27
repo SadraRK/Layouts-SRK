@@ -9,9 +9,10 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.markers import calipermarker
 from layout.core.layers import Layers
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
+from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
 
 gf.gpdk.PDK.activate()
 
@@ -66,10 +67,10 @@ def device_pairs(devices, ground_widths=(1., 15.)):
 
 fin = gf.Component("BASE")
 
-real = 2
+real = 1
 
 def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
-    gds_path=f"gds/2608_harq_duv_{name}.gds"
+    gds_path=os.path.join(GDS, f"2608_harq_duv_{name}.gds")
     if real and not os.path.exists(gds_path):
         print(f"Could not find {gds_path}, please run the generating file.")
         real = False
@@ -94,7 +95,7 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
         #     position=(0, 0),
         # )
 
-    dev1 = asml_metadata(dev, name, layer=layer, shrink=shrink)
+    dev1 = Reticle.metadata(dev, name, layer=layer, shrink=shrink)
 
     # print(dev1)
 
@@ -136,63 +137,66 @@ if True:
 
 # PnC tests
 if real:
-    pnc_tests = import_gds("gds/2608_harq_duv_PnC_tests.gds")#.rotate(90)
+    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))#.rotate(90)
 else:
     pnc_tests = (14000, 1000)
 fin.add_ref(
-    asml_metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)
+    Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)
 ).move((0, 13300))
 
 
 # PhC
-if real:
-    phc1 = import_gds("gds/2603_phc_sin_250.v4.gds")#.rotate(90)
-    phc2 = import_gds("gds/2608_phc_sin_250.gds")#.rotate(90)
-else:
-    phc1 = (5000, 3000)
-    phc2 = (5000, 3000)
-phc1 = asml_metadata(phc1, "PhC_old", layer=(1,0))
-phc2 = asml_metadata(phc2, "PhC_new", layer=(1,0))
+try:
+    if real:
+        phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))#.rotate(90)
+        phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))#.rotate(90)
+    else:
+        phc1 = (5000, 3000)
+        phc2 = (5000, 3000)
+    phc1 = Reticle.metadata(phc1, "PhC_old", layer=(1,0))
+    phc2 = Reticle.metadata(phc2, "PhC_new", layer=(1,0))
+    # y = 13000. - 1750. - 250.
+    fin.add_ref(phc1).move((3500., -13000+1300))
+    fin.add_ref(phc2).rotate(-90).move((0., 8300))
+except:
+    pass
 
-# y = 13000. - 1750. - 250.
-fin.add_ref(phc1).move((3500., -13000+1300))
-fin.add_ref(phc2).rotate(-90).move((0., 8300))
 
 # Loss
 if real:
-    loss = import_gds("gds/2608_loss.gds")
-    loss_pos = import_gds("gds/2608_loss_pos.gds")
+    loss = import_gds(os.path.join(GDS, "2608_loss.gds"))
+    loss_pos = import_gds(os.path.join(GDS, "2608_loss_pos.gds"))
 else:
     loss = (2000, 3000)
     loss_pos = (2000, 3000)
 
-loss = asml_metadata(loss, "Loss_neg", layer={Layers.wg, Layers.label})
+loss = Reticle.metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
 fin.add_ref(loss).move((0, -8000+1300))
 
-loss_pos = asml_metadata(loss_pos, "Loss_pos", layer=Layers.wg)
+loss_pos = Reticle.metadata(loss_pos, "Loss_pos", layer=Layers.wg)
 # fin.add_ref(loss).move((0., 7500))
 # fin.add_ref(loss).move((0, -5000+1300))
 fin.add_ref(loss_pos).move((7000, -5000+1300-8000))
 
 # YFA
 if real:
-    yfa = import_gds("gds/2608_yfa_duv.gds")
+    yfa = import_gds(os.path.join(GDS, "2608_yfa_duv.gds"))
 else:
     yfa = (2000, 11000)
 
-yfa = asml_metadata(yfa, "YFA", layer={Layers.wg, Layers.label})
+yfa = Reticle.metadata(yfa, "YFA", layer=[Layers.wg, Layers.label])
 fin.add_ref(yfa).move((0, 300))
 
 # Tapered
 if True:
-    tapered = import_gds("gds/2608_tapered.gds")
-    tapered2 = import_gds("gds/2608_tapered_test.gds")
+    tapered = import_gds(os.path.join(GDS, "2608_tapered.gds"))
+    tapered2 = import_gds(os.path.join(GDS, "2608_tapered_test.gds"))
 else:
     tapered = (22000, 2000)
     tapered2 = (2000, 2000)
-tapered = asml_metadata(tapered, "Tapered", layer={Layers.wg, Layers.label}, shrink=(20e3, 4e3))
+tapered = Reticle.metadata(tapered, "Tapered", layer=[Layers.wg, Layers.label], shrink=(20e3, 4e3))
 fin.add_ref(tapered).move((0, -9500+300))
-tapered2 = asml_metadata(tapered2, "Tapered_Test", layer=Layers.wg, shrink=(40e3, 40e3))
+tapered2 = Reticle.metadata(tapered2, "Tapered_Test", layer=Layers.wg, shrink=(40e3, 40e3))
 fin.add_ref(tapered2).move((9000, -9500+300-2000))
 
 @gf.cell
@@ -224,14 +228,14 @@ def single_marker(marker=True):
     return c
 
 if True:
-    marker = asml_metadata(single_marker(marker=True), name="2608_harq_marker")
+    marker = Reticle.metadata(single_marker(marker=True), name="2608_harq_marker")
     fin.add_ref(marker).move((-10e3, -11200))
-    marker2 = asml_metadata(single_marker(marker=False), name="2608_harq_blank")
+    marker2 = Reticle.metadata(single_marker(marker=False), name="2608_harq_blank")
     fin.add_ref(marker2).move((0, 11800))
 
 if True:
 
     if real == 2:
-        save_asml_mask(fin, "gds/2608_harq_duv_compiled.gds", name="2608_harq", compile=True)
+        Reticle.write_gds(fin, os.path.join(GDS, "2608_harq_duv_compiled.gds"), name="2608_harq", compiled=True)
     else:
-        save_asml_mask(fin, "gds/2608_harq_duv.gds", name="2608_harq")
+        Reticle.write_gds(fin, os.path.join(GDS, "2608_harq_duv.gds"), name="2608_harq")

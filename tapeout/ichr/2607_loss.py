@@ -6,15 +6,17 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
-from layout.components.resonators import ring_point
-from layout.components.testing import sweep, test_grating
+from layout.resonators.rings import ring_point
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
 from layout.core.logos import get_cal, get_mj
 
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -64,7 +66,7 @@ for polarity in ["pos", "neg"]:
     fin.add_ref(
         sweep(
             partial(
-                test_grating,
+                connect_grating_couplers,
                 device_spec=partial(
                     ring_point,
                     width=1.0,
@@ -98,4 +100,4 @@ for polarity in ["pos", "neg"]:
         )
         fin.name = name_
 
-    fin.write_gds(f"gds/{name_}.gds")
+    fin.write_gds(os.path.join(GDS, f"{name_}.gds"))

@@ -5,7 +5,8 @@ import tqdm
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN
+from layout.core import GDS
+from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
 from layout.core.diagnostics import feature_size_test
 from layout.core.text import text
 
@@ -17,12 +18,12 @@ gf.gpdk.PDK.activate()
 gf.config.allow_duplicate_cell_names = True
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0] + f".v{version}"
+name = __file__.split(os.sep)[-1].split(".")[0] + f".v{version}"
 print(name)
 fin = gf.Component("TOP")
 fname = name
-fname_out = "gds/" + fname + ".gds"
-fname_out_compiled = "gds/" + fname + "_compiled.gds"
+fname_out = os.path.join(GDS, fname + ".gds")
+fname_out_compiled = os.path.join(GDS, fname + "_compiled.gds")
 
 shape = (30e3, 20e3)
 shape = ASML_SHAPE_PATTERN
@@ -31,11 +32,11 @@ shape = ASML_SHAPE_PATTERN
 # fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
 
 patterns = [
-    "gds/2606_tfln/testinspired.gds",
-    "gds/2606_tfln/test3DMC.gds",
-    "gds/2606_tfln/testvisiblering.gds",
-    "gds/2606_tfln/testmodulator.gds",
-    "gds/2606_tfln/testgratingcoupler.gds",
+    os.path.join(GDS, "2606_tfln", "testinspired.gds"),
+    os.path.join(GDS, "2606_tfln", "test3DMC.gds"),
+    os.path.join(GDS, "2606_tfln", "testvisiblering.gds"),
+    os.path.join(GDS, "2606_tfln", "testmodulator.gds"),
+    os.path.join(GDS, "2606_tfln", "testgratingcoupler.gds"),
 ]
 positions = [
     (-5e3, 6e3),
@@ -53,5 +54,5 @@ fin.add_ref(feature_size_test())
 fin.add_ref(text("The quick brown fox jumps over the lazy dog 0123456789 @#$%^&*()_+-=~`")).move((0, -10e3))
 
 # gf.kcl.dbu = 0.0001
-save_asml_mask(fin, fname_out, name=name)
-# save_asml_mask(fin, fname_out_compiled, name=name, compile=True)
+Reticle.write_gds(fin, fname_out, name=name)
+# Reticle.write_gds(fin, fname_out_compiled, name=name, compiled=True)

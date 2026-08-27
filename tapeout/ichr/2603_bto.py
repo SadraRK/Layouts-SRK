@@ -4,15 +4,16 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, test_grating
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 @gf.cell
@@ -49,7 +50,7 @@ def grating_tests(array_pitch):
                 j += 1
 
                 dev = c.add_ref(
-                    test_grating(
+                    grating_loopback(
                         grating_spec=partial(grating, bias_period=bias[i], bias_gap=bias[k]),
                         device_spec=partial(ring_point, metal=False, radius=130, bus_length=60, gap=gap_options[j]),
                         reduce_etaloning=reduce_etaloning,
@@ -61,11 +62,11 @@ def grating_tests(array_pitch):
     return c
 
 fnames = [
-    "/Users/i/Documents/GitHub/layout/Yue_BTO_260304_Euler.gds",
+    os.path.join(GDS, "Yue_BTO_260304_Euler.gds"),
 ]
 
 fnames_out = [
-    "/Users/i/Documents/GitHub/layout/Yue_BTO_260304_Euler_ichr_edit.gds",
+    os.path.join(GDS, "Yue_BTO_260304_Euler_ichr_edit.gds"),
 ]
 
 for i, (fname, fname_out) in enumerate(zip(fnames, fnames_out)):

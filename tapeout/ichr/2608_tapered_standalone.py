@@ -7,28 +7,29 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
 from layout.core.routing import connect, bend_circular
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import test_grating
-from layout.components.couplers import directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.tapered import (
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.coupling.tapered import (
     tapered_fiber_device,
     tapered_fiber_test,
     tapered_fiber_coupler,
     tapered_fiber_3d,
-    tapered_fiber_linear
+    tapered_fiber_linear,
 )
 
 
 ### Setup and fiducials
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 gf.gpdk.PDK.activate()
@@ -158,4 +159,4 @@ if True:
     # ).move((0, -350))
 
 
-fin.write_gds(f"gds/{name}.gds")
+fin.write_gds(os.path.join(GDS, f"{name}.gds"))
