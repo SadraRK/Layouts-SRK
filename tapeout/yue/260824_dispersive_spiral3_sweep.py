@@ -1,22 +1,26 @@
+
+
 import os
-import runpy
+import sys
 from pathlib import Path
+
+# Direct execution adds only ``tapeout/yue`` to sys.path. Add the repository
+# root so the shared ``layout`` package can be imported without installation.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import gdsfactory as gf
 
+
+from layout.components.coiled import (
+    coiled_same_x_facets as spiral_with_same_x_facets,
+)
 from layout.core.layers import Layers
 from layout.core.paths import GDS
 
 
 gf.gpdk.PDK.activate()
-
-# The reusable same-x spiral file starts with digits, so load its factory by
-# path instead of importing it as a normal Python module.
-_same_x_namespace = runpy.run_path(
-    str(Path(__file__).with_name("260824_dispersive_spiral3_same_x.py")),
-    run_name="same_x_spiral_component",
-)
-spiral_with_same_x_facets = _same_x_namespace["spiral_with_same_x_facets"]
 
 
 @gf.cell

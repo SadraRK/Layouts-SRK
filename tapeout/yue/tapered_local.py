@@ -28,21 +28,43 @@ def tapered_fiber_linear(
     width1=.5,
     width2=.2,
     taper_length=None,
+    smooth=False,
 ):
-    """Just the part that couples with the fiber: a linear taper from *width1* to
-    *width2*, padded out to *length*.
+    """The part that couples with the fiber, tapered from *width1* to *width2*.
 
     *taper_length* defaults to the whole *length*; anything shorter puts the balance into
-    a straight at *width1* behind ``o1``.
+    a straight at *width1* behind ``o1``. Set *smooth* to use gdsfactory's sine
+    cross-section taper, whose zero-slope endpoints join straight sections and
+    the reshaped tether neck without a boundary kink.
     """
     c = gf.Component()
 
     if taper_length is None:
         taper_length = length
 
-    taper = c.add_ref(
-        gf.components.taper(length=taper_length, width1=width1, width2=width2, layer=Layers.wg)
-    )
+    if smooth:
+        cross_section1 = gf.cross_section.cross_section(
+            width=width1,
+            layer=Layers.wg,
+        )
+        cross_section2 = gf.cross_section.cross_section(
+            width=width2,
+            layer=Layers.wg,
+        )
+        taper_component = gf.components.taper_cross_section_sine(
+            cross_section1=cross_section1,
+            cross_section2=cross_section2,
+            length=taper_length,
+        )
+    else:
+        taper_component = gf.components.taper(
+            length=taper_length,
+            width1=width1,
+            width2=width2,
+            layer=Layers.wg,
+        )
+
+    taper = c.add_ref(taper_component)
     p = taper.ports["o1"]
     q = taper.ports["o2"]
 
@@ -113,7 +135,7 @@ def tapered_fiber_coupler(
     center_straight_length=10,
     full_etch=False,
     label="1550",
-    label2="test",
+    label2="",
 ):
     """
     Tapered fiber coupler plus mode converter, with glue spots, alignment ticks
@@ -255,8 +277,8 @@ def tapered_fiber_coupler(
 
     # Logos
     x = taper.ports["o2"].center[0] / 2
-    c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
-    c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
+    #c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
+    #c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
 
     # Text
     for x, layer, size in zip(
@@ -855,13 +877,9 @@ def tapered_fiber_inout(
     if tether_spec is not None:
         for port in outer_ports:
             tether = c.add_ref(tether_spec())
-            tether.connect(
-                "o1",
-                port,
-                # The facet port is wider than the extracted 0.2 um tether
-                # endface, but their endpoint centers and orientations align.
-                allow_width_mismatch=True,
-            )
+            # Keep this strict: the swept taper endpoint and the reshaped
+            # tether face must have the same physical width.
+            tether.connect("o1", port)
 
     if extra_rectangle_size is not None:
         rectangle_length, rectangle_width = extra_rectangle_size

@@ -489,12 +489,15 @@ def ring_point(
     gap: float = 0.7,
     bus_width: float = 0.8,
     bus_length: float = 150,
+    bus_x_offset: float = 0,
     metal: float = 0,
     metal_angle: float = 360,
     metal_width: float = 0.5,
 ):
     r"""Circular ring of *radius* point-coupled across *gap* to a straight bus running
     north-south down its west side, with bus ports ``o1`` (north) and ``o2`` (south).
+    ``bus_x_offset`` translates only the bus waveguide in x; components routed
+    to its ports follow the shift while the circular ring remains fixed.
 
     *metal* optionally adds an electrode over *metal_angle* degrees of the ring: a
     positive value draws a single track of that width centered on the guide, a negative
@@ -553,9 +556,12 @@ def ring_point(
         gf.Section(width=bus_width, offset=0, layer=Layers.wg),
     ])
 
-    bus = c.add_ref(gf.components.straight(length=bus_length, width=bus_width, cross_section=cs))
+    # ``cs`` already contains ``bus_width``; passing width again is redundant
+    # and newer gdsfactory versions warn that it is ignored.
+    bus = c.add_ref(gf.components.straight(length=bus_length, cross_section=cs))
     # bus.movex(-bus_length/2)
     bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
+    bus.movex(bus_x_offset)
 
     # c.add_ports(bus.ports)
     for i, y in enumerate([bus.ymax, bus.ymin]):

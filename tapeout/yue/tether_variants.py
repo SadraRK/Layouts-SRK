@@ -1,8 +1,10 @@
 """Reusable gdsfactory components for the four tethers in tether_variants.gds.
 
-Every component is translated so its 200 nm connection endface is centered at
-(0, 0).  Port ``o1`` points to the right (orientation=0 degrees), allowing the
-component to be attached directly with ``reference.connect``.
+Every source polygon is translated so its native 200 nm endface is centered at
+(0, 0). The end of the imported tether itself is smoothly reshaped to the
+requested connection width; no extra taper is appended outside the source
+geometry. Port ``o1`` points right, allowing direct attachment with
+``reference.connect``.
 """
 
 from __future__ import annotations
@@ -14,11 +16,13 @@ import gdsfactory as gf
 from extract_layer2_gdsfactory import read_layer_polygons
 
 
-DEFAULT_SOURCE_GDS = Path(
-    "/Users/yuyue/Documents/Projects/Quantum transduction/papers/tether_variants.gds"
+DEFAULT_SOURCE_GDS = (
+    Path(__file__).resolve().parents[2] / "gds" / "tether_variants.gds"
 )
 DEFAULT_LAYER = (2, 0)
 PORT_WIDTH = 0.2
+DEFAULT_CONNECTION_TAPER_LENGTH = 10.0
+MAX_CONNECTION_BLEND_FRACTION = 0.45
 
 
 def _tether_variant(
@@ -28,6 +32,8 @@ def _tether_variant(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ) -> gf.Component:
     """Build one exact tether polygon from the source GDS.
 
@@ -38,6 +44,13 @@ def _tether_variant(
         length_scale: Legacy pad scale. Must equal ``width_scale``.
         width_scale: Legacy pad scale. Must equal ``length_scale``.
         pad_scale: Uniform scale applied rigidly to the far pad in both axes.
+        connection_width: Width presented to the adjoining optical taper.
+        connection_taper_length: Maximum distance, measured inward from the
+            connection face, over which a narrower connection is blended back
+            to the native tether shape. The actual distance is capped at 45
+            percent of the tether length so compact variants retain their pad
+            geometry. Wider connections instead widen the native tether so it
+            never falls below ``connection_width``.
     """
     if variant not in (1, 2, 3, 4):
         raise ValueError(f"variant must be 1, 2, 3, or 4; got {variant}")
@@ -50,6 +63,14 @@ def _tether_variant(
         pad_scale = length_scale
     if pad_scale <= 0:
         raise ValueError("pad_scale must be positive")
+    if connection_width <= 0:
+        raise ValueError("connection_width must be positive")
+    if connection_taper_length < 0:
+        raise ValueError("connection_taper_length must be non-negative")
+    if connection_width < PORT_WIDTH and connection_taper_length == 0:
+        raise ValueError(
+            "connection_taper_length must be positive for a narrower connection"
+        )
 
     _cell_name, polygons = read_layer_polygons(source_gds, layer_number=2)
     if len(polygons) != 4:
@@ -75,9 +96,9 @@ def _tether_variant(
             f"expected {PORT_WIDTH:g} um"
         )
 
-    # Keep the waveguide-side tether and its 0.2 um endface unchanged. Scale
-    # the far pad rigidly about the pad's own center so tilted features retain
-    # their angle and aspect ratio. Only the neck transition is interpolated.
+    # Scale the far pad rigidly about the pad's own center so tilted features
+    # retain their angle and aspect ratio. Only the pad transition and the
+    # short connection-side neck are interpolated.
     tether_length = x_port - min(x for x, _y in source_points)
     if tether_length <= 0:
         raise ValueError(f"Variant {variant} has zero or negative tether length")
@@ -104,7 +125,28 @@ def _tether_variant(
         min(y for _x, y in pad_points) + max(y for _x, y in pad_points)
     ) / 2
 
-    def scale_pad_point(x: float, y: float) -> tuple[float, float]:
+    blend_length = min(
+        connection_taper_length,
+        MAX_CONNECTION_BLEND_FRACTION * tether_length,
+    )
+    connection_scale = connection_width / PORT_WIDTH
+
+    def reshape_point(x: float, y: float) -> tuple[float, float]:
+        # Reshape the source polygon itself instead of placing a second taper
+        # beyond it. At the port, both endface vertices therefore have the
+        # exact requested width. Smoothstep gives zero slope at both ends of
+        # the blend and rejoins the untouched source outline tangentially.
+        distance_from_port = x_port - x
+        if (
+            connection_width < PORT_WIDTH
+            and blend_length > 0
+            and distance_from_port < blend_length
+        ):
+            u = max(0.0, min(1.0, distance_from_port / blend_length))
+            neck_weight = u * u * (3.0 - 2.0 * u)
+            local_scale = connection_scale + (1.0 - connection_scale) * neck_weight
+            y = y_port + local_scale * (y - y_port)
+
         u = normalized_distance(x)
         t = (u - transition_start) / (pad_start - transition_start)
         t = max(0.0, min(1.0, t))
@@ -119,17 +161,53 @@ def _tether_variant(
             y_scaled - y_port,
         )
 
-    points = [scale_pad_point(x, y) for x, y in source_points]
+    points = [reshape_point(x, y) for x, y in source_points]
 
     component = gf.Component()
     component.add_polygon(points, layer=layer)
+
+    if connection_width > PORT_WIDTH:
+        # A requested connection wider than the native 0.2 um neck must not
+        # taper back down to 0.2 um inside the tether. Dilating the imported
+        # tether by half the width difference raises every native minimum to
+        # the requested width while preserving its original centerline. Crop
+        # the right side back to x=0 so the connection face stays fixed and
+        # remains exactly ``connection_width`` wide.
+        offset = (connection_width - PORT_WIDTH) / 2
+        component.offset(layer=layer, distance=offset, corner_mode=2)
+
+        x_min = min(x for x, _y in points) - offset - 1.0
+        y_min = min(y for _x, y in points) - offset - 1.0
+        y_max = max(y for _x, y in points) + offset + 1.0
+        clip = gf.Component()
+        clip.add_polygon(
+            [(x_min, y_min), (0.0, y_min), (0.0, y_max), (x_min, y_max)],
+            layer=layer,
+        )
+        cropped = gf.boolean(
+            component,
+            clip,
+            operation="and",
+            layer=layer,
+            layer1=layer,
+            layer2=layer,
+        )
+        component = gf.Component()
+        component.add_ref(cropped)
+        component.flatten()
+
     component.add_port(
         name="o1",
         center=(0.0, 0.0),
-        width=PORT_WIDTH,
+        width=connection_width,
         orientation=0,
         layer=layer,
         port_type="optical",
+    )
+    component.info["native_connection_width"] = PORT_WIDTH
+    component.info["connection_width"] = float(connection_width)
+    component.info["connection_blend_length"] = float(
+        blend_length if connection_width < PORT_WIDTH else 0.0
     )
     return component
 
@@ -141,9 +219,14 @@ def tether_1(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ) -> gf.Component:
     """Variant 1: compact, vertically symmetric tether."""
-    return _tether_variant(1, layer, source_gds, length_scale, width_scale, pad_scale)
+    return _tether_variant(
+        1, layer, source_gds, length_scale, width_scale, pad_scale,
+        connection_width, connection_taper_length,
+    )
 
 
 @gf.cell
@@ -153,9 +236,14 @@ def tether_2(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ) -> gf.Component:
     """Variant 2: split/forked tether."""
-    return _tether_variant(2, layer, source_gds, length_scale, width_scale, pad_scale)
+    return _tether_variant(
+        2, layer, source_gds, length_scale, width_scale, pad_scale,
+        connection_width, connection_taper_length,
+    )
 
 
 @gf.cell
@@ -165,9 +253,14 @@ def tether_3(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ) -> gf.Component:
     """Variant 3: broad curved single-arm tether."""
-    return _tether_variant(3, layer, source_gds, length_scale, width_scale, pad_scale)
+    return _tether_variant(
+        3, layer, source_gds, length_scale, width_scale, pad_scale,
+        connection_width, connection_taper_length,
+    )
 
 
 @gf.cell
@@ -177,9 +270,14 @@ def tether_4(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ) -> gf.Component:
     """Variant 4: narrow curved single-arm tether."""
-    return _tether_variant(4, layer, source_gds, length_scale, width_scale, pad_scale)
+    return _tether_variant(
+        4, layer, source_gds, length_scale, width_scale, pad_scale,
+        connection_width, connection_taper_length,
+    )
 
 
 TETHER_FACTORIES = {
@@ -199,6 +297,8 @@ def add_tether_connected(
     length_scale: float = 1.0,
     width_scale: float = 1.0,
     pad_scale: float | None = None,
+    connection_width: float = PORT_WIDTH,
+    connection_taper_length: float = DEFAULT_CONNECTION_TAPER_LENGTH,
 ):
     """Add a selected tether to ``parent`` and connect its ``o1`` port.
 
@@ -217,6 +317,8 @@ def add_tether_connected(
             length_scale=length_scale,
             width_scale=width_scale,
             pad_scale=pad_scale,
+            connection_width=connection_width,
+            connection_taper_length=connection_taper_length,
         )
     )
     reference.connect("o1", current_port)
