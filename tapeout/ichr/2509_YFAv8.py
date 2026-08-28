@@ -4,19 +4,21 @@ from functools import partial
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.markers import marker_ebl
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
 from layout.core.logos import get_cal, get_mj
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test, recycler
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, grating_loopback
+from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from layout.devices.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
+from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent
+from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test, recycler
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 import gdsfactory as gf
 
@@ -115,10 +117,10 @@ def YFAv8(version="qswitch", multi=False):
             qsw.center,
         )
 
-        p_in = qsw.ports["in"]
+        p_in = qsw.ports["o1"]
         p_in = bend_north(p_in, add_to_component=c)
 
-        p_out = qsw.ports["out"]
+        p_out = qsw.ports["o2"]
         p_out = bend_south(p_out, add_to_component=c)
         p_out = extend(p_out, distance=200, add_to_component=c)
         p_out = bend_east(p_out, add_to_component=c)
@@ -174,8 +176,8 @@ def YFAv8(version="qswitch", multi=False):
         c.add_ref(coplanar_pads()).connect("rf1", p)
 
         # Optical in
-        p_ul = am2.ports["ul"]
-        p_ll = am2.ports["ll"]
+        p_ul = am2.ports["o4"]
+        p_ll = am2.ports["o3"]
 
         p_ul = bend_towards(p_ul, 240, add_to_component=c)
         p_ll = bend_towards(p_ll, 240, add_to_component=c)
@@ -194,8 +196,8 @@ def YFAv8(version="qswitch", multi=False):
         route0(c, p_ll, p_ll_target, routing_width=routing_width)
 
         # Optical out
-        p_ur = am2.ports["ur"]
-        p_lr = am2.ports["lr"]
+        p_ur = am2.ports["o2"]
+        p_lr = am2.ports["o1"]
 
         p_ur = bend_south(p_ur, add_to_component=c)
         p_lr = bend_south(p_lr, add_to_component=c)
@@ -242,7 +244,7 @@ def YFAv8(version="qswitch", multi=False):
         bragg.mirror_x(x0=0)
     dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
     bragg.move("o1", (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
-    route0(c, bragg.ports["o2"], timelens.ports["OUT"], taper_length=200, routing_width=routing_width)
+    route0(c, bragg.ports["o2"], timelens.ports["o2"], taper_length=200, routing_width=routing_width)
 
         # route0(c, bragg.ports["o1"], c1.ports["wg2"])
 
@@ -371,7 +373,7 @@ def YFAv8(version="qswitch", multi=False):
                     route0(
                         c,
                         port_out,
-                        bend_north(test_pulsed.ports["i1"], add_to_component=c),
+                        bend_north(test_pulsed.ports["o3"], add_to_component=c),
                         taper_length=taper_length
                     )
 

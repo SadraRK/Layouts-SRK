@@ -6,11 +6,11 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, grating_loopback
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 
 name = __file__.split(os.sep)[-1].split(".")[0]

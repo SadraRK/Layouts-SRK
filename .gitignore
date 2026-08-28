@@ -9,6 +9,7 @@
 *.csv
 # *.json
 *.gds
+gds/*.txt
 *~
 results/
 !layout/core/logos/*

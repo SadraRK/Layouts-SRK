@@ -22,7 +22,7 @@ from layout.components.meanders import (
     interleaved_width_length_euler_meander_sweep,
 )
 from layout.core.layers import Layers
-from layout.core.paths import GDS
+from layout.core import GDS
 
 
 gf.gpdk.PDK.activate()

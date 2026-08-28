@@ -7,7 +7,7 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
@@ -17,15 +17,20 @@ from layout.core.ports import Port
 from layout.core.text import text
 
 
-from layout.components.pdk import load_component
-from layout.components.resonators import racetrack
-from layout.components.testing import grating_sweep
-from layout.components.couplers import directional_coupler_straight, directional_coupler_rotated
-from layout.components.interferometers import mzi
-from layout.components.coiled import coiled
-from layout.components.ppln import ppln_electrode
-from layout.components.interferometers import mzi, unbalance_fsr
-from layout.components.tapered import tapered_fiber_3d, tapered_fiber_coupler, tapered_fiber_device, tapered_fiber_linear
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import directional_coupler_straight, directional_coupler_rotated
+from layout.devices.interferometers import mzi
+from layout.devices.coiled import coiled
+from layout.nonlinear.ppln import ppln_electrode
+from layout.devices.interferometers import mzi, unbalance_fsr
+from layout.coupling.tapered import (
+    tapered_fiber_3d,
+    tapered_fiber_coupler,
+    tapered_fiber_device,
+    tapered_fiber_linear,
+)
 
 
 ### Setup and fiducials
@@ -327,7 +332,7 @@ except:
 
 
 # OPOs
-from layout.components.opos import opo, mux_rep
+from layout.resonators.opos import opo, mux_rep
 
 L_unbalance_um = unbalance_fsr(0.02, 1.3)
 x0 = -7e3
@@ -455,7 +460,7 @@ for i in range(3):
                 coupler_spec=partial(
                     mzi,
                     coupler_spec=dc_spec,
-                    type="horizontal-1arm",
+                    arrangement="horizontal-1arm",
                     unbalance_length=L_unbalance_um,
                 ),
                 radius=case["radius"],

@@ -9,22 +9,22 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core.paths import GDS
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
-from layout.core.asml import save_asml_mask, ASML_SHAPE_PATTERN, asml_metadata
 from layout.core.markers import calipermarker_array
 from layout.core.text import text
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating
-from layout.components.interferometers import mzi
-from layout.components.testing import grating_sweep, sweep
-from layout.components.pdk import load_component
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating
+from layout.devices.interferometers import mzi
+from layout.coupling.testing import connect_grating_couplers
+from layout.core.sweep import sweep
+from layout.pdk import load_component
 
-from layout.components.superconducting.transducers import transducer
-from layout.components.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
-from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
+from layout.superconducting.transducers import transducer
+from layout.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
+from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
 
 gf.gpdk.PDK.activate()
 
@@ -184,7 +184,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        grating_sweep,
+                        connect_grating_couplers,
                         device_spec=partial(
                             mzi,
                             coupler_spec=partial(
@@ -192,7 +192,7 @@ def resonator_pair_chip(
                                 # bias_width=bias_width,
                                 # bias_spacing=bias_spacing,
                             ),
-                            type="vertical",
+                            arrangement="vertical",
                             distance=140,
                             unbalance_length=200,
                             unbalance_width=1.0,
@@ -246,7 +246,7 @@ def resonator_pair_chip(
             c.add_ref(
                 sweep(
                     partial(
-                        grating_sweep,
+                        connect_grating_couplers,
                         device_spec=None,
                         grating_spec=gratings[version],
                         ports=("o2", "o1"),
@@ -281,7 +281,7 @@ def resonator_pair_chip(
                 c.add_ref(
                     sweep(
                         partial(
-                            grating_sweep,
+                            connect_grating_couplers,
                             device_spec=partial(
                                 ring_point,
                                 bus_width=0.5,
@@ -318,7 +318,7 @@ def resonator_pair_chip(
 
     return c
 
-from layout.components.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
+from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
 def pnc_tests():

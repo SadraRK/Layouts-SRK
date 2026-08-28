@@ -17,7 +17,7 @@ from layout.components.coiled import (
     coiled_same_x_facets as spiral_with_same_x_facets,
 )
 from layout.core.layers import Layers
-from layout.core.paths import GDS
+from layout.core import GDS
 
 
 gf.gpdk.PDK.activate()

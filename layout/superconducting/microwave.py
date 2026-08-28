@@ -1,0 +1,211 @@
+"""
+Coplanar impedance and Klopfenstein tapers on ``metal1``.
+
+:func:`cpw_impedance` is the quasi-static coplanar model with kinetic inductance;
+:func:`klopfenstein_widths` inverts it into the width profile of a matched taper and
+:func:`klopfenstein_taper` draws that profile, signal and ground, into a bond pad.
+"""
+import numpy as np
+from scipy.special import ellipk
+
+import gdsfactory as gf
+
+from layout.core.layers import Layers
+
+from layout.electrooptics.rf import get_rf_crosssection
+
+
+feed_crosssection = get_rf_crosssection(
+    width=160,  # Sized for NbTiN
+    gap=5.6,
+    ground=150,
+    layer=Layers.metal1,
+)
+
+
+def cpw_impedance(width, gap=5, permittivity=11.7, sheet_inductance=17e-12):
+    r"""
+    Characteristic impedance of a coplanar waveguide, with kinetic inductance.
+
+    Zero-thickness, infinite-ground model with :math:`L_k/\ell = L_s/w` (uniform current
+    in the centre conductor, ignoring the ground return and edge crowding), so
+    :math:`Z_0 = \sqrt{(L_g + L_k)/C}`. Monotonically decreasing in ``width``.
+
+    Parameters
+    ----------
+    width, gap : float OR np.ndarray
+        Centre-conductor width and gap to ground, um.
+    sheet_inductance : float
+        Sheet kinetic inductance :math:`L_s`, H/sq; 0 for a normal metal.
+
+    Returns
+    -------
+    float OR np.ndarray
+        Impedance, ohms.
+    """
+    k = width / (width + 2 * gap)
+    permittivity_eff = (1 + permittivity) / 2
+    impedance = 30 * np.pi / np.sqrt(permittivity_eff) * ellipk(1 - k**2) / ellipk(k**2)
+    velocity = 299792458.0 / np.sqrt(permittivity_eff)
+    return np.sqrt((impedance / velocity + sheet_inductance / (width * 1e-6)) * impedance * velocity)
+
+
+def _phi(u, a, terms=25):
+    r"""Series for :math:`\phi(u, A) = \int_0^u I_1(A\sqrt{1-y^2})/(A\sqrt{1-y^2})\,dy`."""
+    coefficient, integral, total = 1.0, u / 2, u / 2
+    for n in range(1, terms):
+        coefficient *= a**2 / (4 * n * (n + 1))
+        integral = (u / 2 * (1 - u**2) ** n + 2 * n * integral) / (2 * n + 1)
+        total = total + coefficient * integral
+    return total
+
+
+def klopfenstein_widths(
+    length=4500,
+    width=(2.5, 50),
+    ground=(1, 150),
+    gap=5,
+    pad_gap=None,
+    pad=(300, 200),
+    transition_length=100,
+    reflection=0.01,
+    npoints=401,
+    **impedance_kwargs,
+):
+    r"""
+    Width profile of a Klopfenstein CPW impedance taper terminated in a bond pad.
+
+    Impedance endpoints follow from ``width`` through :func:`cpw_impedance`, so the
+    profile can never clamp; the drawn ends sit one ripple :math:`\Gamma_m` inside
+    ``width``, as the endpoint reflections are part of the Klopfenstein cancellation.
+    ``gap`` is constant along the taper proper and opens to ``pad_gap`` over the
+    transition, the ground follows the same normalized profile as the signal and then
+    holds level through the transition and pad.
+
+    Klopfenstein, *Proc. IRE* **44**, 31 (1956), doi:10.1109/JRPROC.1956.274847.
+
+    Parameters
+    ----------
+    length : float
+        Taper length, um, excluding ``transition_length`` and the pad. The default is the
+        shortest length reaching :math:`|S_{21}|^2 \ge 0.9` over 6-8 GHz for these
+        defaults.
+    width, ground : tuple of float
+        Signal and ground widths at the two ends of the taper, um.
+    gap, pad_gap : float
+        Signal-to-ground gap, um, along the taper and at the pad; ``pad_gap=None`` holds
+        ``gap`` all the way, anything else opens out over the same smoothstep as the pad.
+        Only ``gap`` sets the taper's impedance profile — the pad is not part of the match.
+    pad : tuple of float
+        Bond pad ``(length, width)``, um, reached by a smoothstep over ``transition_length``;
+        ``transition_length=0`` returns the bare taper.
+    reflection : float
+        In-band reflection ripple :math:`\Gamma_m`; must be below
+        :math:`|\ln(Z_2/Z_1)|/2`.
+
+    Returns
+    -------
+    x, width, ground, gap : np.ndarray
+        Position along the taper and the local signal width, ground width and gap, um.
+    """
+    x = np.linspace(0, length, npoints)
+    width_grid = np.linspace(*width, 1000)
+    impedance = cpw_impedance(width_grid, gap, **impedance_kwargs)
+
+    gamma = np.log(impedance[-1] / impedance[0]) / 2
+    if reflection >= abs(gamma):
+        raise ValueError(f"reflection={reflection} must be below |ln(Z2/Z1)|/2={abs(gamma):.4f}")
+
+    a = np.arccosh(abs(gamma / reflection))
+    log_target = np.log(impedance[0] * impedance[-1]) / 2 + (
+        gamma / np.cosh(a) * a**2 * _phi(2 * x / length - 1, a)
+    )
+
+    w = np.interp(np.exp(log_target), impedance[::-1], width_grid[::-1])
+    g = ground[0] + (ground[1] - ground[0]) * (w - w[0]) / (w[-1] - w[0])
+    if pad_gap is None:
+        pad_gap = gap
+    if not transition_length:
+        return x, w, g, np.full(x.size, gap)
+
+    # Smoothstep into the pad, then the pad itself.  The gap rides the same step,
+    # so the bond pads pull apart along with the signal trace rather than staying
+    # a taper-width gap apart.
+    s = np.linspace(0, 1, npoints // 4)[1:]
+    step = s**2 * (3 - 2 * s)
+    x = np.r_[x, length + transition_length * s, length + transition_length + pad[0]]
+    w = np.r_[w, w[-1] + (pad[1] - w[-1]) * step, pad[1]]
+    g = np.r_[g, np.full(s.size + 1, g[-1])]
+    gp = np.r_[np.full(npoints, gap), gap + (pad_gap - gap) * step, pad_gap]
+
+    return x, w, g, gp
+
+
+def taper_path(x, width, ground=0, gap=5, edge="gap", side=1) -> gf.Path:
+    """
+    Path along one edge of a coplanar taper, from the arrays of :func:`klopfenstein_widths`.
+
+    Parameters
+    ----------
+    edge : str
+        ``"signal"`` (signal edge), ``"gap"`` (gap centre), ``"inner"`` or ``"outer"``
+        (ground trace edges).
+    side : int
+        ``+1`` or ``-1``, which side of the centre conductor.
+    ground, gap : float OR np.ndarray
+        Scalars, or per-point arrays as :func:`klopfenstein_widths` returns them.
+    """
+    offset = {"signal": 0, "gap": gap / 2, "inner": gap, "outer": gap + ground}[edge]
+    return gf.Path(np.c_[x, side * (width / 2 + offset)])
+
+
+@gf.cell
+def klopfenstein_taper(
+    length=4500,
+    width=(2.5, 50),
+    ground=(1, 150),
+    gap=5,
+    pad_gap=None,
+    pad=(300, 200),
+    transition_length=100,
+    reflection=0.01,
+    layer=Layers.metal1,
+    **impedance_kwargs,
+):
+    """
+    Klopfenstein CPW impedance taper terminated in a bond pad, signal and ground traces.
+
+    Ports ``e1`` (narrow end) and ``e2`` (pad) carry the local cross section; their widths
+    are the drawn widths, one ripple inside ``width`` (see :func:`klopfenstein_widths`).
+    """
+    c = gf.Component()
+    x, w, g, gp = klopfenstein_widths(
+        length, width, ground, gap, pad_gap, pad, transition_length, reflection,
+        **impedance_kwargs
+    )
+
+    signal = taper_path(x, w, gap=gp, edge="signal").points
+    c.add_polygon(np.vstack([signal, signal[::-1] * (1, -1)]), layer=layer)
+
+    for side in [-1, 1]:
+        inner = taper_path(x, w, g, gp, "inner", side).points
+        outer = taper_path(x, w, g, gp, "outer", side).points
+        c.add_polygon(np.vstack([inner, outer[::-1]]), layer=layer)
+
+    for name, i, orientation in [("e1", 0, 180), ("e2", -1, 0)]:
+        port = c.add_port(
+            name=name,
+            center=(x[i], 0),
+            orientation=orientation,
+            port_type="electrical",
+            cross_section=get_rf_crosssection(
+                width=gf.snap.snap_to_grid2x(w[i]),      # ports must sit on the 2 nm grid
+                gap=gp[i],
+                ground=gf.snap.snap_to_grid2x(g[i]),
+                layer=layer,
+            ),
+        )
+        port.info["pathlength"] = float(x[-1] - x[0])
+
+    return c
+
