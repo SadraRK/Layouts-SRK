@@ -78,34 +78,34 @@ def _import_logo(filename, width=None, layer=Layers.wg):
         for p in polygons:
             c.add_polygon(p, layer=output_layer)
 
+    try:
+        c.add_label("__" + filename.split(".")[0] + "__", position=(0, 0), layer=(Layers.label[0], 1))
+    except:
+        pass
+
     return c
 
 
 @gf.cell
 def get_cal(width=100, layer=Layers.metal1):
-    """Cal (Berkeley) logo, from ``cal.gds``."""
     return _import_logo("cal.gds", layer=layer, width=width)
 
 @gf.cell
 def get_mj(width=None, layer=Layers.wg):
-    """MJ group logo, from ``mj.gds``."""
     return _import_logo("mj.gds", layer=layer, width=width)
 
 @gf.cell
 def get_alp(width=None, layer=Layers.wg):
-    """Alp group logo, from ``alp.gds``."""
     return _import_logo("alp.gds", layer=layer, width=width)
 
 @gf.cell
 def get_harq(width=None, layer=None):
-    """HARQ logo, from ``harq.gds``; its two source layers default to metal and waveguide."""
     if layer is None:
         layer = {(1,0):Layers.metal1, (2,0):Layers.wg}
     return _import_logo("harq.gds", layer=layer, width=width)
 
 @gf.cell
 def get_ionq(width=None, layer=None):
-    """IonQ logo, from ``ionq.gds``; only its ``(1, 0)`` polygons are drawn."""
     if layer is None:
         layer = Layers.wg
     layer = {(1,0):layer}
