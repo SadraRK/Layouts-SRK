@@ -117,7 +117,7 @@ def crossing_bent(
 
     return c
 
-# Legacy name — the tapeout scripts import this; remove once they migrate.
+# Alias kept for the tapeout scripts.
 crossing_tapered = crossing_bent
 
 @gf.cell
@@ -335,10 +335,8 @@ def directional_coupler_rotated(
 
 @gf.cell
 def mzi_coupler_4port(
-    layer=Layers.wg,
     coupler_spec=directional_coupler,
     arm_length: float = 200.0,
-    delta_length: float = 0.0,
 ) -> gf.Component:
     """Four-port Mach-Zehnder coupler: two *coupler_spec* couplers joined arm to arm.
 

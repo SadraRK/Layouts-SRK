@@ -31,8 +31,8 @@ class TestWeaving:
         with subtests.test("returns component with geometry"):
             assert_valid_component(recycler())
 
-        with subtests.test("has four corner ports"):
-            assert_has_ports(recycler(), "ul", "ll", "ur", "lr")
+        with subtests.test("has four corner ports and their o-numbers"):
+            assert_has_ports(recycler(), "ul", "ll", "ur", "lr", "o1", "o2", "o3", "o4")
 
         with subtests.test("larger recycling length taller bbox"):
             assert recycler(recycling_length=3.5e3).dbbox().height() > recycler(recycling_length=2.0e3).dbbox().height()

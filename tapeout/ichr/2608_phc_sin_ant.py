@@ -14,10 +14,10 @@ from layout.core.markers import calipermarker_array
 from layout.core.routing import route0, extend, route, bend_towards
 from layout.core.text import text
 
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, test_grating
-from layout.components.pdk import load_component
-from layout.components.cavities import (
+from layout.resonators.rings import ring_point
+from layout.coupling.grating import grating, grating_loopback
+from layout.pdk import load_component
+from layout.resonators.phc import (
     _index2hex,
     _get_class_name,
     get_modified_cavity,
@@ -86,8 +86,8 @@ if True:
         s = 50
         bank = partial(
             cavity_bank,
-            cavity=partial(get_modified_cavity, class_name=main_fanout[i], location=f"f"),
-            edge_mapping=partial(edge_cavity, flip_cavity=True)
+            cavity_spec=partial(get_modified_cavity, class_name=main_fanout[i], location=f"f"),
+            edge_mapping_spec=partial(edge_cavity, flip_cavity=True)
         )
         fin.add_ref(fanout(
             bank=bank,
@@ -96,8 +96,8 @@ if True:
 
         bank = partial(
             cavity_bank,
-            cavity=partial(get_modified_cavity, class_name=main_fanout[i+2], location=f"f"),
-            edge_mapping=partial(edge_cavity, flip_cavity=True)
+            cavity_spec=partial(get_modified_cavity, class_name=main_fanout[i+2], location=f"f"),
+            edge_mapping_spec=partial(edge_cavity, flip_cavity=True)
         )
         fin.add_ref(fanout(
             bank=bank,
@@ -127,8 +127,8 @@ if True:
             }
             print(kwargs["class_name"])
             bank = cavity_bank(
-                cavity=partial(get_modified_cavity, location=f"e", **kwargs),
-                edge_mapping=partial(edge_cavity, flip_cavity=True),
+                cavity_spec=partial(get_modified_cavity, location=f"e", **kwargs),
+                edge_mapping_spec=partial(edge_cavity, flip_cavity=True),
                 name=_get_class_name(**kwargs)[:-1]
             )
             fin.add_ref(bank).rotate(90).move((float(x), y))

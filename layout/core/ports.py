@@ -719,10 +719,10 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     route is solved but not placed (dry run for lengths/feasibility).
 
     *method* is the connect strategy (``"intersection"`` | ``"ata"`` | ``"aaa"`` |
-    ``"circular"`` | ``"spline"``); all further keyword arguments are
-    forwarded to `connect` (``radius``, ``bend``, ``bend_width``,
-    ``routing_width``, ``taper_length``, ``cross_section``, …).  Use
-    `connect` directly if you want the route Component itself.
+    ``"circular"`` | ``"spline"`` | ``"manhattan"`` | ``"linear"``); all further
+    keyword arguments are forwarded to `connect` (``radius``, ``bend``,
+    ``bend_width``, ``routing_width``, ``taper_length``, ``cross_section``, …).
+    Use `connect` directly if you want the route Component itself.
     """
     from layout.core.routing import connect  # deferred: routing imports this module
     add_to_component = _resolve_component(port, add_to_component)

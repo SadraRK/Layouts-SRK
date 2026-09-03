@@ -1,15 +1,4 @@
-r"""
-Circular ring resonator side-coupled to a straight bus.
-
-**Length bookkeeping.**  A ring has no through path, so the two channels of
-:mod:`layout.core.ports` split cleanly here.  The drawn round-trip length lives on
-``component.info["length"]``; ``port.info["pathlength"]`` is stamped by the bus.
-
-**Port naming.**  The bus ports are the package's routable ``o1``/``o2``.  Every other port
-here — ``l``/``r``/``u``/``d``, ``center_up``/``center_down`` — is a *placement helper*:
-nothing is drawn at it, it is there to hang a coupler, an electrode or a mask off, and it
-stays at pathlength 0.
-"""
+"""Circular ring resonator side-coupled to a straight bus."""
 
 import gdsfactory as gf
 
@@ -28,7 +17,8 @@ def ring_point(
     metal_width: float = 0.5,
 ):
     r"""Circular ring of *radius* point-coupled across *gap* to a straight bus running
-    north-south down its west side, with bus ports ``o1`` (north) and ``o2`` (south).
+    north-south down its west side, with bus ports ``o1`` (north) and ``o2`` (south),
+    each stamped with the bus pathlength.
 
     *metal* optionally adds an electrode over *metal_angle* degrees of the ring: a
     positive value draws a single track of that width centered on the guide, a negative

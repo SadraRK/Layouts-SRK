@@ -221,11 +221,16 @@ def ppln_electrode(
 
     # To initialize, we need to know the first pin width.
     data_period = _local_period(period, range_x[0], range_x)
+    if data_period <= 0:
+        raise ValueError(
+            f"ppln_electrode: period={period} is {data_period:g} um at x={range_x[0]:g} um; "
+            "the pin train needs a positive poling period")
 
     # Then use this to calculate an x_shift if our PPLN electrodes are phase-shifted
     # (used for 2layer PPLN).
     x_shift = electrode_phase / (2 * np.pi) * data_period
     range_x = (range_x[0] + x_shift, range_x[1] + x_shift)
+    first_period = data_period
 
     # Initialize variables.
     x = range_x[0]
@@ -256,12 +261,12 @@ def ppln_electrode(
             pin_dictionary[pin_width] = ppln_pins(pin_width, electrode_gap, outer_gap, electrode_tip_aspect, layer)
 
         # Add the pin geometry at the correct location.
-        # d = c << pin_dictionary[pin_width]
-        # d.center = (np.round(x, 3), 0)  # Round position to nearest nm
-        c.add_ref(pin_dictionary[pin_width]).move((np.round(x, 3), 0))
+        # The phase rides the local period, so a chirped train stays interleaved.
+        x_pin = x + electrode_phase / (2 * np.pi) * (data_period - first_period)
+        c.add_ref(pin_dictionary[pin_width]).move((np.round(x_pin, 3), 0))
         # add central rectangles that limit poling region
         if center_limiter is not None:
-           c.add_ref(center_limiter).move((np.round(x, 3)+data_period/2, 0))
+           c.add_ref(center_limiter).move((np.round(x_pin, 3)+data_period/2, 0))
         x += data_period
 
         # initialize segment_start
@@ -334,6 +339,12 @@ def ppln_pins(
     # Calculate some values.
     pin_taper = electrode_tip_aspect * pin_width
     pin_length = (outer_gap - electrode_gap - pin_taper) / 2
+    if pin_length <= 0:
+        raise ValueError(
+            f"ppln_pins: a {pin_taper:g} um tip fills the {outer_gap - electrode_gap:g} um "
+            f"between electrode_gap={electrode_gap:g} and outer_gap={outer_gap:g} um, "
+            "leaving no arm; widen outer_gap or lower electrode_tip_aspect"
+        )
 
     # Get the arm and arm tip polygons, centered at the origin.
     arm = gf.components.rectangle(

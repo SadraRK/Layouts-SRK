@@ -12,7 +12,7 @@ def spiral_ring(
     width_ring: float = 1.5,
     length_ring: float = 1000000,
     spiral_spacing: float = 10,
-    length_contct_spiral: float = 50,
+    length_contact_spiral: float = 50,
     n_loops: int = 10,
 ):
     r"""Closed ring made from two identical spirals facing each other.
@@ -27,7 +27,7 @@ def spiral_ring(
     ----------
     length_ring : float
         Desired combined length of the two spirals, in µm.
-    length_contct_spiral : float
+    length_contact_spiral : float
         Vertical clearance left between the two spirals.
     """
 
@@ -119,7 +119,7 @@ def spiral_ring(
 
     lower_ref.movey(
         upper_ref.ymin
-        - length_contct_spiral
+        - length_contact_spiral
         - lower_ref.ymax
     )
 

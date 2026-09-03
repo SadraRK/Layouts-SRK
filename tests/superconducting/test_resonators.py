@@ -37,6 +37,15 @@ class TestGalvanicStub:
                 with pytest.raises(ValueError, match="past the ground pads"):
                     stub(coupler_length=coupler_length)
 
+        with subtests.test("a long coupler stays clear of the feedline"):
+            for coupler_length in (400, 500, 518):
+                assert _merged_metal1(stub(coupler_length=coupler_length)) == 5, coupler_length
+
+        with subtests.test("one that would touch it is refused"):
+            for coupler_length in (518.75, 519, 520):
+                with pytest.raises(ValueError, match="runs the coupler back onto the"):
+                    stub(coupler_length=coupler_length)
+
         with subtests.test("too narrow and the arms cannot bend onto them"):
             for coupler_length in (-6, -4):
                 with pytest.raises(ValueError, match="too short to bend"):

@@ -54,10 +54,11 @@ def stub(
     Ports are ``e1``/``e2`` along the feedline, ``g1``/``g2`` on the ground wires,
     ``p1`` on the phononic slab and ``r1`` at the far end of the stub.
     """
-    if coupler_length > stub_length:
+    if coupler_length >= stub_length - stub_width / 2:
         raise ValueError(
-            f"stub: coupler_length={coupler_length:g} um cannot outrun the "
-            f"stub_length={stub_length:g} um it couples to"
+            f"stub: coupler_length={coupler_length:g} um runs the coupler back onto the "
+            f"feedline; at stub_length={stub_length:g} um it must stay under "
+            f"{stub_length - stub_width / 2:g} um"
         )
 
     if coupler_length < 0:
@@ -403,8 +404,8 @@ def resonator(
 
     tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
 
-    str_tether = f"p={int(tether_pitch)}um"
-    str_wg = "a=1000nm"
+    str_tether = f"p={tether_pitch:g}um"
+    str_wg = f"a={1000*wg_width:.0f}nm"
     str_wire = f"w={1000*wire_width:.0f}nm"
     str_length = f"l={int(np.round(drawn_length/1000)):.0f}mm"
     str_coupler = f"c={stub_component.info['coupler_length']:.0f}um"

@@ -331,7 +331,15 @@ class Reticle:
 
         # The name is the contract with from_gds; keep it parseable.
         string = f"{name}\nlayer={step}\nwidth={width}\nheight={height}"
-        c = gf.Component(string.replace(" ", "_").replace("\n", "__"))
+        cell_name = string.replace(" ", "_").replace("\n", "__")
+        try:
+            c = gf.Component(cell_name)
+        except ValueError:
+            raise ValueError(
+                f"Patch {name!r} at layer {step!r} and {width}x{height} um is already "
+                "wrapped in this session; the cell name is the from_gds contract, so "
+                "wrap each patch once."
+            ) from None
         if "__layer=" in name:
             warnings.warn(f"Patch {name!r} carries the separator from_gds parses on, so it "
                           "will read back under a different name and layer.")

@@ -1,0 +1,36 @@
+{
+  "__schema__": "layout.pdk.tech/1",
+  "name": "tests",
+  "stack": {
+    "film_material": "LN",
+    "film_thickness": 0.6,
+    "etch_depth": 0.3,
+    "slab_thickness": 0.3,
+    "sidewall_angle": 0.0,
+    "cladding_material": "SiO2",
+    "cladding_thickness": 2.0,
+    "box_thickness": 4.7,
+    "substrate_material": "SiO2"
+  },
+  "layers": [
+    "wg",
+    "grating"
+  ],
+  "wavelengths": {
+    "1550nm": {
+      "design": {
+        "single_mode_width": {
+          "wg": 0.8
+        },
+        "bend_radius": {
+          "min": 100
+        },
+        "neff_slab": 2.0
+      },
+      "provenance": {
+        "source": "layout/pdk/tests/generate.py",
+        "note": "Fixture technology for the layout.pdk test suite. The numbers are plausible rather than characterised; nothing is taped out against this stack."
+      }
+    }
+  }
+}

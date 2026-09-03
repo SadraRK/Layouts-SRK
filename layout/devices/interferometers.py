@@ -47,7 +47,7 @@ def mzi(
     distance=None,
     unbalance_length=150,
     unbalance_width=None,
-    heater_crosssection=None,
+    heater_width=None,
     heater_offset=0,
     bend_kwargs=None,
     **kwargs,
@@ -96,7 +96,7 @@ def mzi(
         Width of the section an arm's unbalance is drawn at, tapered into over
         10 um at each end.  ``None`` keeps the coupler width and tapers
         nothing.
-    heater_crosssection : float OR None
+    heater_width : float OR None
         Width of a metal2 strip run the length of each arm.  ``None`` draws no
         heater; anything but a scalar raises ``NotImplementedError``.
     heater_offset : float
@@ -124,11 +124,12 @@ def mzi(
     if coupler_spec2 is None:
         coupler_spec2 = coupler_spec
 
-    if heater_crosssection is not None:
-        if not np.isscalar(heater_crosssection):
-            raise NotImplementedError("Only a scalar heater_crosssection (strip width) is implemented")
-        heater_crosssection = gf.CrossSection(sections=(gf.Section(
-            width=heater_crosssection, offset=heater_offset + heater_crosssection/2,
+    heater_cs = None
+    if heater_width is not None:
+        if not np.isscalar(heater_width):
+            raise NotImplementedError("Only a scalar heater_width (strip width) is implemented")
+        heater_cs = gf.CrossSection(sections=(gf.Section(
+            width=heater_width, offset=heater_offset + heater_width/2,
             layer=Layers.metal2, port_names=("o1", "o2")),))
 
     # A scalar unbalance goes on one arm and 0 on the other, so both still bend.
@@ -277,7 +278,7 @@ def mzi(
                            + get_pathlength(p1) - base[i][0]
                            + get_pathlength(p2) - base[i][1])
 
-        if heater_crosssection is not None:
+        if heater_cs is not None:
             # The strip is extruded along the arm's own centerline — up its
             # riser, over the top, down the far riser — so its offset section
             # stays perpendicular to the waveguide the whole way round.
@@ -293,8 +294,8 @@ def mzi(
             # side is the left wherever the arm's right faces the center.
             side = 1 if np.linalg.det([heat[i][0].direction, heat[i][0].position]) > 0 else -1
             strip = c.add_ref(gf.path.extrude(
-                path, cross_section=heater_crosssection.mirror() if side > 0
-                else heater_crosssection))
+                path, cross_section=heater_cs.mirror() if side > 0
+                else heater_cs))
 
             # Each end peels 90 deg away from the waveguide to its contact.
             for j, turn in enumerate((-side*90, side*90)):

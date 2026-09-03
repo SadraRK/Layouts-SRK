@@ -6,6 +6,8 @@ the same shielded wire and its two optical waveguides, but driven from both ends
 :func:`layout.superconducting.microwave.klopfenstein_taper` rather than coupled
 off a feedline stub.
 """
+import inspect
+
 import numpy as np
 
 import gdsfactory as gf
@@ -229,8 +231,10 @@ def transducer(
     text_y = 100
     text_0 = height/2 + arm.dbbox().top + text_y
 
-    str_tether = "p=500nm"
-    str_wg = "a=1000nm"
+    tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
+
+    str_tether = f"p={tether_pitch:g}um"
+    str_wg = f"a={1000*wg_width:.0f}nm"
     str_wire = f"w={1000*wire_width:.0f}nm"
     str_length = f"l={drawn_length/1000:.2f}mm"
 

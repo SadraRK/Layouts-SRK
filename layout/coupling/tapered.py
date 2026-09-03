@@ -483,13 +483,13 @@ def tapered_fiber_device(
     )
 
     if device_spec is not None:
-        device_postion = chip_length/2 - 1e3
+        device_position = chip_length/2 - 1e3
         dev = c.add_ref(
             device_spec()
         )
         if taper_same_side:
             dev.move((
-                -dev.ports["o1"].center[0]-device_postion,
+                -dev.ports["o1"].center[0]-device_position,
                 -dev.ports["o1"].center[1]+taper_same_side,
             ))
 
@@ -505,7 +505,7 @@ def tapered_fiber_device(
             )
         else:
             dev.move((
-                -dev.ports["o2"].center[0]-device_postion,
+                -dev.ports["o2"].center[0]-device_position,
                 -dev.ports["o2"].center[1],
             ))
 

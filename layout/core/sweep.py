@@ -25,7 +25,13 @@ def sweep(
         alone, so the default builds a single placement.
     """
     name = "sweep_" + label
-    c = gf.Component(name)
+    try:
+        c = gf.Component(name)
+    except ValueError:
+        raise ValueError(
+            f"sweep: component with name {name} already exists. Pass a distinct label; "
+            "the grid is placement-specific, so each call needs its own cell name."
+        ) from None
 
     if isinstance(sweep, dict):
         sweep = (sweep,)

@@ -117,7 +117,7 @@ def grating_loopback(
     connect_intersection(c, g2.ports["o1"], p, radius=80)
 
     if label is None:
-        label = str(g1.name) + "\n" + (str(d.name) if d else "")
+        label = g1.cell.name + "\n" + (d.cell.name if d else "")
 
     c.add_label(
         label,

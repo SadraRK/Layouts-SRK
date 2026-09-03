@@ -4,6 +4,7 @@ Produces authentic PDK files exercising every ``layout.pdk`` element kind:
 
 * ``taper_1550nm.h5``      -- a photonicspipeline device layout (2D linear taper)
 * ``gc_1550nm_analytic.h5`` -- a focusing grating coupler (:class:`FocusingGrating`)
+* ``tech.json``            -- the technology the elements are filed under
 * ``*.json``               -- frozen layout-native components (via ``layout.pdk.save``)
 
 The element writers need only photonicspipeline (its ``Device`` and drawing code
@@ -18,6 +19,7 @@ Run from any environment with ``photonicspipeline`` (and, for components,
 """
 
 import functools
+import json
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +28,33 @@ from photonicspipeline.core.sims.prop import Device
 from photonicspipeline.devices.gratings import FocusingGrating
 
 HERE = Path(__file__).parent          # the tests technology folder
+
+
+def make_tech(path):
+    """Write the technology the elements are filed under, declaring their wavelength."""
+    path.write_text(json.dumps({
+        "__schema__": "layout.pdk.tech/1",
+        "name": "tests",
+        "stack": {
+            "film_material": "LN", "film_thickness": 0.6, "etch_depth": 0.3,
+            "slab_thickness": 0.3, "sidewall_angle": 0.0,
+            "cladding_material": "SiO2", "cladding_thickness": 2.0,
+            "box_thickness": 4.7, "substrate_material": "SiO2",
+        },
+        "layers": ["wg", "grating"],
+        "wavelengths": {"1550nm": {
+            "design": {"single_mode_width": {"wg": 0.8},
+                       "bend_radius": {"min": 100},
+                       "neff_slab": 2.0},
+            "provenance": {
+                "source": "layout/pdk/tests/generate.py",
+                "note": "Fixture technology for the layout.pdk test suite. The numbers are "
+                        "plausible rather than characterised; nothing is taped out against "
+                        "this stack.",
+            },
+        }},
+    }, indent=2) + "\n")
+    print("wrote", path)
 
 
 def make_taper_element(path, *, length=30.0, n=12, w0=1.0, w1=2.0, layer="wg"):
@@ -70,6 +99,7 @@ def make_components():
 
 
 if __name__ == "__main__":
+    make_tech(HERE / "tech.json")
     make_taper_element(HERE / "taper_1550nm.h5")
     make_grating_element(HERE / "gc_1550nm_analytic.h5")
     make_components()

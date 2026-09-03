@@ -1775,12 +1775,11 @@ def _taper_to_common_width(port1, port2, taper_length, component, cross_section=
     """
     if taper_length is None or np.isclose(port1.width, port2.width):
         return port1, port2
-    # Both stubs are drawn outward; if they do not fit, they overshoot past each other.
     separation = float(np.linalg.norm(np.asarray(port2.center) - np.asarray(port1.center)))
-    if separation < 2 * taper_length:
+    if separation < taper_length:
         warnings.warn(
             f"connect: taper_length={taper_length:g} does not fit in the {separation:g} um port "
-            "separation; the entry tapers overshoot and the route may cross them",
+            "separation; the entry taper overshoots and the route may cross it",
             stacklevel=3)
     w = min(port1.width, port2.width)
     return (_taper_to_width(port1, w, taper_length, component, cross_section),
@@ -2022,7 +2021,7 @@ def connect(
         c.add_ref(sub)
         pl.append(float(sub.info["length"]))
 
-    # A shared body must survive unflattened; every other route must not (see NOTES 2.8).
+    # A shared body must survive unflattened; every other route must not.
     if c.vinsts or not c.insts or not all(i.cell.info.get("shared_body") for i in c.insts):
         c.flatten()
     c.add_port("o1", port=port1)

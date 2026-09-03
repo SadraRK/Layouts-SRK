@@ -18,7 +18,7 @@ from functools import partial
 from layout.core.text import text
 from layout.core.routing import connect
 
-from layout.couplers.grating import grating
+from layout.coupling.grating import grating
 
 from cavitypipeline.cavity import Cavity
 from cavitypipeline.workflow import Workflow
@@ -42,8 +42,8 @@ def _index2hex(index):
     """
     if not isinstance(index, int):
         raise ValueError("Index must be an integer")
-    if index < -6 or index > 10:
-        raise ValueError("Index must be between -6 and 10")
+    if index < -6 or index > 9:
+        raise ValueError("Index must be between -6 and 9")
 
     if index < 0:
         return hex(int(16 + index))[2:].upper()
@@ -517,12 +517,10 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                             wavelength=wavelength, run_time=1e-11)
 
             c = d1.cavity
-        elif class_name == "a52":   # 38
-            pass
         else:
             raise ValueError(
                 f"get_modified_cavity: unknown class_name {class_name!r}; expected one of "
-                "3, 4, 5, 6, 8, 9 (old formalism) or s1, s2, a<>, ... (new)")
+                "3, 4, 5, 6, 8, 9, A, B (old formalism) or s1, s2, a<>, ... (new)")
 
     return c.render_gdsfactory(name=name, **kwargs)
 
@@ -579,15 +577,9 @@ def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1
 def cavity_resolution_test():
     c = gf.Component()
 
-    # X
-    I = np.arange(6)
-    X = I * 10 + 10
+    X = np.arange(6) * 10 + 10
     W = [.3, .4, .5, .6, .7, .8]
-
-    # Y
-    J = np.arange(18)
-    Y = J * 10 + 15
-    G = J * .02
+    G = np.arange(18) * .02
 
     # Test 45 um long?
     dh = .02
@@ -596,46 +588,40 @@ def cavity_resolution_test():
     layer = (2, 1)
     z = 100
 
-    for i, x, w in zip(I, X, W):
-        # for j, y, g in zip(J, Y, G):
-            j = 0
-            jj = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[j % 26]
-            code = f"w={w:.2f}"
+    for x, w in zip(X, W):
+        code = f"w={w:.2f}"
 
-            cav, xx = _cavity_resolution_test_cav(
-                H, w, G, name=code, layer=layer # {name}
-            )
-            tg = 3.
-            tl = .5
-            tw = 0.2
-            iii = 0
-            jjj = 0
-            for xxx in xx:
-                for s in [-1,]:
-                    cav.add_polygon(
-                        [
-                            [xxx-tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg+tl)],
-                            [xxx-tw/2, s*(tg+tl)]
-                        ],
-                        layer=layer
-                    )
-                    if iii % 2 == 0:
-                        cav.add_ref(
-                            text(str(jjj), size=2, layer=layer, justify="center")
-                        ).move((xxx, -6))
-                        jjj += 1
-                    iii += 1
+        cav, xx = _cavity_resolution_test_cav(
+            H, w, G, name=code, layer=layer # {name}
+        )
+        tg = 3.
+        tl = .5
+        tw = 0.2
+        iii = 0
+        jjj = 0
+        for xxx in xx:
+            for s in [-1,]:
+                cav.add_polygon(
+                    [
+                        [xxx-tw/2, s*(tg)],
+                        [xxx+tw/2, s*(tg)],
+                        [xxx+tw/2, s*(tg+tl)],
+                        [xxx-tw/2, s*(tg+tl)]
+                    ],
+                    layer=layer
+                )
+                if iii % 2 == 0:
+                    cav.add_ref(
+                        text(str(jjj), size=2, layer=layer, justify="center")
+                    ).move((xxx, -6))
+                    jjj += 1
+                iii += 1
 
-            c.add_ref(cav).move((float(z), float(x)))
+        c.add_ref(cav).move((float(z), float(x)))
 
-            # convert to alpha labels for readability
-
-            c.add_ref(
-                text(code, size=2, layer=layer, justify="center")
-            # ).move((float(x + xx[-1])+1, float(y)-4))
-            ).move((z-10, float(x)-1))
+        c.add_ref(
+            text(code, size=2, layer=layer, justify="center")
+        ).move((z-10, float(x)-1))
 
     return c
 
@@ -835,7 +821,7 @@ def edge_couplers(coupler=partial(make_taper, length=300), N=9, pitch=127):
 def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), coupler_shift=(-2250, 0)):
     c = gf.Component()
 
-    bref = c.add_ref(bank(edge_mapping=partial(edge_cavity, flip_cavity=False, taper_x=40), N=N, name="")).move(bank_shift)
+    bref = c.add_ref(bank(edge_mapping_spec=partial(edge_cavity, flip_cavity=False, taper_x=40), N=N, name="")).move(bank_shift)
     cref = c.add_ref(coupler(N=N)).move(coupler_shift)
 
     for i in range(N):
@@ -843,7 +829,6 @@ def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), c
         end_port = cref.ports[f"coupler_{i}"]
 
         begin_port2 = begin_port.extend(
-            begin_port,
             distance=100,
             new_width=end_port.width,
             add_to_component=c,
@@ -855,9 +840,7 @@ def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), c
         )
 
         dport = np.array(mid_port.center) - np.array(end_port.center)
-        # dport = dport / np.linalg.norm(dport)
         dport[0] -= 200
-        print(dport)
         dport_orientation = np.arctan2(dport[1], dport[0]) * 180 / np.pi - 180
 
         j = i

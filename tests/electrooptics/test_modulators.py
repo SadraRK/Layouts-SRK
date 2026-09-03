@@ -57,8 +57,13 @@ class TestModulators:
                   if "directional_coupler" in ref.cell.name]
             assert sum(x < -1e4 for x in xs) >= 2, f"recycling couplers misplaced: {xs}"
 
-        with subtests.test("has o2/o4 ports"):
-            assert_has_ports(am_pm_pm(), "o2", "o4")
+        with subtests.test("through path, loop free ends and drive ports"):
+            assert_has_ports(am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6",
+                             "rf1", "rf2", "rf3", "rf4")
+
+        with subtests.test("without the loop, only the through path and drives"):
+            assert_has_ports(am_pm_pm(recycling_length=0), "o1", "o2", "o4",
+                             "rf1", "rf2", "rf3", "rf4")
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)

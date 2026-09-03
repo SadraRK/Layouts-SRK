@@ -641,8 +641,8 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
 
     component = gf.Component()
     gds_layer = layers.layer(str(design.get("layer_name", "wg")))
-    rails = ((first, center_1, "o1", "o3"),
-             (second, center_2, "o2", "o4"))
+    rails = ((first, center_1, "o1", "o4"),
+             (second, center_2, "o2", "o3"))
     for width, center, west, east in rails:
         upper = np.column_stack((x, center + width / 2))
         lower = np.column_stack((x[::-1], (center - width / 2)[::-1]))

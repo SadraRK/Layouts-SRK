@@ -186,8 +186,6 @@ def add_coordinate_qrcode(
     **kwargs:
         Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
     """
-    coordinate = (int(coordinate[0]), int(coordinate[1]))
-
     string = get_coordinate_qrcode_data(
         scale=kwargs.get("scale", 5),
         pattern_name=pattern_name,

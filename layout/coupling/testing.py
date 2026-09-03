@@ -277,7 +277,7 @@ def connect_grating_couplers(
 
     # Label where the input grating is.
     if label == "test_grating":
-        label = str(g1.name) + "\n" + (str(d.name) if d else "")
+        label = g1.cell.name + "\n" + (d.cell.name if d else "")
 
     c.add_label(
         label,

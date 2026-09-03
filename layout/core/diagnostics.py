@@ -15,7 +15,7 @@ def lines_n_gaps(
     steps: int = 20,
     gap: float = 0.0,
     padding: float = 2.0,
-    support : bool = False,
+    support: float = 0.0,
     layer=Layers.wg,
 ) -> gf.Component:
     """

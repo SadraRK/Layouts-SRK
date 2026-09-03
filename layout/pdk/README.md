@@ -85,7 +85,7 @@ pdk/
   taperedfiber/<mat><thick>/                 # thin LN films used only for fiber couplers
       tech.json
       tf_*.h5 ...
-  tests/                                     # test fixtures, not a real technology
+  tests/                                     # fixtures; a technology only so they resolve
 ```
 
 - `<mat><thick>` — film and its thickness in nm: `ln600`, `sin150`.

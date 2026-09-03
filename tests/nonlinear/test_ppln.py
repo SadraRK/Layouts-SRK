@@ -1,5 +1,7 @@
 """Tests for layout.nonlinear.ppln."""
 
+from collections import Counter
+
 import numpy as np
 import pytest
 import gdsfactory as gf
@@ -29,6 +31,15 @@ def _has_layer(component, layer):
 
 def _bbox(component):
     return component.dbbox()
+
+
+def _pin_row_x(component, layer):
+    """x-centres of the polygons in the densest y row -- the pin train."""
+    polys = component.get_polygons(merge=False).get(gf.get_layer(layer), [])
+    rows = Counter(round((p.bbox().bottom + p.bbox().top) / 2 * 1e-3, 1) for p in polys)
+    y0, _ = rows.most_common(1)[0]
+    return np.array(sorted((p.bbox().left + p.bbox().right) / 2 * 1e-3 for p in polys
+                           if abs((p.bbox().bottom + p.bbox().top) / 2 * 1e-3 - y0) < 0.5))
 
 
 class TestPpln:
@@ -122,6 +133,20 @@ class TestPpln:
             c0 = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=0, name="phase0")
             cp = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=np.pi, name="phasepi")
             assert abs(_bbox(cp).left - _bbox(c0).left) == pytest.approx(period / 2, abs=0.5)
+
+    def test_2layer_interleave_tracks_the_local_period(self, subtests):
+        for tag, period in (("constant", 5.0), ("chirped up", (5.0, 6.0)),
+                            ("chirped down", (6.0, 4.0))):
+            with subtests.test(period=tag):
+                c = ppln_electrode_2layer(period=period, range_x=(0, 1000),
+                                          name=f"interleave_{tag.replace(' ', '_')}")
+                bottom = _pin_row_x(c, Layers.poleelectrode)
+                top = _pin_row_x(c, Layers.poleelectrodetop)
+                midpoints = (bottom[:-1] + bottom[1:]) / 2
+                n = min(len(midpoints), len(top) - 1)
+                assert n > 100
+                # the top layer sits half a *local* period on, to within the 1 nm grid
+                assert np.abs(top[:n] - midpoints[:n]).max() < 0.002
 
     def test_ppln_electrode_2layer(self, subtests):
         # Like ppln_electrode, it is NOT @gf.cell-decorated, so each call needs

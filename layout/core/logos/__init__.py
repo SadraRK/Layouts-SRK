@@ -24,8 +24,8 @@ def _import_logo(filename, width=None, layer=Layers.wg):
     filename : str or pathlib.Path
         GDS file (in this directory) to import.
     width : float, optional
-        If given, scale the logo to this total width (um) and center it on the
-        origin; otherwise keep the original size and position.
+        If given, scale the logo to this total width (um).  The logo is centred
+        on the origin either way.
     layer : LayerSpec, dict(LayerSpec, LayerSpec)
         Output layer for the placed polygons.
         If a dict, maps input layers to output layers;

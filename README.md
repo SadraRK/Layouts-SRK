@@ -34,6 +34,8 @@ Supports the following 'methods' of connection (which sometimes fall back to eac
 import gdsfactory as gf
 from layout.core.routing import connect
 
+gf.gpdk.PDK.activate()   # gdsfactory resolves layers through the active PDK
+
 c = gf.Component()
 
 # Add device references, these contain port information.
@@ -49,6 +51,8 @@ Bend radius and other customizations can be specified by passing additional keyw
 ```python
 import gdsfactory as gf
 from layout.core.ports import Port
+
+gf.gpdk.PDK.activate()
 
 p = Port(name="o1", center=(0, 0), width=0.5, orientation=0, layer=(1, 0))
 

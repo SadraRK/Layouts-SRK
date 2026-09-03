@@ -158,9 +158,9 @@ def recycler(
     Two angled directional couplers are joined by a short arm and by a delay
     arm folded to hold ``recycling_length``; ``arm1``/``arm2`` accumulate the
     two arms so the imbalance can be logged.  Drops in wherever a 2x2 coupler
-    is expected -- the four ``ul``/``ll``/``ur``/``lr`` ports keep the package's
-    corner convention -- which is how :func:`layout.electrooptics.modulators.am_bent`
-    takes it as ``coupler_spec2``.
+    is expected -- ``o1``..``o4`` and the ``ll``/``ul``/``ur``/``lr`` aliases keep
+    the package's corner convention -- which is how
+    :func:`layout.electrooptics.modulators.am_bent` takes it as ``coupler_spec2``.
     """
     c = gf.Component()
 
@@ -186,7 +186,9 @@ def recycler(
 
     # add_ports, not add_port: see the note in q_switch.
     c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
-                 dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr")])
+                 dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr"),
+                 dc1.ports["ll"].copy(name="o1"), dc1.ports["ul"].copy(name="o2"),
+                 dc2.ports["ur"].copy(name="o3"), dc2.ports["lr"].copy(name="o4")])
 
     return c
 
@@ -249,7 +251,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     A :func:`layout.electrooptics.modulators.pm_pm` sits at the origin and an
     ``am_length``-long coplanar amplitude section one and a half ``pad_pitch``
     above it; two ``coupler_spec`` couplers close them into one interferometer,
-    entered at ``IN`` and left at ``OUT``.  Each arm of the upper coupler
+    entered at ``o1`` and left at ``o2``, with ``bypass`` marking the loop.  Each arm of the upper coupler
     carries a nichrome heater drawn on its own offset cross-section over the
     waveguide, wired out to the ``metal1`` pads on the west edge.
     ``am_length`` and ``pad_pitch`` are read here; the rest of ``kwargs`` goes
@@ -261,7 +263,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     pad_pitch = kwargs.get("pad_pitch", 1.35e3)
     coplanar_spec = kwargs.get("coplanar_spec", coplanar)
 
-    PM = am_pm_pm(am_length=0, time_trap=True, **kwargs)
+    PM = am_pm_pm(am_length=0, **kwargs)
 
     c.add_ref(PM)
 
@@ -301,7 +303,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     p = PM.ports["o4"].copy()
     dc1.connect(dc1.ports["ul"], p)
 
-    c.add_port("IN", port=dc1.ports["ll"])
+    c.add_port("o1", port=dc1.ports["ll"])
 
     p_short = dc1.ports["lr"].bend_north(add_to_component=c)
     pl.append(p_short.pathlength - dc1.ports["lr"].pathlength)
@@ -325,13 +327,13 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     for i in [0, 1]:
         j = 2 * i - 1
 
-        heater_crosssection = gf.cross_section.cross_section(
+        heater_cs = gf.cross_section.cross_section(
             width=7,
             offset=j*(3+7/2.+2),
             layer=Layers.heater,
         )
 
-        for cs in [heater_crosssection, None]:
+        for cs in [heater_cs, None]:
 
             p_heater_bends[i] = p_heater_bends0[i].copy()
 
@@ -430,9 +432,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     p_outside = dc2.ports["lr"]
 
-    c.add_port("OUT", port=p_outside)
-    # The bypass marker is a dry-run chain (nothing drawn), so it is a
-    # floating helper: reset the pathlength it accumulated.
+    c.add_port("o2", port=p_outside)
+    # A dry-run chain draws nothing, so reset the pathlength it accumulated.
     c.add_port("bypass", port=p_outside.extend(50).bend_south().copy(pathlength=0))
 
     logger.debug("pm_pm_trap pl={} sum={}", pl, np.sum(pl))
