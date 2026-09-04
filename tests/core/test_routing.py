@@ -2,7 +2,7 @@
 
 Unit tests for the routing primitives and strategies (one method per public
 function plus the pure geometry solvers, detailed cases as subtests), the
-higher-level strategy behaviour over angle sweeps, and the visual-test cell
+higher-level strategy behavior over angle sweeps, and the visual-test cell
 builders (``routing_test_tile`` / ``routing_test_array`` / ``routing_test_cell``
 / ``write_routing_test_gds``) that render every strategy across a 2-D port
 orientation sweep for eyeballing in KLayout.
@@ -1420,7 +1420,7 @@ class TestRouting:
 
 
 class TestRoutingStrategies:
-    """Higher-level behaviour of the four strategies across port-pair sweeps."""
+    """Higher-level behavior of the four strategies across port-pair sweeps."""
 
     # Solvable port pairs (generous spacing so even the fixed-radius spline
     # fits): (center1, orientation1, center2, orientation2).

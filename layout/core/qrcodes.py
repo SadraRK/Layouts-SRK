@@ -91,7 +91,7 @@ def qrcode(
         Pixel pitch in um.
     layer : LayerSpec
         Layer to draw the pixels on.
-    pixel_type : str OR None
+    pixel_type : str, optional
         ``"square"``, ``"lines"`` or ``"hatch"`` (see `pixel`); ``None`` picks
         a default by *layer*, falling back to ``"hatch"``.
     """
@@ -215,16 +215,16 @@ def qrcode_array(
 
     Parameters
     ----------
-    array_shape: tuple[int, int] | None
+    array_shape: tuple[int, int], optional
         The shape of the QR code array (nx, ny).
         If None and a component is provided, the shape is determined by the extent of the component and the array_pitch.
     array_pitch: tuple[float, float]
         The pitch of the QR code array (x_pitch, y_pitch).
-    array_offset: tuple[float, float] OR None
-        Centre of the array; defaults to *component*'s bbox centre, else the origin.
+    array_offset: tuple[float, float], optional
+        Center of the array; defaults to *component*'s bbox center, else the origin.
     pattern_name: str
         The name of the pattern.
-    avoid_layers: LayerSpecs OR None
+    avoid_layers: LayerSpecs, optional
         Layers of *component* a QR code may not overlap; ``None`` avoids all of them.
     **kwargs
         Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
@@ -245,7 +245,7 @@ def qrcode_array(
             layers=layers,
         )
 
-        # Cover and centre on the component; n positions span (n-1)*pitch, hence the +1.
+        # Cover and center on the component; n positions span (n-1)*pitch, hence the +1.
         bb = component.dbbox()
         if array_shape is None:
             array_shape = (

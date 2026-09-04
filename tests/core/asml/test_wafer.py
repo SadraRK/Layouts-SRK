@@ -68,7 +68,7 @@ class TestWafer:
         wafer.place("ALPHA", (STEP[0], -STEP[1]))
         assert [tuple(c) for c in wafer.job.ImageList[0].Cells] == [(1, -1)]
 
-    def test_place_off_centre(self, wafer, subtests):
+    def test_place_off_center(self, wafer, subtests):
         wafer.place("ALPHA", (1000.0, -500.0))
 
         with subtests.test("gds puts it exactly where it was asked to"):
@@ -88,8 +88,8 @@ class TestWafer:
 
             with subtests.test("round trips", position=position):
                 pitch = wafer.job.Cell.get_CellSize()
-                centre = [1e3 * pitch[i] * cell[i] for i in (0, 1)]
-                assert [c + s for c, s in zip(centre, shift)] == pytest.approx(position)
+                center = [1e3 * pitch[i] * cell[i] for i in (0, 1)]
+                assert [c + s for c, s in zip(center, shift)] == pytest.approx(position)
 
             with subtests.test("agrees with ASML", position=position):
                 want_cell, want_shift = wafer.job.Cell.Wafer2Cell([p / 1e3 for p in position])
@@ -112,7 +112,7 @@ class TestWafer:
         assert len(placed(wafer)) == 2
 
     def test_collision_warns(self, wafer, subtests):
-        """The blades open on the whole image, so neighbours can print over each other."""
+        """The blades open on the whole image, so neighbors can print over each other."""
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             wafer.place("ALPHA", [(0.0, 0.0), (11000.0, 0.0)])   # 10000 um wide, 1000 um apart
@@ -190,7 +190,7 @@ class TestWafer:
             wafer.place("ALPHA", (0.0, STEP[1]), energy=wafer.energy / 2)
             assert alphas(wafer.plot()) == [0.5, 1.0, 1.0]
 
-        with subtests.test("layers normalise separately, so another layer stays solid"):
+        with subtests.test("layers normalize separately, so another layer stays solid"):
             wafer.place("BETA", (-STEP[0], 0.0), energy=wafer.energy / 4)
             assert alphas(wafer.plot()) == [0.5, 1.0, 1.0, 1.0]
 

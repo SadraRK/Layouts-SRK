@@ -28,13 +28,13 @@ def cpw_impedance(width, gap=5, permittivity=11.7, sheet_inductance=17e-12):
     Characteristic impedance of a coplanar waveguide, with kinetic inductance.
 
     Zero-thickness, infinite-ground model with :math:`L_k/\ell = L_s/w` (uniform current
-    in the centre conductor, ignoring the ground return and edge crowding), so
+    in the center conductor, ignoring the ground return and edge crowding), so
     :math:`Z_0 = \sqrt{(L_g + L_k)/C}`. Monotonically decreasing in ``width``.
 
     Parameters
     ----------
     width, gap : float OR np.ndarray
-        Centre-conductor width and gap to ground, um.
+        Center-conductor width and gap to ground, um.
     sheet_inductance : float
         Sheet kinetic inductance :math:`L_s`, H/sq; 0 for a normal metal.
 
@@ -128,9 +128,7 @@ def klopfenstein_widths(
     if not transition_length:
         return x, w, g, np.full(x.size, gap)
 
-    # Smoothstep into the pad, then the pad itself.  The gap rides the same step,
-    # so the bond pads pull apart along with the signal trace rather than staying
-    # a taper-width gap apart.
+    # Smoothstep into the pad, then the pad itself; the gap rides the same step, so the bond pads pull apart along with the signal trace.
     s = np.linspace(0, 1, npoints // 4)[1:]
     step = s**2 * (3 - 2 * s)
     x = np.r_[x, length + transition_length * s, length + transition_length + pad[0]]
@@ -148,10 +146,10 @@ def taper_path(x, width, ground=0, gap=5, edge="gap", side=1) -> gf.Path:
     Parameters
     ----------
     edge : str
-        ``"signal"`` (signal edge), ``"gap"`` (gap centre), ``"inner"`` or ``"outer"``
+        ``"signal"`` (signal edge), ``"gap"`` (gap center), ``"inner"`` or ``"outer"``
         (ground trace edges).
     side : int
-        ``+1`` or ``-1``, which side of the centre conductor.
+        ``+1`` or ``-1``, which side of the center conductor.
     ground, gap : float OR np.ndarray
         Scalars, or per-point arrays as :func:`klopfenstein_widths` returns them.
     """

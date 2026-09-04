@@ -59,8 +59,7 @@ def q_switch(
 
     pl_inside = []
     pl_outside = []
-    # Common path traverses one arm of each directional coupler (the ports
-    # carry the arm pathlength; see layout.core.ports).
+    # Common path traverses one arm of each directional coupler (ports carry the arm pathlength; see layout.core.ports).
     pl_common = [dc1.ports["ur"].pathlength + dc2.ports["ur"].pathlength]
 
     # Output side
@@ -134,8 +133,7 @@ def q_switch(
     pl_outside.append(_component_length(
         bend_outside, np.pi * (mid_outside.center[1] - loop_outside.center[1]) / 2))
 
-    # Round-trip length of the switch loop (loop components put it on
-    # info["length"], like the rings).
+    # Round-trip length of the switch loop, on info["length"] like the rings.
     c.info["length"] = float(
         np.sum(pl_common) + (np.sum(pl_inside) + np.sum(pl_outside)) / 2)
 
@@ -173,8 +171,7 @@ def recycler(
     dc1 = c.add_ref(dc).move((0, 0))
     dc2 = c.add_ref(dc).move((300, 0))
 
-    # Delay line: both entry bends sit on the long arm — the short arm is only
-    # the dc1.o4 -> dc2.o1 connect below.
+    # Delay line: both entry bends sit on the long arm -- the short arm is only the dc1.o4 -> dc2.o1 connect below.
     arm1.append(_draw_recycling_delay(c, dc1, dc2, recycling_length,
                                       dc1.ports["o1"].width, dc1.ports["o1"].layer))
 
@@ -193,15 +190,13 @@ def recycler(
     return c
 
 
-# Coplanar electrode lengths: the switch length trimming q_switch's round-trip
-# info["length"] to its design target, and the amplitude section's.
+# Coplanar electrode lengths: the switch length trims q_switch's round-trip info["length"] to its design target, and likewise the amplitude section's.
 q_switch_length_full = 1326.38
 am_bent_length = 2.25e3
 
 @gf.cell(check_instances="ignore")
 def am_bent_qswitch_test(
-    # am_bent defaults to a plain directional coupler; this assembly wants
-    # the recycling loop on the second coupler.
+    # am_bent defaults to a plain directional coupler; this assembly wants the recycling loop on the second coupler.
     am_bent_spec=partial(am_bent, coupler_spec2=recycler),
     q_switch_spec=partial(q_switch, length=q_switch_length_full),
     coplanar_spec=coplanar,
@@ -275,8 +270,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     rf_radius = 500
     rf_bend = partial(gf.components.bend_circular, radius=rf_radius)
 
-    # Bind the RF drawing target, bend and cross-section once; the chain then
-    # needs none of them repeated per step.
+    # Bind the RF drawing target, bend and cross-section once, so the chain needs none of them repeated per step.
     # rf_default, not rf.cross_section: a port stores one section, so it would lose the grounds.
     rf = am1.ports["rf1"]
     p = rf.bind(c, bend=rf_bend, cross_section=rf_default).extend(15e3).bend_by(45)
@@ -318,8 +312,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     dc2 = c.add_ref(coupler_spec())
     dc2.connect(dc2.ports["ul"], p)
 
-    # Heated arms: each is drawn twice over the same centreline, once on the
-    # offset nicr cross-section and once as the bare waveguide.
+    # Heated arms: each is drawn twice over the same centerline, once on the offset nicr cross-section and once as the bare waveguide.
     p_heater_bends0 = [dc2.ports["ul"], dc2.ports["ll"]]
     p_heater_bends = list(p_heater_bends0)
     heater_bend = partial(gf.components.bend_euler, radius=3000)
@@ -345,8 +338,7 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
                     cross_section=cs,
                 )
 
-    # Optical-arm bookkeeping: side 0's waveguide pass (the final, cs=None
-    # chain) carries its three bends as a pathlength delta.
+    # Optical-arm bookkeeping: side 0's waveguide pass (the final, cs=None chain) carries its three bends as a pathlength delta.
     pl.append(p_heater_bends[0].pathlength - p_heater_bends0[0].pathlength)
 
     p_short = am1.ports["ur"].extend(20, add_to_component=c).bend_north(add_to_component=c)

@@ -20,7 +20,7 @@ from layout.core.layers import Layers
 @gf.cell
 def phononic_tether(
     width=0.25,
-    segments=[0.626, 0.6, 0.56, 0.54, 0.516, 0.504],
+    segments=(0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
     gaps=0.25,
     overshoot=1
 ):
@@ -36,7 +36,7 @@ def phononic_tether(
         broadcast against the other -- both scalar raises -- and either ``None`` leaves
         the bare beam.
     overshoot : float
-        Beam drawn past each anchor, um, so neighbouring cells overlap.
+        Beam drawn past each anchor, um, so neighboring cells overlap.
 
     Returns
     -------
@@ -96,7 +96,7 @@ def phononic_shield(
 
     Parameters
     ----------
-    path : float OR gf.Path OR None
+    path : float OR gf.Path, optional
         Straight length, um, or the curve to follow.
     pitch : float
         Tether-to-tether spacing along the path, um, rounded down so a whole number of
@@ -141,7 +141,7 @@ def phononic_shield(
         subtract_from = gf.components.rectangle(size=(pitch_, tether_length), centered=False, layer=Layers.wg_doubleetch)
 
         subtract_with = gf.Component(c.name + "_subtract_with")
-        subtract_with.add_ref(tether).rotate(90).move((0, 0))
+        subtract_with.add_ref(tether).rotate(90)
         subtract_with.add_ref(tether).rotate(90).move((pitch_, 0))
     else:
         offset = (slab_width + tether_length) / 2
@@ -162,8 +162,7 @@ def phononic_shield(
 
         tethers = gf.Component(c.name + "_tethers")
         for s in sides:
-            # Negated: the s section above sits at -s in y, and the tethers have to
-            # land in it or the boolean leaves a solid bar with nothing cut out.
+            # Negated: the s section above sits at -s in y, and the tethers must land in it or the boolean leaves a solid bar uncut.
             tethers.add_ref(tether).rotate(-90*s).move((0, -s*slab_width/2))
 
         cs_with = gf.CrossSection(

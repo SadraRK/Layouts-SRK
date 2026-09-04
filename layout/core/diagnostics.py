@@ -40,7 +40,7 @@ def lines_n_gaps(
     padding : float
         Line thickness (vertical extent) of each drawn feature, in um.
     support : float
-        Vertical ribs joining the segment ends, drawn from the centre line out
+        Vertical ribs joining the segment ends, drawn from the center line out
         to ``support * (steps + 1) * s``; ``+1``/``-1`` selects up/down and
         ``0`` omits them.
     layer : Layer

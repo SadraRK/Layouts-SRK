@@ -10,7 +10,7 @@ compose them into whole chips, terminating their facet ends with
 
 Every composite takes its parts as ``*_spec`` factories (`taper_spec`,
 `tapered_fiber_spec`, `edge_coupler_spec`, `device_spec`) called with no arguments, so a
-caller customises with `functools.partial` — `tapered_fiber_780` and
+caller customizes with `functools.partial` — `tapered_fiber_780` and
 `tapered_fiber_1550` are the two in-house presets.
 """
 import numpy as np
@@ -147,7 +147,6 @@ def tapered_fiber_coupler(
     angle = -bend_side*np.sign(bend_radius) * 30
     p = taper.ports["o2"].bend_by(
         angle,
-        # bend=partial(bend_circular, radius=radius),
         radius=radius,
         add_to_component=c
     )
@@ -209,7 +208,6 @@ def tapered_fiber_coupler(
             ).move((x, 0))
 
     # Open oxide
-    # x0 = taper.ports["o1"].center[0]
     x0 = q.center[0]
     open_length = 2e3
     open_width = open_length * np.tan(np.radians(tapered_fiber_angle*3))
@@ -234,11 +232,6 @@ def tapered_fiber_coupler(
         [Layers.wg, Layers.wg_doubleetch],
         [5, 20],
     ):
-    # for x, layer, size in zip(
-    #     [taper.ports["o1"].center[0]],
-    #     [Layers.wg],
-    #     [5],
-    # ):
         for s, label_ in zip([1, -1], [label, label2]):
             c.add_ref(
                 text(
@@ -358,7 +351,7 @@ def tapered_fiber_device(
 
     Parameters
     ----------
-    tapered_fiber_spec1, tapered_fiber_spec2 : ComponentFactory OR None
+    tapered_fiber_spec1, tapered_fiber_spec2 : ComponentFactory, optional
         Fiber-coupler factories, called with ``bend_side`` and *kwargs*. None omits one.
     chip_length : float
         Facet-to-facet width; the edge couplers land at ``+-chip_length/2``.
@@ -367,7 +360,7 @@ def tapered_fiber_device(
     taper_same_side : bool OR float
         Puts fiber 1 on the same (east) side as fiber 2, offset this many um in y.
         ``True`` means 300; ``False`` sends fiber 1 to the west facet instead.
-    device_spec : ComponentFactory OR None
+    device_spec : ComponentFactory, optional
         4-port device to splice between the two fiber arms. Its two unused ports are
         routed to their own edge couplers as diagnostics.
     **kwargs
@@ -419,7 +412,6 @@ def tapered_fiber_device(
             method="intersection",
             add_to_component=c,
             radius=500,
-            # bend_
         )
 
     if tapered_fiber_spec1 is not None:
@@ -449,7 +441,6 @@ def tapered_fiber_device(
                 method="intersection",
                 add_to_component=c,
                 radius=500,
-                # bend_
             )
 
     if not taper_same_side:
@@ -466,7 +457,6 @@ def tapered_fiber_device(
                 method="intersection",
                 add_to_component=c,
                 radius=150,
-                # bend_
             )
         else:
             ec1.move((-chip_length/2, 0))
@@ -549,7 +539,6 @@ def tapered_fiber_device(
                     method="circular",
                     add_to_component=c,
                     radius=150,
-                    # bend_
                 )
 
             connect(
@@ -558,7 +547,6 @@ def tapered_fiber_device(
                 method="intersection",
                 add_to_component=c,
                 radius=150,
-                # bend_
             )
 
 
@@ -589,7 +577,6 @@ def tapered_fiber_inout(
     """
     c = gf.Component()
 
-    # taper_position = chip_length/2 - 1.5e3
     taper_position = 200
 
     ports = []

@@ -68,7 +68,6 @@ def _local_period(period, x, range_x):
     return np.interp(x, period[0], period[1])
 
 
-# @gf.cell
 def ppln_electrode(
     period=None,
     range_x=(0, 1e3),
@@ -128,7 +127,7 @@ def ppln_electrode(
         Experimental rectangles down the middle of the poling window, confining the
         poled region. Their width follows the period at the start of *range_x*;
         ``center_rect_height=0`` omits them.
-    label_text: str OR dict OR None
+    label_text: str OR dict, optional
         Text for the GDS label; a dict is rendered one ``key=value`` per line. None
         falls back to *name*.
     """
@@ -226,8 +225,7 @@ def ppln_electrode(
             f"ppln_electrode: period={period} is {data_period:g} um at x={range_x[0]:g} um; "
             "the pin train needs a positive poling period")
 
-    # Then use this to calculate an x_shift if our PPLN electrodes are phase-shifted
-    # (used for 2layer PPLN).
+    # x_shift for phase-shifted PPLN electrodes (2layer PPLN).
     x_shift = electrode_phase / (2 * np.pi) * data_period
     range_x = (range_x[0] + x_shift, range_x[1] + x_shift)
     first_period = data_period
@@ -284,22 +282,21 @@ def ppln_electrode(
             add_pads(c, segment_x, segment_width, label_text=label_text)
 
             # Label the current segment
-            if name is not None:
-                if label_text is None:
-                    label_text = name
-                segment_text = (f"segment={i}" if num_segments > 1 else "")
-                c.add_label(
-                    (label_text + "\n" + segment_text).strip(),
-                    position=(segment_x + pad_offset[0] * shift_label, 0),
-                    layer=(layer[0], 1)
+            if label_text is None:
+                label_text = name
+            segment_text = (f"segment={i}" if num_segments > 1 else "")
+            c.add_label(
+                (label_text + "\n" + segment_text).strip(),
+                position=(segment_x + pad_offset[0] * shift_label, 0),
+                layer=(layer[0], 1)
+            )
+            c.add_ref(
+                text(
+                    (name + "    " + segment_text).strip(),
+                    size=20,
+                    layer=(layer[0], 0),
                 )
-                c.add_ref(
-                    text(
-                        (name + "    " + segment_text).strip(),
-                        size=20,
-                        layer=(layer[0], 0),
-                    )
-                ).move((segment_x + 10 + pad_offset[0] + pad_size[0]/2, -80))
+            ).move((segment_x + 10 + pad_offset[0] + pad_size[0]/2, -80))
 
             # Add the current segment to the main component.
             cc.add_ref(c)
@@ -359,9 +356,6 @@ def ppln_pins(
     )
 
     # Add above and below the waveguide.
-    # for y in [-1, 1]:
-    #     c.add_polygon(arm + (0, y * (outer_gap - pin_length) / 2), layer=layer)
-    #     c.add_polygon(arm_tip + (0, y * (electrode_gap + pin_taper) / 2), layer=layer)
     for y in [-1, 1]:
         c.add_ref(arm).move((0, y * (outer_gap - pin_length) / 2))
         c.add_ref(arm_tip).move((0, y * (electrode_gap + pin_taper) / 2))

@@ -84,17 +84,9 @@ def get_rf_crosssection(
     s1 = gf.Section(width=ground, offset=offset, layer=layer)
     s2 = gf.Section(width=ground, offset=-offset, layer=layer)
 
-    # segments = coplanar_segmented_electrode()
-
     cs = gf.CrossSection(
-        # width=width,
         sections=(s0, s1, s2),
-        # components_along_path
-
     )
-    # cs.sections[0].
-    # cs.ground_width = ground
-    # cs.ground_gap = width + 2 * gap
     return cs
 
 rf_default = get_rf_crosssection()
@@ -114,8 +106,7 @@ def coplanar_waveguide(
     for the port contract.
     """
     c = gf.Component()
-    # Center the trace on the origin so the ports below (at +-length/2) lie
-    # on the geometry.
+    # Center the trace on the origin so the ports below (at +-length/2) lie on the geometry.
     p = gf.path.straight(length=length)
     c.add_ref(gf.path.extrude(p, cross_section=cross_section)).move((-length/2, 0))
 
@@ -140,9 +131,7 @@ def coplanar_waveguide(
             orientation=x*180,
             port_type="electrical",
         )
-        # rf1/rf2 terminate the coplanar trace, which runs the full length.
-        # The wg*/corner ports below only mark where optical waveguides
-        # attach (nothing is drawn there) and stay at pathlength 0.
+        # rf1/rf2 terminate the coplanar trace; the wg*/corner ports below stay at pathlength 0.
         port.info["pathlength"] = float(length)
 
     for x in [-1, 1]:
@@ -192,7 +181,7 @@ def coplanar_pads(
     """
     if "round" not in style and "square" not in style:
         raise ValueError(
-            f"coplanar_pads: unrecognised style {style!r}; "
+            f"coplanar_pads: unrecognized style {style!r}; "
             "it must contain 'round' or 'square'."
         )
 

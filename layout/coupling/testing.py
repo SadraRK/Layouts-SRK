@@ -51,8 +51,8 @@ def connect_edge_couplers(
         Axis the couplers run along.
     label : str
         Written beside each coupler, suffixed with the port name.
-    dy : float OR None
-        Coupler pitch at the facet, so a fan of ports lands on a regular spacing centred
+    dy : float, optional
+        Coupler pitch at the facet, so a fan of ports lands on a regular spacing centered
         on the fan. ``None`` keeps each port on its own line.
     stub_length : float
         Narrowing stub drawn at each port ahead of the route.
@@ -142,7 +142,7 @@ def connect_edge_couplers(
 def connect_grating_couplers(
     device_spec=None,
     grating_spec=grating,
-    ports=None, # ("o1", "o2")
+    ports=None,
     separation=(-50, 50),
     shape=None,
     shift_grating_x=0,

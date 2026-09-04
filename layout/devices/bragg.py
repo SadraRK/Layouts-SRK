@@ -2,7 +2,7 @@
 Bragg gratings and related structures.
 
 :func:`dispersive_element` takes its grating and coupler as ``bragg_spec``/``coupler_spec``
-callables (customise with ``functools.partial``) and follows the 2x2 port and pathlength
+callables (customize with ``functools.partial``) and follows the 2x2 port and pathlength
 contract defined in :mod:`layout.devices.couplers`.
 """
 from functools import partial
@@ -55,11 +55,11 @@ def bragg_ramped_chirped(
     layer=Layers.wg,
     markers=True,
 ):
-    r"""Apodised, linearly chirped Bragg grating drawn as one corrugated polygon.
+    r"""Apodized, linearly chirped Bragg grating drawn as one corrugated polygon.
 
     A *width*-wide waveguide carrying a fin of height *perturbation* on each side
     at every tooth, the tooth pitch ramping linearly across the grating over
-    *period_span* about *period_center*.  The fin height is apodised to zero over
+    *period_span* about *period_center*.  The fin height is apodized to zero over
     *ramp_length* at each end, and *length_padding* scales both *length* and
     *period_span* so a design can be laid out oversized and trimmed.  ``o1``/``o2``
     face west/east and both report the full ``o1``-``o2`` span; *markers* adds a
@@ -71,7 +71,6 @@ def bragg_ramped_chirped(
     period_end = period_center + length_padding*period_span/2
     length = length_padding * length
 
-    # Initial calculations
     period_avg = (period_start + period_end)/2
 
     fin_length = period_avg * duty_cycle
@@ -85,16 +84,14 @@ def bragg_ramped_chirped(
     if ramp_periods < 1:
         raise ValueError(
             f"bragg_ramped_chirped: ramp_length={ramp_length:g} um is shorter than one period "
-            f"({period_avg:.4f} um); the apodisation ramp has no periods to span.")
+            f"({period_avg:.4f} um); the apodization ramp has no periods to span.")
 
-    # Step size should be linear
     step_size = (period_end - period_start) / num_periods
 
     logger.debug(
         "bragg_ramped_chirped num_periods={} ramp_periods={} period_avg={:.4f}",
         num_periods, ramp_periods, period_avg)
 
-    # Make the grating as one polygon
     i = np.arange(-ramp_periods, num_periods + ramp_periods)
     ramp = 1 - (np.clip(-i-1, 0, ramp_periods) + np.clip(i - num_periods, 0, ramp_periods)) / ramp_periods
     ramp = np.clip(ramp / .9, 0, 1)
@@ -156,20 +153,17 @@ def dispersive_element(
     p2 = coup.ports["o2"]
     p3 = coup.ports["o3"].bend_east(add_to_component=c)
     p4 = coup.ports["o4"].bend_east(add_to_component=c)
-    # Fan-out bend length on each Bragg side (ports carry accumulated
-    # pathlength; the coupler arm is subtracted back out).
+    # Fan-out bend length on each Bragg side (ports carry accumulated pathlength; the coupler arm is subtracted back out).
     to_bragg_upper = p3.pathlength - coup.ports["o3"].pathlength
     to_bragg_lower = p4.pathlength - coup.ports["o4"].pathlength
 
     b = bragg_spec()
 
     b1 = c.add_ref(b).connect("o1", p3)
-    p3 = b1.ports["o2"].copy()
-    p3.name = "o3"
+    p3 = b1.ports["o2"].copy(name="o3")
 
     b2 = c.add_ref(b).connect("o1", p4)
-    p4 = b2.ports["o2"].copy()
-    p4.name = "o4"
+    p4 = b2.ports["o2"].copy(name="o4")
 
     if outcoupling is not None:
         if outcoupling == "left":
@@ -188,9 +182,7 @@ def dispersive_element(
                 f"dispersive_element: unknown outcoupling {outcoupling!r}; "
                 "expected 'left', 'updown', 'testing' or None")
 
-    # A port's waveguide also includes what is drawn at its partner across
-    # the coupler (o1-o4 share the lower arm, o2-o3 the upper) plus the
-    # Bragg on the far side; p1/p2 already carry arm + their own bends.
+    # A port's waveguide also includes what is drawn at its partner across the coupler (o1-o4 share the lower arm, o2-o3 the upper) plus the Bragg on the far side.
     bragg_length = b.ports["o2"].pathlength
     lower = p1.pathlength + to_bragg_lower + bragg_length
     upper = p2.pathlength + to_bragg_upper + bragg_length

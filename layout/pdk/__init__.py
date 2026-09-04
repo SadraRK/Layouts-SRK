@@ -182,8 +182,7 @@ def _encode(value):
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
     if isinstance(value, int) and hasattr(value, "layer") and hasattr(value, "datatype"):
-        return [int(value.layer), int(value.datatype)]   # a LayerEnum: its int is a kcl index,
-                                                         # stale the moment a PDK activates
+        return [int(value.layer), int(value.datatype)]   # a LayerEnum: its int is a kcl index, stale the moment a PDK activates
 
     if value is None or isinstance(value, str):
         return value
@@ -344,8 +343,7 @@ def build_layer_stack(stack):
 def build_pdk(pdk_name):
     """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
     tech = load_tech(pdk_name)
-    # One cross-section per design wavelength: the single-mode width is wavelength-dependent and a
-    # stack spans wavelengths. A stack with a single design also binds the plain "strip".
+    # One cross-section per design wavelength; a stack with a single design also binds the plain "strip".
     designs = {"strip_" + name: entry["design"]
                for name, entry in sorted(tech.get("wavelengths", {}).items())
                if "design" in entry}
@@ -375,8 +373,7 @@ def build_pdk(pdk_name):
                 pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none"))
     logger.debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
-    # Register frozen components and pp elements as cells. A *.json is a frozen component,
-    # a *.h5 (or its *.json copy) is a pp element; only a component sharing an element's stem clashes.
+    # Register frozen components and pp elements as cells; only a component sharing an element's stem clashes.
     from layout.pdk.photonicspipeline import _ELEMENT_SCHEMA
     folder = LIBRARY / pdk_name
     cells, component_stems = {}, set()
@@ -392,10 +389,7 @@ def build_pdk(pdk_name):
         elif data.get("__meta__", {}).get("__schema__") == _ELEMENT_SCHEMA:
             cells.setdefault(path.stem, functools.partial(load_element, pdk_name, path.stem))
         elif (folder / (path.stem + ".h5")).exists():
-            # An unschema'd .json beside its own .h5 is a sidecar the designer dropped there
-            # (some writers dump raw design parameters), not a broken element -- the .h5 is
-            # the element and is registered below. Only a stem with no .h5 to fall back on
-            # is genuinely unreadable, and that still raises.
+            # An unschema'd .json beside its own .h5 is a sidecar; the .h5 is the element and is registered below.
             logger.debug("ignoring sidecar {} (the .h5 is the element)", path.name)
         else:
             raise ValueError("PDK {!r}: {!r}.json is neither a component ({!r}) nor an element ({!r}).".format(
@@ -430,9 +424,7 @@ def activate(pdk_name):
 #: A port center has to land this close (um) to the outline to cut it.
 _CAP_TOL = 1e-6
 
-#: How far a recovered width may sit from the one the file declares. pp rounds a stored port
-#: width to about a nanometre, while a mis-paired pair of edges is out by the whole pitch --
-#: so this only has to separate those two, not measure anything.
+#: How far a recovered width may sit from the one the file declares -- wide enough to separate pp's rounding from a mis-paired edge pitch, without measuring either exactly.
 _WIDTH_TOL = 5e-3
 
 
@@ -473,8 +465,7 @@ def _split_arm(poly, ports, element_name, index):
     """
     where = "arm {} of {!r}".format(index, element_name) if element_name else "arm {}".format(index)
     poly = _dedupe(poly)
-    # Keyed by cut, not by port name: a pp coupler files its corner aliases (ll/ul/ur/lr) as
-    # ports of their own, and two names at one center are still one end of one waveguide.
+    # Keyed by cut, not by port name: two names at one center are still one end of one waveguide.
     ends = {}
     for name, port in ports.items():
         cut = _cut(poly, np.asarray(port["center"], dtype=float).ravel())
@@ -486,10 +477,7 @@ def _split_arm(poly, ports, element_name, index):
             "center, expected 2. Only ribbon-drawn devices can be biased.".format(
                 where, len(ends)))
 
-    # Walking the outline from one cut round to the other gives one edge, and the rest of the
-    # way round gives the other backwards. A cut on a vertex is the apex of an end face and
-    # belongs to neither edge, which the strict comparisons drop; a cut on a bare edge falls
-    # between two vertices and so drops nothing.
+    # Walking the outline from one cut to the other gives one edge and the rest gives the other backwards; a cut on a vertex belongs to neither and the strict comparisons drop it.
     (cut_a, names_a), (cut_b, names_b) = sorted(ends.items())
     step = (np.arange(len(poly)) - cut_a) % len(poly)
     span = (cut_b - cut_a) % len(poly)
@@ -512,8 +500,7 @@ def _split_arm(poly, ports, element_name, index):
             "Cannot resolve {} into a waveguide: its offset flips sign, so the two edges are "
             "mis-paired.".format(where))
 
-    # Validate against the file, never against the polygon: any even vertex list rebuilds
-    # exactly from any split, so a round-trip proves nothing. The ports are the ground truth.
+    # Validate against the file, never against the polygon: a round-trip proves nothing, so the ports are the ground truth.
     named = [names_a, names_b]
     for end, names in zip((0, -1), named):
         stored = float(ports[names[0]]["width"])
@@ -552,9 +539,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
             "Design block of {!r} is missing {}; a coupler needs at least its width and "
             "gap.".format(element_name or "this element", ", ".join(missing)))
     settings = {arg: float(design[key]) for key, arg in _DESIGN_KEYS.items() if key in design}
-    # A drawn width has to sit on an even number of database units, and the design block is
-    # full precision (a = 0.5468...). Snap the width and the pitch, then take the gap from
-    # them, so the guide centers land on the grid too and the pitch stays exactly a + gap.
+    # A drawn width has to sit on an even database-unit grid; snap the width and the pitch, then take the gap from them so the guide centers land on the grid too.
     grid = 2 * gf.kcl.dbu
     width, gap = settings["width"], settings["gap"]
     settings["width"] = round(width / grid) * grid
@@ -563,8 +548,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
                  element_name, sorted(settings), width, settings["width"], gap, settings["gap"])
     inner = couplers.directional_coupler(
         bias_width=bias_width, bias_spacing=bias_spacing, **settings)
-    # Wrap it: `directional_coupler` is a @gf.cell, so the cell it returns is locked and the
-    # loader could not rename it to the element's cache key.
+    # Wrap it: `directional_coupler` is a @gf.cell, so the loader could not rename its locked cell to the element's cache key.
     component = gf.Component()
     reference = component.add_ref(inner)
     for port in reference.ports:
@@ -631,10 +615,7 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     else:
         center_1, center_2 = offset, offset + pitch
 
-    # Sample the outline at segment centers and stop there, which is pp's ``crop_ends``: a
-    # segment states its cross-section at its middle, so the half-segment beyond the first and
-    # last centers is not geometry the device claims. Center on the origin to match ``origin=0.5``.
-    # The result is a ribbon -- one edge out, the other back -- which is what a bias is arithmetic on.
+    # Sample the outline at segment centers and stop there (pp's ``crop_ends``), giving a ribbon that a bias is arithmetic on.
     edges = np.concatenate(([0.0], np.cumsum(lengths)))
     x = 0.5 * (edges[:-1] + edges[1:])
     x = x - 0.5 * (x[0] + x[-1])
@@ -752,8 +733,7 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     gf.Component
     """
     if not data.get("polygons"):
-        # No frozen geometry: either a parametric element, or a file with nothing in it at
-        # all -- which used to load as ports and no polygons, silently drawing nothing.
+        # No frozen geometry: either a parametric element, or a file with nothing in it.
         design = data.get("design")
         if not design:
             raise ValueError(
@@ -766,8 +746,7 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
 
     c = gf.Component()
     if not (bias_width or bias_spacing):
-        # Verbatim, not a reconstruction: committed geometry must not shift because a
-        # rebuild rounds differently. Also the only path a non-ribbon device can take.
+        # Verbatim, not a reconstruction: committed geometry must not shift because a rebuild rounds differently.
         logger.debug("loaded device {!r} verbatim: {} layers, {} ports", element_name,
                      len(data.get("polygons", {})), len(data.get("ports", {})))
         return _add_ports(data, _add_polygons(data, c))

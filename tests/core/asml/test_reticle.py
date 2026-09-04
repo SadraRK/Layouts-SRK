@@ -59,10 +59,10 @@ class TestReticle:
             assert len(str(reticle).splitlines()) == len(reticle) + 1
 
     def test_colors_are_shared_with_the_wafer(self, reticle, subtests):
-        """One mapping, in plate order, so a layer keeps its colour across both plots."""
+        """One mapping, in plate order, so a layer keeps its color across both plots."""
         colors = reticle.colors()
 
-        with subtests.test("one colour per layer, in the order the plate lays them down"):
+        with subtests.test("one color per layer, in the order the plate lays them down"):
             assert list(colors) == list(dict.fromkeys(patch.layer for patch in reticle))
             assert len(set(colors.values())) == len(colors)
 
@@ -144,7 +144,7 @@ class TestReticle:
             Reticle.from_gds(written(top, tmp_path, "arrayed"), top=top.name)
 
     def test_pattern_cell_transform_is_carried(self, tmp_path):
-        """A plate not placed at the origin still reports shifts about the reticle centre."""
+        """A plate not placed at the origin still reports shifts about the reticle center."""
         pattern = gf.Component("ASML_TEST_MOVED")
         pattern.add_ref(Reticle.metadata(device("asml_moved", (2000.0, 2000.0), Layers.wg),
                                          "MOVED", layer=Layers.wg)).move((1000, 2000))
@@ -222,7 +222,7 @@ class TestReticle:
         with subtests.test("the declared image stops at the field"):
             assert f"__width={int(FIELD_SHAPE[0])}__height={int(2000 + 2 * MARGIN)}" in                 cropped.name
 
-        with subtests.test("and stays centred, so the patch stamps where it always did"):
+        with subtests.test("and stays centered, so the patch stamps where it always did"):
             box = cropped.dbbox()
             assert (box.center().x, box.center().y) == pytest.approx((0.0, 0.0))
 
@@ -231,14 +231,14 @@ class TestReticle:
             with pytest.warns(UserWarning, match="past the .* the blades open to"):
                 Reticle.metadata(over, "OVER")
 
-    def test_off_centre_geometry_spends_its_margin(self, subtests):
-        """The field is centred on the cell, so geometry drawn off centre loses one side."""
+    def test_off_center_geometry_spends_its_margin(self, subtests):
+        """The field is centered on the cell, so geometry drawn off center loses one side."""
         skewed = gf.Component("asml_skewed")
         skewed.add_ref(gf.components.rectangle(size=(2000.0, 2000.0), centered=True,
                                                layer=Layers.wg)).move((MARGIN, 0.0))
 
         with subtests.test("a whole margin spent on one side is called out"):
-            with pytest.warns(UserWarning, match="off the centre"):
+            with pytest.warns(UserWarning, match="off the center"):
                 Reticle.metadata(skewed, "SKEWED")
 
         with subtests.test("padding that axis further covers it again"):

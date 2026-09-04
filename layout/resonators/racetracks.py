@@ -117,10 +117,7 @@ def cascade(
 
     refs = [c.add_ref(device)]
     for i in range(1, num_devices):
-        # Odd copies meet the previous one at the far end, even copies at o1, so
-        # the free end alternates.  connect() ignores the target's own mirror
-        # flag (kfactory's connect_use_mirror=False), so the far-end matings are
-        # the ones that need mirror=True; the o1 matings land back unmirrored.
+        # Odd copies meet the previous one at the far end, even copies at o1; connect() ignores the target's own mirror flag, so the far-end matings need mirror=True.
         name = far if i % 2 else "o1"
         refs.append(c.add_ref(device).connect(name, refs[-1].ports[name], mirror=(name == far)))
 
@@ -174,7 +171,7 @@ def nonuniform_ring_racetrack_v4(
         Length of each width taper joining an arm to a bend.
     radius, p : float
         Euler bend radius and clothoid fraction.
-    device_spec : ComponentFactory OR None
+    device_spec : ComponentFactory, optional
         Factory for a device to splice into both arms. None draws bare arms.
     num_devices : int
         Copies of *device_spec* chained into each arm.
@@ -203,9 +200,7 @@ def nonuniform_ring_racetrack_v4(
     loop_length = 2 * float(bend.info.length)
     pairs = [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]
 
-    # If we have a test device, then we do some checks and add it to both arms.
-    # Even a single one goes through cascade, so the through path is
-    # picked the same way (o1-o3 when the device has an o3) whatever the count.
+    # A test device, if any, goes through cascade and onto both arms; even a single one is picked the same way (o1-o3 when the device has an o3).
     if device_spec is not None and num_devices > 0:
         test_device = cascade(device_spec=device_spec, num_devices=num_devices)
 
@@ -227,8 +222,7 @@ def nonuniform_ring_racetrack_v4(
         # The device carries its own drawn length; fall back to its port spacing.
         device_length = float(test_device.info.get("length", abs(port_distance[0])))
 
-        # Both arms get one, the upper copy mirrored across the x axis so the
-        # ring stays symmetric about its own centerline.
+        # Both arms get one, the upper copy mirrored across the x axis so the ring stays symmetric about its own centerline.
         for pair, flip in zip(pairs, (True, False)):
             test_ref = c.add_ref(test_device)
             if flip:
@@ -271,9 +265,7 @@ def nonuniform_ring_racetrack_v4(
     c.add_port(name='center_up', center=[0.0, 0.0], width=bend_width, orientation=90, layer=layer)
     c.add_port(name='center_down', center=[0.0, 0.0], width=bend_width, orientation=270, layer=layer)
 
-    # Exact drawn round-trip length (bends + the two routed taper/straight
-    # runs).  The ports above are floating placement helpers (pathlength 0),
-    # so the loop length lives on the component instead.
+    # Exact drawn round-trip length; the ports above are floating placement helpers (pathlength 0).
     c.info["length"] = float(loop_length)
 
     return c
@@ -307,15 +299,15 @@ def racetrack(
     bend_width : float
         Waveguide width through the two Euler bends and, when *arm_width* or
         *bus_width* is None, the fallback width for those sections too.
-    arm_width : float OR None
+    arm_width : float, optional
         Waveguide width of the ring's straight arms. None uses *bend_width*.
-    bus_width : float OR None
+    bus_width : float, optional
         Waveguide width of the bus/pulley coupler. None uses *bend_width*.
     gap : float
         Coupling gap between the bus and the ring.
     radius : float
         Euler bend radius for both the ring and the pulley coupler.
-    length : float OR None
+    length : float, optional
         Target round-trip length of the ring. None uses the module-level
         `NL_Matchpath` (RF-FSR-matched length).
     taper_length : float
@@ -327,7 +319,7 @@ def racetrack(
         scales the window width as a fraction of the ring, anchored on its right.
     also_via : bool
         Includes the via window alongside the double-etch one.
-    device_spec : ComponentFactory OR None
+    device_spec : ComponentFactory, optional
         Factory for an interrupter device inserted into both ring arms (see
         `nonuniform_ring_racetrack_v4`). None omits it.
     num_devices : int

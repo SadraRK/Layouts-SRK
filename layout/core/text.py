@@ -477,7 +477,7 @@ def _char_polys(
         geoms.append(_rect(width / 2 - thick / 2, 0, width / 2 + thick / 2, thick))
 
     elif c == "?":
-        # Top hook curving into a centred stem, with a dot beneath.
+        # Top hook curving into a centered stem, with a dot beneath.
         p = [
             (left, top - 2 * chamfer), (left, top - chamfer), (left + chamfer, top),
             (right - chamfer, top), (right, top - chamfer), (right, mid + chamfer),
@@ -528,16 +528,6 @@ def _char_polys(
             (right - 4 * chamfer, top + thick / 2),
         ]
         geoms.append(_thicken(p, thick))
-
-    # elif c == "&":
-    #     # Ampersand: upper loop with a tail sweeping to the lower right.
-    #     p = [
-    #         (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
-    #         (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
-    #         (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
-    #         (left + 2 * chamfer, bot), (right - chamfer, mid),
-    #     ]
-    #     geoms.append(_thicken(p, thick))
 
     elif c == "_":
         # Underscore: a low horizontal bar on the baseline.

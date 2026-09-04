@@ -44,7 +44,7 @@ def stub(
     reaches.
 
     ``ground_gap`` is the inner-edge-to-inner-edge opening between the two
-    ground wires, so a centre conductor of width ``w`` sees a coplanar gap of
+    ground wires, so a center conductor of width ``w`` sees a coplanar gap of
     ``(ground_gap - w) / 2`` on each side.
 
     A negative ``coupler_length`` makes the tap galvanic instead: a pair of arms
@@ -61,10 +61,7 @@ def stub(
             f"{stub_length - stub_width / 2:g} um"
         )
 
-    if coupler_length < 0:
-        is_galvanic: bool = True
-    else:
-        is_galvanic: bool = False
+    is_galvanic = coupler_length < 0
 
     c = gf.Component()
 
@@ -319,8 +316,8 @@ def resonator(
         side = 1 if i % 2 == 0 else -1
 
         M = (n_segments-1+i) // 2
-        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
-        path.append((x, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, 4 * radius - 3*radius - 2*radius*i))
+        path.append((x, 4 * radius - 3*radius - 2*radius*i))
 
         for j in range(M):
             y = (j+1) * 4 * radius - radius - 2*radius*i
@@ -328,7 +325,7 @@ def resonator(
             path.append((x, y+2*radius))
 
         path.append((x - side*3*radius, M * 4 * radius + radius - 2*radius*i))
-        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, 4 * radius - 3*radius - 2*radius*i))
 
         smoothed = gf.path.smooth(
             path,

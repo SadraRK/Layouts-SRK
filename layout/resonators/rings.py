@@ -27,13 +27,6 @@ def ring_point(
     """
     c = gf.Component()
 
-    # ring = c.add_ref(gf.components.ring_single(
-    #     radius=radius,
-    #     width=width_ring,
-    #     gap=gap,
-    #     layer=Layers.ring,
-    # ))
-
     c.add_ref(gf.components.ring(
         radius=radius,
         width=width,
@@ -71,17 +64,13 @@ def ring_point(
         c.flatten()
 
 
-    # ring.move((0, radius + gap + (width_bus + width_ring)/2))
-
     cs = gf.CrossSection(sections=[
         gf.Section(width=bus_width, offset=0, layer=Layers.wg),
     ])
 
     bus = c.add_ref(gf.components.straight(length=bus_length, width=bus_width, cross_section=cs))
-    # bus.movex(-bus_length/2)
     bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
 
-    # c.add_ports(bus.ports)
     for i, y in enumerate([bus.ymax, bus.ymin]):
         port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=bus_width, orientation=-90*(i*2-1), layer=Layers.wg)
         # o1/o2 terminate the bus straight.

@@ -102,7 +102,7 @@ class TestRf:
             for style in ("round", "square", "square_backconnect"):
                 assert_valid_component(coplanar_pads(style=style))
 
-        with subtests.test("unrecognised style raises"):
+        with subtests.test("unrecognized style raises"):
             with pytest.raises(ValueError):
                 coplanar_pads(style="nonsense")
 

@@ -40,7 +40,7 @@ The bias is part of the element's identity — each distinct set of options gets
 | element | knobs | meaning |
 |---------|-------|---------|
 | focusing grating (`gc_*`) | `bias_tooth`, `bias_gap` | added to each drawn tooth / each gap between teeth; either alone moves the period |
-| waveguide device (`dc_*`, `mux_*`, `rot_*`) | `bias_width`, `bias_spacing` | added to each drawn waveguide width / to the centre-to-centre pitch |
+| waveguide device (`dc_*`, `mux_*`, `rot_*`) | `bias_width`, `bias_spacing` | added to each drawn waveguide width / to the center-to-center pitch |
 
 For a device the algebra is the one `layout.devices.couplers.directional_coupler` uses, so an imported coupler and a hand-built one bias identically:
 
@@ -50,7 +50,7 @@ gap   = g + bias_spacing - bias_width
 pitch = p + bias_spacing        # bias_width does not move it
 ```
 
-`bias_width` needs a waveguide to widen, so the loader recovers each arm's centreline from its ribbon polygon and validates the result against the element's own ports. An element whose polygons are not ribbons anchored on its ports — a tapered fiber coupler, whose ports do not lie on its outline — is refused rather than biased approximately. `bias_spacing` additionally needs two or more arms to separate, so on a single-arm element a non-zero value is an error.
+`bias_width` needs a waveguide to widen, so the loader recovers each arm's centerline from its ribbon polygon and validates the result against the element's own ports. An element whose polygons are not ribbons anchored on its ports — a tapered fiber coupler, whose ports do not lie on its outline — is refused rather than biased approximately. `bias_spacing` additionally needs two or more arms to separate, so on a single-arm element a non-zero value is an error.
 
 ### Port numbering on an imported 2x2
 
@@ -161,4 +161,4 @@ This is a layout-native build from the designed cross-section, **not** a copy of
 
 A device that is not one coupling length — an adiabatic coupler, a mode-evolution taper — stores its cross-section *per segment* instead: `a` (mean or first rail width), `b` (the width asymmetry), a `gap` or `spacing`, and a per-segment length array `L`. Any cross-section knob may be a scalar (held along the device) or an array (walked); `differential_asymmetry`, `centered` and `oy` carry their photonicspipeline meanings. `layout.pdk.render_segments` draws it, and `render_device` picks it over `render_design` when `L` has more than one entry.
 
-This block does **not** have the coupler block's caveat. Its propagation axis is straight and every turn the device makes is already in the swept `gap`, so there is no bend for the library to substitute: the rebuild reproduces the stored polygons exactly — `mux_780+1550nm_adiabatic` rebuilds to the same 389.3320 µm bounding box and the same four ports, to the last digit — rather than restyling them. The outline is sampled at segment centres and stops there, which is photonicspipeline's `crop_ends`: a segment states its cross-section at its middle, so the half-segment past the first and last centres is not geometry the device claims.
+This block does **not** have the coupler block's caveat. Its propagation axis is straight and every turn the device makes is already in the swept `gap`, so there is no bend for the library to substitute: the rebuild reproduces the stored polygons exactly — `mux_780+1550nm_adiabatic` rebuilds to the same 389.3320 µm bounding box and the same four ports, to the last digit — rather than restyling them. The outline is sampled at segment centers and stops there, which is photonicspipeline's `crop_ends`: a segment states its cross-section at its middle, so the half-segment past the first and last centers is not geometry the device claims.

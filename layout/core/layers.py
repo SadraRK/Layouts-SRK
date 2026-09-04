@@ -72,9 +72,7 @@ def layer(name):
     """
     Resolve a semantic layer name to its ``(gdslayer, gdspurpose)`` tuple.
 
-    This is the single source of truth for layer numbers (used by ``layout.pdk``
-    instead of duplicating numbers in tech files). A ``(int, int)`` tuple is
-    passed through unchanged, so callers may also supply an explicit layer.
+    A ``(int, int)`` tuple is passed through unchanged, so callers may also supply an explicit layer.
 
     Parameters
     ----------
@@ -115,7 +113,7 @@ def generate_lyp(filename="layer_properties.lyp"):
 
     def add_layer(lv, n, lay, c, d):
         """
-        Add one named, coloured, described view of ``lay`` to the ``lv`` LayerViews.
+        Add one named, colored, described view of ``lay`` to the ``lv`` LayerViews.
         """
         lv.add_layer_view(
             name=n,

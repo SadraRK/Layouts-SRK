@@ -34,7 +34,7 @@ def _bbox(component):
 
 
 def _pin_row_x(component, layer):
-    """x-centres of the polygons in the densest y row -- the pin train."""
+    """x-centers of the polygons in the densest y row -- the pin train."""
     polys = component.get_polygons(merge=False).get(gf.get_layer(layer), [])
     rows = Counter(round((p.bbox().bottom + p.bbox().top) / 2 * 1e-3, 1) for p in polys)
     y0, _ = rows.most_common(1)[0]

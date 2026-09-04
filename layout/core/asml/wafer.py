@@ -8,8 +8,8 @@ the two cannot drift apart: the GDS is a picture of what the job asks the
 stepper to print, to open next to the mask and check.
 
 Positions are microns, as everywhere else in the package. The job file speaks
-millimetres and addresses an exposure by the stepping-grid cell it falls in plus
-an offset from that cell's centre -- the machine's plan for when to move, not a
+millimeters and addresses an exposure by the stepping-grid cell it falls in plus
+an offset from that cell's center -- the machine's plan for when to move, not a
 coordinate system anyone has to think in. Both are worked out at the boundary,
 against a grid of one exposure field per cell; override it through
 ``wafer.job.Cell``, before placing anything, if the job must carry a die grid.
@@ -132,7 +132,7 @@ class Wafer:
 
     def place(self, name, positions, layer=None, energy=None, focus=None):
         """
-        Expose the patch called *name* centred on every one of *positions*.
+        Expose the patch called *name* centered on every one of *positions*.
 
         Warns about the two ways an exposure goes quietly wrong: a position
         that hangs off the wafer, and one that lands on an exposure already
@@ -144,7 +144,7 @@ class Wafer:
             Patch name as the reticle spells it. A name the reticle does not
             carry is warned about and skipped.
         positions : tuple(float, float) or iterable of them
-            Where the patch's centre lands on the wafer, um.
+            Where the patch's center lands on the wafer, um.
         layer : str
             Process layer to expose on, and the job :meth:`export` writes it to.
             Defaults to the layer the patch was drawn on. Naming one explicitly
@@ -156,8 +156,8 @@ class Wafer:
             pair defines its own image -- one call per setting builds a
             focus-exposure matrix::
 
-                for centre, focus in zip(centres, focuses):
-                    wafer.place("WG", centre, focus=focus)
+                for center, focus in zip(centers, focuses):
+                    wafer.place("WG", center, focus=focus)
         """
         if name not in self.reticle:
             warnings.warn(f"Reticle {self.reticle.name!r} has no patch {name!r}; "
@@ -220,7 +220,7 @@ class Wafer:
         Draw the wafer and every exposure placed on it.
 
         Drawn like the plate it came from: the wafer filled, the clearance kept
-        off its edge dashed over it, each exposure filled in its layer's colour
+        off its edge dashed over it, each exposure filled in its layer's color
         and named inside. The fill is faded by the exposure's dose against
         the strongest on the same layer, so a layer exposed at one energy draws
         solid and a dose ladder fades down itself. Exposures that land on
@@ -332,7 +332,7 @@ class Wafer:
     def _cell(self, position):
         """
         The stepping cell a wafer position exposes in, and its offset from that cell's
-        centre, um.
+        center, um.
 
         In ASML's own arithmetic (``Cell.Wafer2Cell``) so that a position on a cell
         boundary lands in the same cell it would there.
@@ -340,8 +340,8 @@ class Wafer:
         pitch, matrix = self.job.Cell.get_CellSize(), self.job.Cell.get_MatrixShift()
         index = tuple(math.floor((position[i] / 1e3 - matrix[i] + pitch[i] / 2) / pitch[i])
                       for i in (0, 1))
-        centre = tuple(1e3 * (matrix[i] + pitch[i] * index[i]) for i in (0, 1))
-        return index, (position[0] - centre[0], position[1] - centre[1])
+        center = tuple(1e3 * (matrix[i] + pitch[i] * index[i]) for i in (0, 1))
+        return index, (position[0] - center[0], position[1] - center[1])
 
     @staticmethod
     def _boundary(radius, flat, points=721):
@@ -408,7 +408,7 @@ class Wafer:
 
     @staticmethod
     def _mm(xy):
-        """A pair of microns as the millimetres the ASML job takes."""
+        """A pair of microns as the millimeters the ASML job takes."""
         return [xy[0] / 1e3, xy[1] / 1e3]
 
     @staticmethod

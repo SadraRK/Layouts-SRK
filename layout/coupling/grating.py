@@ -1,7 +1,7 @@
 """
 Grating couplers and the loopback test structures built from them.
 
-Composites take their grating as a ``grating_spec`` callable (customise with
+Composites take their grating as a ``grating_spec`` callable (customize with
 ``functools.partial``).  Gratings carry their own litho-bias pair -- *bias_tooth*, an
 under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space -- not the
 ``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
@@ -141,7 +141,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     of the teeth rather than squaring off at :math:`W` throughout.
 
     Litho bias lands on the teeth before anything else reads them, so the fill depth and the
-    ``y = 0`` centring below follow the biased grating rather than the drawn one. pp stores
+    ``y = 0`` centering below follow the biased grating rather than the drawn one. pp stores
     the pairs as ``(gap, tooth)``, so each bias goes to its own column: ``bias_gap`` is an
     over-etch widening the space, ``bias_tooth`` an under-etch fattening the metal, and
     either alone moves the period. gdsfactory's period-preserving ``bias_gap=b`` is
@@ -162,15 +162,13 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     support_inset = float(params.get("support_inset", 0.0))
     follow_taper = bool(params.get("follow_taper", True))
 
-    w = lam / (np.pi * NA)                               # Gaussian-beam optics (grating4 47-57)
+    w = lam / (np.pi * NA)                               # Gaussian-beam optics
     zr = np.pi * w * w / lam
-    # Phase-front radius a distance Z from the waist. grating4 line 48 has Z*(1+(Z/zr)^2) --
-    # the width's ratio copied into the curvature; the two agree only at Z = zr. At the waist
-    # the front is flat, so R is infinite and the beam contributes no curvature at all.
+    # Phase-front radius a distance Z from the waist; R is infinite at the waist, where the front is flat.
     R = Z * (1 + (zr / Z) ** 2) if Z else np.inf
     W = 1.25 * w * np.sqrt(1 + (Z / zr) ** 2)
 
-    # Depth of the leading fill, and the offset that centres the grating on x = 0. Uses the
+    # Depth of the leading fill, and the offset that centers the grating on x = 0. Uses the
     # curvature at the taper base; the arcs themselves are curved per-arc further down.
     aback = W * W * (1 / (2 * R * neff) + 1 / (2 * adiabat))
     X0 = -float(teeth.sum()) / 2 - aback / 2
@@ -201,7 +199,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
         return np.column_stack([apex - curvature(d) * ys * ys, ys])
 
     base_half = half_width(adiabat)                      # where the taper meets the fill
-    polys = [                                            # taper out to the fill base (grating6:1997)
+    polys = [                                            # taper out to the fill base
         np.array([[port_x, -wg_half], [port_x, wg_half],
                   [linebase_x, base_half], [linebase_x, -base_half]]),
         np.vstack([contour(fill_end), [linebase_x, base_half], [linebase_x, -base_half]]),
@@ -259,9 +257,9 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
         gdsfactory's period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b``.
     num_points : int
         Points sampled across each parabolic arc.
-    layer : LayerSpec OR None
+    layer : LayerSpec, optional
         Overrides the element's own ``layer_name``.
-    width : float OR None
+    width : float, optional
         Overrides the element's stored ``wg_width``, the waveguide width at the taper's
         narrow end. The cone is re-solved from it, so the taper still opens to the
         fiber-matched half-width at the middle of the teeth; the teeth themselves are set

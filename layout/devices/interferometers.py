@@ -73,11 +73,11 @@ def mzi(
         ``"ata"`` join) and tilts only the unbalanced arm; ``"vertical"``
         stacks them facing each other and loops the arms round to the right,
         so every port leaves westwards.
-    distance : float OR None
+    distance : float, optional
         Center-to-center coupler separation, along x when horizontal and along
         y when vertical.  ``None`` fits the couplers back to back around
         whatever the arms need.
-    unbalance_length : float OR (float OR None, float OR None) OR None
+    unbalance_length : float OR (float OR None, float OR None), optional
         ``(upper, lower)``: the straight each arm gets over a direct join.  A
         horizontal arm turns off the axis out of its coupler, rises by half of
         it, and is routed back over the top; a vertical one takes it in line.
@@ -92,18 +92,18 @@ def mzi(
         clears their built-in excess, else bisecting the turnout tilt — so
         its drawn length beats its own direct join's by exactly the unbalance
         (an arm difference pushed off that by asymmetric couplers warns).
-    unbalance_width : float OR None
+    unbalance_width : float, optional
         Width of the section an arm's unbalance is drawn at, tapered into over
         10 um at each end.  ``None`` keeps the coupler width and tapers
         nothing.
-    heater_width : float OR None
+    heater_width : float, optional
         Width of a metal2 strip run the length of each arm.  ``None`` draws no
         heater; anything but a scalar raises ``NotImplementedError``.
     heater_offset : float
         Clearance from the waveguide centerline to the near edge of that strip.
         The strip sits on the arm's outward side and bends 90 deg away at each
         end (20 um radius) to reach its contact.
-    bend_kwargs : dict OR None
+    bend_kwargs : dict, optional
         Forwarded to `connect` for the arm routes (``method="ata"`` unless
         given); its ``bend`` — or ``radius``, as bends duck-type one — and
         ``cross_section`` also set how the arms turn out of their couplers.
@@ -284,8 +284,7 @@ def mzi(
             # stays perpendicular to the waveguide the whole way round.
             path = connect(p1, p2, add_to_component=False, **bend_kwargs)
             if risers[i]:
-                # Spliced point-wise, not with Path +, which would rotate the
-                # route to meet the riser and drift its far end off the arm.
+                # Spliced point-wise: Path + would rotate the route to meet the riser and drift its far end off the arm.
                 up = connect(heat[i][0], p1, method="linear", add_to_component=False)
                 down = connect(p2, heat[i][1], method="linear", add_to_component=False)
                 path = gf.Path(np.vstack([up.points[:-1], path.points, down.points[1:]]))

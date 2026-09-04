@@ -58,6 +58,7 @@ must therefore live on ``DPort`` itself, where every freshly minted wrapper
 finds them.  Per-port *data* should go in ``port.info`` (persisted on the
 ``BasePort``), never in instance attributes (they die with the wrapper).
 """
+import numbers
 import warnings
 
 import numpy as np
@@ -474,8 +475,7 @@ def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = No
     else:
         extruded = gf.path.extrude_transition(path, gf.path.transition(
             xs.copy(width=p_from.width), xs.copy(width=p_to.width), width_type="linear"))
-    # Absolute coordinates, so add_ref places it; connect would flip a leg
-    # whose p_from faces away from p_to.
+    # Absolute coordinates, so add_ref places it -- connect would flip a leg whose p_from faces away from p_to.
     component.add_ref(extruded)
 
 
@@ -515,7 +515,7 @@ def extend(
     # incoming value over); |distance|: extending backwards still adds waveguide.
     new_port.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + abs(distance)
 
-    if add_to_component is not None:
+    if add_to_component is not None and abs(distance) > 0:
         _draw_straight(add_to_component, port, new_port, cross_section)
 
     return new_port
@@ -584,7 +584,7 @@ def bend_towards(
         number means "the default Euler bend with this radius".  ``None``
         (default) uses the port's bound bend (see `bind`), falling back to
         an Euler bend of radius 200.
-    radius : float OR None
+    radius : float, optional
         Bend radius.  When not ``None`` it overrides the radius of whatever
         *bend* resolves to (the explicit factory, the port's bound bend or
         the default), so a chain can keep one bend factory and vary its
@@ -609,7 +609,7 @@ def bend_towards(
         bend = _bound_value(port, "bind_bend")
     if bend is None:
         bend = partial(gf.components.bend_euler_all_angle, radius=_DEFAULT_BEND_RADIUS)
-    if np.isscalar(bend):
+    if isinstance(bend, numbers.Real):
         # Duck-typed: a bare number is a bend radius for the default euler.
         bend = partial(gf.components.bend_euler_all_angle, radius=float(bend))
     if radius is not None:
@@ -623,8 +623,7 @@ def bend_towards(
     orientation = _parse_orientation(orientation)
     angle = np.mod(180 + port.orientation - orientation, 360) - 180
 
-    # A tolerance, not exact equality: float drift in chained port math would
-    # otherwise spawn a degenerate near-zero-angle bend.
+    # A tolerance, not exact equality, else float drift in chained port math spawns a degenerate near-zero-angle bend.
     if abs(angle) < 1e-6:
         return copy(port)  # value semantics: never alias the caller's port
 
@@ -639,9 +638,7 @@ def bend_towards(
     if cross_section is None:
         extruded = gf.get_component(bend, angle=sub_angle, width=port.width, layer=port.layer)
     else:
-        # Normalize to a plain CrossSection: a DCrossSection read off a port
-        # (e.g. an RF port's cross_section) is unhashable and breaks the bend
-        # factory's @gf.cell cache.
+        # Normalize to a plain CrossSection, since a DCrossSection read off a port is unhashable and breaks the bend factory's cache.
         extruded = gf.get_component(bend, angle=sub_angle, cross_section=gf.get_cross_section(cross_section))
 
     # Arc length for pathlength accounting; a factory without info.length
@@ -728,7 +725,7 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     add_to_component = _resolve_component(port, add_to_component)
     bound_bend = _bound_value(port, "bind_bend")
     if bound_bend is not None:
-        if np.isscalar(bound_bend):
+        if isinstance(bound_bend, numbers.Real):
             kwargs.setdefault("radius", float(bound_bend))
         else:
             kwargs.setdefault("bend", bound_bend)
@@ -772,11 +769,7 @@ def get_pathlength(port) -> float:
     return float(port.info.get("pathlength", 0.0))
 
 
-# Bound drawing defaults, so a chain does not repeat kwargs on every step.
-# port.info is written into GDS metadata and holds serializable scalars only,
-# so live objects (bend factories, CrossSection objects) go in these
-# registries; a component's name alone cannot recover it, since kfactory's own
-# lookups return bare KCell views without the gf.Component drawing API.
+# Bound drawing defaults, kept here rather than in port.info since GDS metadata holds only serializable scalars, not live bend factories or CrossSection objects.
 _BOUND_COMPONENTS: dict = {}
 _BOUND_OBJECTS: dict = {}
 

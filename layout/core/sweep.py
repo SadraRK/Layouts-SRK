@@ -1,4 +1,4 @@
-"""Centred grids of a device factory, one placement per point of a parameter sweep."""
+"""Centered grids of a device factory, one placement per point of a parameter sweep."""
 import numpy as np
 import gdsfactory as gf
 
@@ -8,7 +8,7 @@ def sweep(
     sweep={},
     label="",
 ) -> gf.Component:
-    """A centred grid of ``device_spec`` placements, one per point of a one- or two-axis sweep.
+    """A centered grid of ``device_spec`` placements, one per point of a one- or two-axis sweep.
 
     Not a ``@gf.cell``: the cell is named ``"sweep_" + label`` by hand.
 
@@ -80,9 +80,9 @@ def sweep(
             label_ += f"\ndev={k}"
             k += 1
             if x_key is not None:
-                label_ += f"\n{x_key}={x:.3f}"
+                label_ += f"\n{x_key}={x:.3f}" if isinstance(x, float) else f"\n{x_key}={x}"
             if y_key is not None:
-                label_ += f"\n{y_key}={y:.3f}"
+                label_ += f"\n{y_key}={y:.3f}" if isinstance(y, float) else f"\n{y_key}={y}"
 
             kwargs["label"] = label_
 

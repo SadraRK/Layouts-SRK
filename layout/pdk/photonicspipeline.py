@@ -131,12 +131,10 @@ def load_element(pdk_name, element_name, **kwargs):
         change in-process.
     """
 
-    # The extension only chooses a file; the stem is the element, and naming the same element
-    # two ways must not mint two cells -- hence normalizing both halves before the cache key.
+    # The extension only chooses a file; naming the same element two ways must not mint two cells.
     element_name, suffix = _split_element(element_name)
     pdk_name = pdk_name.strip("/")
-    # One named cell per element *and option set*, so N placements reference it instead of
-    # copying it -- and so a second bias is not silently served the first one's geometry.
+    # One named cell per element *and option set*, so N placements reference it instead of copying it.
     cell_name = "{}_{}{}".format(
         pdk_name.replace("/", "_"), element_name, _cache_suffix(kwargs))
     try:

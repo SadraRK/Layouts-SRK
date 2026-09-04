@@ -38,6 +38,7 @@ The port-level helpers (``extend``, ``bend_towards`` and its wrappers,
 :mod:`layout.core.ports` — also available as methods on every ``gf.Port`` —
 and are re-exported here for backwards compatibility.
 """
+import numbers
 import warnings
 from dataclasses import dataclass
 from functools import partial
@@ -145,9 +146,9 @@ def connect_intersection(
         Endpoints (module-level outward-normal convention).
     taper_length : float
         Length of each linear width taper.
-    routing_width : float OR None
+    routing_width : float, optional
         Widened width for the straight sections.
-    radius : float OR None
+    radius : float, optional
         Fillet radius, overriding the radius baked into *bend*; it also seeds
         the ata fallback.  ``None`` (default) leaves the bend's own radius.
     **kwargs
@@ -179,7 +180,7 @@ def connect_intersection(
     bend = kwargs.get("bend")
     ata_bend = bend_default
     ata_radius = _DEFAULT_BEND_RADIUS
-    if np.isscalar(bend):
+    if isinstance(bend, numbers.Real):
         ata_radius = float(bend)
     elif bend is not None:
         ata_bend = bend
@@ -272,10 +273,7 @@ def _connect_intersection_strict(
             "ports share the same orientation; a single bend cannot route "
             "them")
 
-    # Dry probe to find where the bend would land.  Strip any bound drawing
-    # target first — the probe must never draw a phantom bend into a
-    # bind()'ed component (the bend binding is kept so the probe geometry
-    # matches the bend placed for real below).
+    # Dry probe to find where the bend would land; strip any bound drawing target first, else it draws a phantom bend into a bind()'ed component.
     probe = port1.copy()
     probe.info["bind_component"] = ""
     port12 = bend_towards(probe, orientation=180 + port2.orientation,
@@ -380,9 +378,7 @@ def _connect_intersection_strict(
     distance = bend_arc + (L1 + L2 - 2 * L_bend)
 
     if routing_width is not None:
-        # Room checks use the *current* port positions: a width taper above
-        # may have moved a port inward, so the original L1/L2 would overstate
-        # the straight that remains on that leg.
+        # Room checks use the *current* port positions, since a width taper above may have moved a port inward.
         len1 = float((np.asarray(port1_bend.center) - np.asarray(port1.center)) @ d1)
         if len1 > 2 * taper_length:
             port1 = extend(port1, distance=taper_length, new_width=routing_width,
@@ -550,7 +546,7 @@ def connect_spline(
         reversal, where no usable radius exists, raises ``ValueError``).
         Also scales the control-arm length (see the arm comment in the
         source), so larger radii sweep wider curves.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Cross-section for the spline; ``None`` inherits width/layer from
         *port1*.  Its width is replaced by the port widths.
 
@@ -1026,10 +1022,7 @@ def _solve_manhattan_waypoints(p0, k0, p1, k1, radius, lead) -> np.ndarray:
         if Y == 0.0 and X > tol:
             pass  # facing collinear: pure straight
         elif X >= 2.0 * r:
-            # S-jog placed a lead from port1; port2 keeps the long straight.
-            # Confined to the corridor between the ports (never overshooting
-            # sideways), so a fan of parallel routes stays crossing-free;
-            # offsets below 2r shrink the fillet instead (fit follows).
+            # S-jog placed a lead from port1, confined to the corridor between the ports so a fan of parallel routes stays crossing-free.
             j = max(r, min(L, X - r))
             pts += [(j, 0.0), (j, Y)]
         else:
@@ -1356,9 +1349,7 @@ def _route_body(
 
         end_port = cursor.copy()
 
-    # All-angle bends are placed as off-grid virtual instances that
-    # get_polygons/dbbox don't see; flatten realizes them as ordinary
-    # polygons so the body is measurable and self-contained.
+    # All-angle bends are placed as off-grid virtual instances that get_polygons/dbbox don't see; flatten realizes them as ordinary polygons.
     c.flatten()
     c.add_ports([start.copy(name="o1"), end_port.copy(name="o2")])
     c.info["length"] = float(total)
@@ -1454,9 +1445,9 @@ def connect_circular(
     ----------
     port1, port2 : Port
         Endpoints.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Cross-section for the arcs; ``None`` inherits width/layer from *port1*.
-    expected_radius : float OR None
+    expected_radius : float, optional
         Bend radius to check against: warns when the solved radius comes out
         smaller (the route is still drawn — pass *min_radius* to reject
         instead).
@@ -1544,11 +1535,11 @@ def connect_ata(
         Endpoints.
     radius : float
         Bend radius for both arcs.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Cross-section for the arcs/straight; ``None`` inherits from *port1*.
     bend : callable
         Bend factory called as ``bend(angle=, radius=, ...)``.
-    routing_width : float OR None
+    routing_width : float, optional
         Width of the widened middle straight (requires equal port widths).
     taper_length : float
         Length of each width taper.
@@ -1612,7 +1603,7 @@ def connect_aaa(
         Endpoints.
     radius : float
         Radius of all three arcs.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Cross-section for the arcs; ``None`` inherits width/layer from *port1*.
     bend : callable
         Bend factory called as ``bend(angle=, radius=, ...)``.
@@ -1654,7 +1645,7 @@ def _manhattan_segments(port1, port2, radius, lead) -> list:
         raise ValueError("connect_manhattan: port1 and port2 are coincident")
 
     r = float(radius)
-    lead_resolved = r if lead is None else max(float(lead), r)
+    lead_resolved = r if lead is None else float(lead)
     wps = _solve_manhattan_waypoints(p0, k0, p1, k1, r, lead_resolved)
 
     r_fit = _max_fillet_radius(wps)
@@ -1720,15 +1711,15 @@ def connect_manhattan(
         Endpoints (module-level outward-normal convention).
     radius : float
         Fillet bend radius.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Cross-section for the route; ``None`` inherits from *port1*.
     bend : callable
         Bend factory called as ``bend(angle=, radius=, ...)``.
-    routing_width : float OR None
+    routing_width : float, optional
         Width of the widened straights (requires equal port widths).
     taper_length : float
         Length of each width taper.
-    lead : float OR None
+    lead : float, optional
         Distance port1 travels before its first turn (clamped to at least
         *radius*; default *radius*).  Sweeping it across a bundle staggers
         the jog channels of parallel routes.
@@ -1876,23 +1867,23 @@ def connect(
         Bend factory forwarded to the chosen router (ignored, with a
         warning, for ``"spline"`` and ``"linear"``).  A named function or
         ``functools.partial``; a lambda cannot key the route cache.
-    bend_width : float OR None
+    bend_width : float, optional
         Single-mode width carried through every bend.
-    routing_width : float OR None
+    routing_width : float, optional
         Wide width on long straights.
-    taper_length : float OR None
+    taper_length : float, optional
         Straight-taper length; ``None`` tapers along the curve instead.
-    radius : float OR None
+    radius : float, optional
         Bend radius: fixed for ``"ata"``, ``"aaa"`` and ``"manhattan"``, the
         fillet radius for ``"intersection"``, a *maximum* for ``"spline"``,
         and only an expectation to warn against for ``"circular"``, whose
         radius is solved from the port geometry.  ``None`` (the default)
         means 100 for the radius-taking methods and no expectation for
         ``"circular"``.
-    cross_section : CrossSectionSpec OR None
+    cross_section : CrossSectionSpec, optional
         Base cross-section for the body (every drawn method; its width is
         replaced by *bend_width* / the port widths).
-    add_to_component : gf.Component OR False OR None
+    add_to_component : gf.Component OR False, optional
         A ``gf.Component`` references the finished route into it; ``None``
         (default) returns a fresh component; ``False`` returns the route
         centerline as a ``gf.Path`` (width params ignored, with a warning).

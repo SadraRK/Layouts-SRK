@@ -48,11 +48,7 @@ def _coiled(
             "coiled: bend must be bend_euler or bend_circular from "
             "layout.core.routing")
 
-    # (2) The innermost coil's bends, created first (the arm-count estimate
-    #     needs their lengths); every turn is composed of 90 deg segments.
-    #     A 270 - 90 turnback nested concentrically in one end's curves, at
-    #     the radius that dips exactly arm_gap below the entry arm, and a
-    #     180 of diameter arm_gap at the other end.
+    # The innermost coil's bends, created first since the arm-count estimate needs their lengths: a 270-90 turnback nested concentrically in one end's curves, and a 180 of diameter arm_gap at the other end.
     bend180 = to_path([("arc", 90, g / 2)] * 2)
     probe = to_path([("arc", -90, g / 2)] * 3)
     r1 = g * (g / 2) / -np.asarray(probe.points)[:, 1].min()
@@ -65,8 +61,7 @@ def _coiled(
     ex = float(np.asarray(turn.points)[-1][0])  # turnback end, west of the chord
     coil_length = turn.length() + bend180.length()
 
-    # (1) Estimate the number of arms needed to achieve the desired length:
-    #     the coil count whose solved arm length lands closest to arm_length.
+    # Estimate the number of arms needed: the coil count whose solved arm length lands closest to arm_length.
     rho = bend180.length() / (np.pi * g / 2)  # bend length per unit arc length
     n, Ls, prev = 0, np.inf, np.inf
     while Ls > arm_length:
@@ -85,17 +80,13 @@ def _coiled(
         k1, k2 = ((n, n) if not same_side
                   else ((n, n + 1) if n % 2 == 0 else (n + 1, n)))
 
-    # (2) The strand bends: entry strand inward, exit strand outward.  Strand
-    #     bends alternate ends on their own, so each end's 180s stay
-    #     concentric with gap arm_spacing.
+    # The strand bends: entry strand inward, exit strand outward, alternating ends so each end's 180s stay concentric with gap arm_spacing.
     entry_bends = [to_path([("arc", -90, g / 2 + k * s)] * 2)
                    for k in range(k2, 0, -1)]
     exit_bends = [to_path([("arc", 90, g / 2 + k * s)] * 2)
                   for k in range(1, k1 + 1)]
 
-    # (3) Subtract the bends from the total length to get the true arm
-    #     length, and combine bends and arms into one path (turnback on the
-    #     right, mirrored later); the ports land at x = +-arm_length/2.
+    # Subtract the bends from the total length for the true arm length, and combine bends and arms into one path (turnback on the right, mirrored later); the ports land at x = +-arm_length/2.
     bend_length = coil_length + sum(p.length() for p in entry_bends + exit_bends)
     Ls = (length - arm_length - ex - bend_length) / (k1 + k2 + 2)
     C = Ls + ex                                       # innermost, along the edge
@@ -178,7 +169,7 @@ def coiled(
     bend=bend_euler,
     layer=Layers.wg,
 ) -> gf.Component:
-    """Coiled delay waveguide of exact path length, replacing ``gf.components.spiral``.
+    """Coiled delay waveguide of exact path length.
 
     A racetrack double spiral: horizontal arms joined by concentric 180 deg
     bends (radii ``arm_gap/2 + k*arm_spacing``; euler by default, every turn

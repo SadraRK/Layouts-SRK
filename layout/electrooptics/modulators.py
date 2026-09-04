@@ -7,7 +7,7 @@ gaps, so the RF port naming carries over unchanged: ``rf1``/``rf2`` terminate
 an electrode and ``wg1``..``wg4`` (with the ``ll``/``ul``/``lr``/``ur``
 aliases) only mark where a waveguide attaches.  Composite pieces take
 ``coupler_spec``/``crossing_spec``/``coplanar_spec`` factories in the
-package's ``*_spec`` convention, customised with :func:`functools.partial`.
+package's ``*_spec`` convention, customized with :func:`functools.partial`.
 
 Woven assemblies built on these live in :mod:`layout.electrooptics.weaving`.
 """
@@ -204,14 +204,10 @@ def am_pm_pm(
     connect_intersection(c, pm2.ports["wg2"].flipped(), c2wg4.flipped(), routing_width=2)
     connect_intersection(c, pm2.ports["wg1"].flipped(), pm2.ports["wg3"].flipped(), routing_width=2)
 
-    x_pl = [332.4395357865089,]
-
-    x_pl.append(connect_intersection(c, pm1.ports["wg4"], X.ports["o1"].flipped()))
+    connect_intersection(c, pm1.ports["wg4"], X.ports["o1"].flipped())
     connect_intersection(c, X.ports["o3"], c2wg4)
-    x_pl.append(connect_intersection(c, X.ports["o2"], c1wg3))
+    connect_intersection(c, X.ports["o2"], c1wg3)
     connect_intersection(c, X.ports["o4"], pm2.ports["wg3"])
-
-    logger.debug("crossing pl={} sum={}", x_pl, np.sum(x_pl))
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]

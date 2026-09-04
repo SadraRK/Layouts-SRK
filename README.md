@@ -101,7 +101,7 @@ wafer.place("YFA", sites)                     # many positions
 for site, focus in zip(sites, focuses):
     wafer.place("WG", site, focus=focus)      # ... which is a focus-exposure matrix
 
-wafer.plot()                                  # coloured by layer, faded by dose within it
+wafer.plot()                                  # colored by layer, faded by dose within it
 wafer.plot(layer="wg")                        # ... or one layer at a time; drawn like the
                                               #     reticle, so the two read side by side
 wafer.write_gds("gds/2608_harq_wafer.gds")    # a subcell per layer, plus wafer and clearance

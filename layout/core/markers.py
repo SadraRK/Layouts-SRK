@@ -42,7 +42,6 @@ def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers
         gds factory component
     """
     C = gf.Component()
-    # gf.components.shape.cross
     cross = C.add_ref(gf.components.cross(length=arm_length, width=arm_width, layer=layer))
 
     cross.move((center[0],center[1]))
@@ -154,7 +153,6 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=None, layer1=Layers.l
     r = c << gf.components.rectangle(size=(3,3), centered=True, layer=layer1)
     r.move([-1.5, -1.5])
 
-    # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
     return c
@@ -168,7 +166,6 @@ def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, nu
         c, calipermarker(arm_length=arm_length, arm_width=arm_width, num_notches=num_notches, layer1=layer1, layer2=layer2),
         chip_shape[0]/2, chip_shape[1]/2)
 
-    # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
     c.add_port(name = 'center_up', center = [0.0, 0.0], width = 1, orientation = 90, layer=layer1)
 
@@ -180,7 +177,7 @@ def recframe(arm_width = 2,square_size=50, layer1=Layers.globalmarker):
     D1 = gf.Component()
     D1 << gf.components.rectangle(size = (square_size, square_size), layer=layer1)
 
-    # Centre the cutout inside D1 so the frame border is uniform on all sides.
+    # Center the cutout inside D1 so the frame border is uniform on all sides.
     D2 = gf.Component()
     (D2 << gf.components.rectangle(
         size = (square_size-2*arm_width, square_size-2*arm_width), layer=layer1
@@ -229,9 +226,8 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
     G = gf.grid(device_list1,
                 spacing = (arm_length/2,arm_length/2),
                 shape = (2,2),
-                align_x = 'x',
-                align_y = 'y')
-    # G.center = (0,0)
+                align_x = 'origin',
+                align_y = 'origin')
 
     D << G
 
@@ -244,7 +240,6 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 shape = (2,2),
                 align_x = 'center',
                 align_y = 'center')
-    # G2.center = (0,0)
     D<<G2
 
     device_list1 = []
@@ -257,10 +252,8 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 shape = (2,2),
                 align_x = 'center',
                 align_y = 'center')
-    # G3.center = (0,0)
     D<<G3
     D.center = (center[0],center[1])
-    # D.flatten(single_layer = layer)
     return D
 
 @gf.cell

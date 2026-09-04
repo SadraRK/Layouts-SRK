@@ -36,7 +36,7 @@ def transducer(
     pad_gap=100,
     label="",
 ):
-    """Meandered nanowire transducer between two impedance tapers, centred on the origin.
+    """Meandered nanowire transducer between two impedance tapers, centered on the origin.
 
     The wire is the one :func:`resonator` carries — signal and grounds on ``metal1``,
     two optical waveguides on ``wg``, phononic shield on ``wg_doubleetch`` — but
@@ -67,13 +67,10 @@ def transducer(
 
     gap = (ground_gap - wire_width) / 2
     ground_offset = (ground_gap + ground_width) / 2
-    wg_offset = wire_width / 2 + gap / 2         # centre of the coplanar gap
+    wg_offset = wire_width / 2 + gap / 2         # center of the coplanar gap
     slab_width = ground_gap + 2 * ground_width   # shield breaks out at the ground's edge
 
-    # Force the taper, pad and all, to one meander: build it once to measure the
-    # fixed overhead its transition and pad add beyond ``length``, then take that
-    # back out.  The wide end and the pad stay the taper's own business — 50 and
-    # 150 are its defaults, repeated only because width and ground come as pairs.
+    # Force the taper, pad and all, to one meander: build it once to measure the fixed overhead its transition and pad add beyond ``length``, then take that back out.
     taper_kwargs = dict(
         width=(wire_width, 50),
         ground=(ground_width, 150),
@@ -111,10 +108,7 @@ def transducer(
             taper_path(x, w, gap=gp, edge="gap", side=s), cross_section=wg_cs))
         arm.add_port(name=f"o{i+1}", port=guide.ports["o2"])
 
-        # phononic_shield keeps a 1 um strip on its path clear, so run the path
-        # half a micron inside the ground edge to have the etch break out there.
-        # Its sides are named against the direction of travel, so the +y edge of
-        # a path running +x is the one to port.
+        # phononic_shield keeps a 1 um strip on its path clear, so run the path half a micron inside the ground edge to have the etch break out there.
         edge = taper_path(x, w, g, gp, "outer", s).points.copy()
         edge[:, 1] -= s * 0.5
         arm.add_ref(phononic_shield_spec(gf.Path(edge), slab_width=0.,
@@ -148,11 +142,7 @@ def transducer(
     )
 
 
-    # Started off centre so the finished part comes out centred: the arms are the
-    # top and bottom rows, every row spans the same meander, and the serpentine
-    # walks down between them.  The turns overshoot the ends of the rows, and the
-    # two wide ones land on the same side whenever n_segments is even, so the rows
-    # sit off centre by however much more one side overshoots than the other.
+    # Started off center so the finished part comes out centered: the turns overshoot the row ends unevenly.
     height = 4 * end_radius + (n_segments - 1) * 2 * radius
     turns = [end_radius if i in (0, n_segments) else radius for i in range(n_segments + 1)]
     bulge = {r: float(np.max(gf.path.euler(radius=r, angle=180, use_eff=True).points[:, 0]))
@@ -170,11 +160,7 @@ def transducer(
     )
     start = wire.copy()
 
-    # Collect one continuous centerline and extrude it once at the end.  Drawing
-    # each straight and turn separately seams them: the centre conductor meets
-    # flush, but every offset section (the grounds, the waveguides) comes off the
-    # turn displaced along the tangent by about offset * dtheta / 2 — a few nm at
-    # offset 6 um, ~16 nm at offset 13 um — which opens a gap at the joint.
+    # Collect one continuous centerline and extrude it once: drawn separately, every offset section is displaced along the tangent by offset * dtheta / 2, opening a gap at the joint.
     drawn_length = 0.
     centerline = [np.asarray(wire.center, float)]
 
@@ -210,9 +196,7 @@ def transducer(
     c.info["length"] = drawn_length
 
 
-    # Arms onto both ends, each one facing back out of the meander.  The narrow
-    # end sits one Klopfenstein ripple wide of the wire, so the widths step by a
-    # couple of nm at the joint rather than matching exactly.
+    # Arms onto both ends, each facing back out of the meander; the narrow end sits one Klopfenstein ripple wide of the wire, so widths step at the joint rather than matching exactly.
     for i, end in enumerate([start.flipped(), wire]):
         a = c.add_ref(arm)
         a.connect("e1", end, allow_width_mismatch=True)

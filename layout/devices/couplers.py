@@ -10,7 +10,7 @@ A 2x2 device carries both a numbered and a corner name for each of the same four
 ``o1`` lower-left, ``o2`` upper-left, ``o3`` upper-right, ``o4`` lower-right.  A 1x2
 junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/lower
 branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
-:func:`directional_coupler`, :func:`coupler_element`, ``mzi`` -- honours it, so the pieces
+:func:`directional_coupler`, :func:`coupler_element`, ``mzi`` -- honors it, so the pieces
 are interchangeable.
 
 Every port also reports in ``port.info["pathlength"]`` the *whole* waveguide it terminates,
@@ -180,9 +180,7 @@ def directional_coupler(
     width = width + bias_width
     gap = gap + bias_spacing - bias_width
 
-    # Each waveguide (upper o2-o3, lower o1-o4) is drawn from the coupler
-    # center outward as two port chains: a straight of length/2, then a
-    # circular fan-out arc that accumulates its own pathlength.
+    # Each waveguide (upper o2-o3, lower o1-o4) is drawn from the coupler center outward as two port chains: a straight of length/2, then a fan-out arc.
     bend = partial(gf.components.bend_circular_all_angle, radius=radius)
 
     for sign, name_east, name_west in [(+1, "o3", "o2"), (-1, "o4", "o1")]:
@@ -274,8 +272,7 @@ def directional_coupler_straight(
     ul = cross.ports["ul"]
 
     if dy is None:
-        # Coupler-arm pathlength each fan-out chain starts from; subtracted
-        # back out below to isolate the bends drawn on each side.
+        # Coupler-arm pathlength each fan-out chain starts from, subtracted back out below to isolate the bends drawn on each side.
         start = {name: cross.ports[name].pathlength
                  for name in ("lr", "ll", "ur", "ul")}
 
@@ -289,9 +286,7 @@ def directional_coupler_straight(
         ur = ur.bend_east(add_to_component=c)
         ul = ul.bend_west(add_to_component=c)
 
-        # A port's waveguide also includes the bends drawn at its partner
-        # across the coupler (lr-ll share the lower waveguide, ur-ul the
-        # upper); each port already holds coupler arm + this side's bends.
+        # A port's waveguide also includes the bends drawn at its partner across the coupler (lr-ll share the lower waveguide, ur-ul the upper).
         partner = {"lr": "ll", "ll": "lr", "ur": "ul", "ul": "ur"}
         bent = {"lr": lr, "ll": ll, "ur": ur, "ul": ul}
         for name, port in bent.items():

@@ -18,7 +18,7 @@ mask shop writes. They are also rotated 90 degrees with respect to each other,
 which is why the reticle-frame constants below cross the shape's two axes.
 
 Sizes and positions are microns, as everywhere else in the package. The plot is
-labelled in millimetres, which is what the ASML job speaks, and needs matplotlib.
+labeled in millimeters, which is what the ASML job speaks, and needs matplotlib.
 """
 import itertools
 import re
@@ -66,7 +66,7 @@ METADATA_LAYERS = (Layers.outline, (Layers.outline[0], 1))
 #: Margin a patch declares around its geometry by default, um.
 MARGIN = 100.0
 
-#: Colour per layer, so a plate and the wafer it prints read as the same picture.
+#: Color per layer, so a plate and the wafer it prints read as the same picture.
 LAYER_COLORS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
                 "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf")
 
@@ -77,18 +77,18 @@ _METADATA = re.compile(
 # KLayout numbers cells whose name is already taken, which reading a mask twice makes it do.
 _TAKEN = re.compile(r"\$\d+$")
 
-#: The nanometre write grid; anything below it is a rounding artefact.
+#: The nanometer write grid; anything below it is a rounding artifact.
 GRID = 1e-3
 
 
 def _overlaps(one, at_one, other, at_other):
-    """Whether two images of size *one* and *other*, centred at their *at*, cover each other."""
+    """Whether two images of size *one* and *other*, centered at their *at*, cover each other."""
     return all(min(at_one[i] + one[i] / 2, at_other[i] + other[i] / 2)
                - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2) > GRID for i in (0, 1))
 
 
 def _finish(ax, colors, title):
-    """Finish a plate or wafer plot: a swatch per layer, square axes, millimetres."""
+    """Finish a plate or wafer plot: a swatch per layer, square axes, millimeters."""
     for name, color in colors.items():
         ax.plot([], [], "s", color=color, label=name)
     ax.legend(fontsize="x-small", loc="upper left", bbox_to_anchor=(1.01, 1), title="Layers")
@@ -106,7 +106,7 @@ class Patch:
     name: str
     layer: str
     size: tuple           # declared (width, height) um, what the blades open to
-    shift: tuple          # centre in the pattern frame, um
+    shift: tuple          # center in the pattern frame, um
     cell: kf.DKCell | None = None
     angle: float = 0.0    # orientation on the plate, degrees CCW
     mirror: bool = False
@@ -149,7 +149,7 @@ class Reticle:
         if crowded:
             listed = ", ".join(crowded[:2]) + (", ..." if len(crowded) > 2 else "")
             warnings.warn(f"Reticle {name!r} declares {len(crowded)} overlapping field(s) "
-                          f"({listed}); the blades open over the neighbour, taking its margin "
+                          f"({listed}); the blades open over the neighbor, taking its margin "
                           "and, past that, its geometry. Space the patterns by declared size.")
 
     @classmethod
@@ -204,7 +204,7 @@ class Reticle:
 
     def plot(self, ax=None):
         """
-        Draw the patches on the exposure field, in millimetres.
+        Draw the patches on the exposure field, in millimeters.
 
         The job's own view of the same plate, once a :class:`.Wafer` exists, is
         ``wafer.job.Plot.plot_reticles()``. The dashed rectangle is the exposure
@@ -231,9 +231,9 @@ class Reticle:
 
     def colors(self, extra=()):
         """
-        A colour per layer, in the order the plate lays them down.
+        A color per layer, in the order the plate lays them down.
 
-        :class:`.Wafer` draws with the same mapping, so a layer keeps its colour
+        :class:`.Wafer` draws with the same mapping, so a layer keeps its color
         from the plate to the wafer; *extra* appends layers it exposes that the
         plate does not carry.
         """
@@ -321,13 +321,13 @@ class Reticle:
                           f"{FIELD_SHAPE} um the blades open to; the machine turns an oversized "
                           "image away when the job is imported.")
 
-        # The field is centred on the cell, so geometry drawn off centre spends its margin.
+        # The field is centered on the cell, so geometry drawn off center spends its margin.
         printed = component.extract(layers=layer).dbbox() if real else None
         off = [abs(printed.center().x), abs(printed.center().y)] if printed else [0.0, 0.0]
         if any(off[i] >= margin[i] > 0 for i in (0, 1)):
-            warnings.warn(f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the centre "
+            warnings.warn(f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the center "
                           f"of the cell it is wrapped in, which is its whole {margin} um margin "
-                          "on one side; centre the geometry, or widen that axis.")
+                          "on one side; center the geometry, or widen that axis.")
 
         # The name is the contract with from_gds; keep it parseable.
         string = f"{name}\nlayer={step}\nwidth={width}\nheight={height}"
@@ -472,7 +472,7 @@ class Reticle:
                 f"Reticle.write_gds: nanolab template GDS not found at {TEMPLATE}; *.gds files "
                 "are git-ignored, so it must be placed there by hand (see the .gitignore "
                 "exception)")
-        fid.add_ref(gf.import_gds(TEMPLATE)).move((0, 0))
+        fid.add_ref(gf.import_gds(TEMPLATE))
 
         # Rotate and scale fiducials if not compiling, to match pattern dimensions.
         if not compiled:

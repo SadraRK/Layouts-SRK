@@ -51,7 +51,7 @@ def _index2hex(index):
         return hex(int(index))[2:].upper()
 
 def _as_params(p):
-    """Normalise a {lattice, hole_params} dict to the array form Cavity expects."""
+    """Normalize a {lattice, hole_params} dict to the array form Cavity expects."""
     return {
         "lattice": float(p["lattice"]),
         "hole_params": np.asarray(p["hole_params"], dtype=float)
@@ -113,7 +113,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 10
             n_mirrors_right = 40
-            n_tapered       = 40       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 40       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "3":       # Has Qs same all sides.
@@ -139,7 +139,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 40
-            n_tapered       = 40       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 40       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "4":       # GOOD
@@ -165,7 +165,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 50
-            n_tapered       = 30       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 30       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "5":       # GOOD
@@ -191,7 +191,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 5
             n_mirrors_right = 50
-            n_tapered       = 25       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 25       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "8":       # (not high Q, but very outcoupled)
@@ -217,7 +217,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left = 10
             n_mirrors_right = 60
-            n_tapered       = 20       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 20       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "9":       # GOOD
@@ -243,7 +243,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left = 10
             n_mirrors_right = 50
-            n_tapered       = 30       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 30       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "A":       # Modification of 3
@@ -269,7 +269,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 30
-            n_tapered       = 50       # defect taper holes (odd → includes centre hole)
+            n_tapered       = 50       # defect taper holes (odd → includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "B":       # Modification of 3
@@ -295,7 +295,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 20
-            n_tapered       = 60       # defect taper holes (odd → includes centre hole)
+            n_tapered       = 60       # defect taper holes (odd → includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
 
@@ -903,27 +903,6 @@ def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, nam
         bend=partial(gf.components.bend_euler_all_angle, radius=R, p=.1),
         add_to_component=c,
     )
-
-
-    # Label on the gds with 20 um tall letters
-    # print(cav_cell.name)
-    # name = cav_cell.name[:-1]  # Remove the last character which is the period perturbation index
-    # if name != "":
-    #     height = 5
-
-    #     text = gf.components.text(
-    #         text=name,
-    #         size=height,
-    #         layer=(1, 0),
-    #         justify="right",
-    #     )
-
-    #     c.add_ref(text).move((35, -5-height))
-
-    # c.add_ref(route(cav.ports["right"], g1.ports["o1"]))
-
-    # g1.flatten()
-    # g2.flatten()
 
     return c
 
