@@ -14,24 +14,44 @@ from layout.core.layers import Layers
 from layout.electrooptics.rf import get_rf_crosssection
 from layout.electrooptics.rf import coplanar_pads
 
-
+@gf.cell
 def idt_standard(
-        length, # length of the IDT, also called aperture 
-        pitch, # in microns - idt edge to edge, same as acoustic wavelength/2
-        n_cell, # number of cells (2 idt)
-        duty: float = 0.5, # Duty cylce of the metal to non-metal
-        bus_w: float = 4, # width of mini busline, which the ports are connected to
-        round_corner: bool = True, # rounds IDT finger ends for E field
-        bus_gap: float = 2, # Gap between IDT fingers and the busline, um
-        layer = Layers.metal1 # Which layer to use
+        length,
+        pitch,
+        n_cell,
+        duty: float = 0.5,
+        bus_w: float = 4,
+        round_corner: bool = True,
+        bus_gap: float = 2,
+        layer = Layers.metal1
 ):
-    """ Generates IDT fingers with a given dimension determined by 
-    pitch and the duty factor. Electrical ports on top and bottom
-    for further connection to pads
-    
-    Output ports: 
-    p0, p1 - electrical ports to connect to routing
-    p2, p3 - extent ports - for positioning reflectors etc.
+    """Interdigitated transducer (IDT) fingers sized from *pitch* and the duty factor,
+    with electrical ports on top and bottom for routing to pads.
+
+    Parameters
+    ----------
+    length : float
+        IDT aperture, in microns.
+    pitch : float
+        Finger edge-to-edge pitch, in microns -- half the acoustic wavelength.
+    n_cell : int
+        Number of finger cells (2 fingers per cell).
+    duty : float
+        Duty cycle of metal to non-metal.
+    bus_w : float
+        Width of the mini busline the ports connect to, in microns.
+    round_corner : bool
+        Round the finger ends for the E field.
+    bus_gap : float
+        Gap between the fingers and the busline, in microns.
+    layer : LayerSpec
+        Layer for the fingers and busline.
+
+    Returns
+    -------
+    gf.Component
+        Electrical ports ``e1``, ``e2`` for routing and extent ports ``a1``, ``a2``
+        for positioning reflectors etc.
     """
     c = gf.Component()
 
@@ -78,36 +98,80 @@ def idt_standard(
     return c
 
 
+@gf.cell
 def saw_reflect_standard(
-        length, # length of the IDT, also called aperture 
-        pitch, # in microns - idt edge to edge, same as acoustic wavelength/2
-        n_cell, # number of cells (2 idt)
-        duty: float = 0.5, # Duty cylce of the metal to non-metal
-        bus_w: float = 4, # width of mini busline, which the ports are connected to
-        layer = Layers.metal1 # Which layer to use
+        length,
+        pitch,
+        n_cell,
+        duty: float = 0.5,
+        bus_w: float = 4,
+        layer = Layers.metal1
 ):
-    """ Reflectors to form SAW cavities. Defaulty to 50% duty cylce"""
+    """Reflectors to form SAW cavities, defaulting to a 50% duty cycle.
+
+    Parameters
+    ----------
+    length : float
+        Reflector aperture, in microns.
+    pitch : float
+        Finger edge-to-edge pitch, in microns -- half the acoustic wavelength.
+    n_cell : int
+        Number of finger cells (2 fingers per cell).
+    duty : float
+        Duty cycle of metal to non-metal.
+    bus_w : float
+        Width of the mini busline the ports connect to, in microns.
+    layer : LayerSpec
+        Layer for the fingers and busline.
+    """
     c = gf.Component()
+    # Ian comment: another way to do this is saw_reflect_standard(idt_spec=idt_standard)
+    # and then pass different arguments within the idt_spec using partial(idt_standard, duty=0.5, ...) etc.
+    # That way, the functions for complicated devices don't contain the individual details of each building block.
     a = (idt_standard(length=length, duty=duty, pitch=pitch, n_cell=n_cell, bus_w=bus_w, bus_gap=0, layer=layer))
     c.add_ref(a)
     c.add_ports(a)
     return c
 
-def spudt_idt(
-        length, # length of the IDT, also called aperture 
-        period, # in microns - full period (acoustic wavelength)
-        n_cell, # number of cells
-        bus_w: float = 2, # width of mini busline, which the ports are connected to
-        round_corner: bool = True, # rounds IDT finger ends for E field
-        bus_gap: float = 2, # Gap between IDT fingers and the busline, um
-        layer = Layers.metal1 # Which layer to use
-):
-    """ Single phase unidirectional transducer (SPUDT) layout
-        Used in piezoelectric delay lines, reducing backward traveling
-        waves through the introduction of reflection centers
 
-        These use a smaller feature size than normal IDTs at the same
-        frequency. 
+@gf.cell
+def spudt_idt(
+        length,
+        period,
+        n_cell,
+        bus_w: float = 2,
+        round_corner: bool = True,
+        bus_gap: float = 2,
+        layer = Layers.metal1
+):
+    """Single phase unidirectional transducer (SPUDT) layout.
+
+    Used in piezoelectric delay lines, reducing backward traveling waves through the
+    introduction of reflection centers. Uses a smaller feature size than a standard IDT
+    at the same frequency.
+
+    Parameters
+    ----------
+    length : float
+        IDT aperture, in microns.
+    period : float
+        Full period, in microns -- the acoustic wavelength.
+    n_cell : int
+        Number of finger cells.
+    bus_w : float
+        Width of the mini busline the ports connect to, in microns.
+    round_corner : bool
+        Round the finger ends for the E field.
+    bus_gap : float
+        Gap between the fingers and the busline, in microns.
+    layer : LayerSpec
+        Layer for the fingers and busline.
+
+    Returns
+    -------
+    gf.Component
+        Electrical ports ``e1``, ``e2`` for routing and extent port ``a1`` for
+        positioning reflectors etc.
     """
     c = gf.Component()
     sc = gf.Component()
