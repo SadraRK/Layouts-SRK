@@ -23,7 +23,7 @@ from layout.core.sweep import sweep
 
 from layout.superconducting.transducers import transducer
 from layout.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
+from layout.acoustics.phononics import phononic_test, phononic_shield, phononic_cap
 
 gf.gpdk.PDK.activate()
 
@@ -299,7 +299,7 @@ def resonator_pair_chip(
 
     return c
 
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
+from layout.acoustics.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
 def pnc_tests():
