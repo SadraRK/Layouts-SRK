@@ -83,10 +83,10 @@ def YFAv8(version="qswitch", multi=False):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling_length=0, reverse=False))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling_length=0))
         # timelens.move((0, pad_pitch))
     elif version == "recycling":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, reverse=False))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec))
         # timelens.move((0, pad_pitch))
     elif version in ["trap", "qswitch", "qswitch_full"]:
         # timelens = c.add_ref(pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, reverse=True)).mirror_x(x=0)
@@ -97,7 +97,6 @@ def YFAv8(version="qswitch", multi=False):
                 coplanar_spec=pm_coplanar_spec,
                 am_length=am_length,
                 pad_pitch=pad_pitch,
-                reverse=True
             )
         ).mirror_x(x=0)
     # elif version == "q-switch":
@@ -122,7 +121,7 @@ def YFAv8(version="qswitch", multi=False):
 
         p_out = qsw.ports["o2"].bind(c).bend_south().extend(200).bend_east()
 
-        p_out_target = timelens.ports["IN"].bend_north(add_to_component=c)
+        p_out_target = timelens.ports["o1"].bend_north(add_to_component=c)
         route0(c, p_out, p_out_target, taper_length=200, routing_width=routing_width)
 
         # am1 = c.add_ref(
@@ -132,7 +131,7 @@ def YFAv8(version="qswitch", multi=False):
         # ).move(((pm_length-am_length)/2, 1.5*pad_pitch))
 
     if version == "trap":
-        p_out_target = timelens.ports["IN"].bind(c).bend_north().extend(200).bend_west()
+        p_out_target = timelens.ports["o1"].bind(c).bend_north().extend(200).bend_west()
         route0(
             c,
             p_out_target,
@@ -225,7 +224,7 @@ def YFAv8(version="qswitch", multi=False):
         bragg.mirror_x(x=0)
     dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
     bragg.move(bragg.ports["o1"].center, (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
-    # bragg.o2 and timelens.OUT both face the same way — route0 (single bend)
+    # bragg.o2 and timelens.o2 both face the same way -- route0 (single bend)
     # can't; the arc-tangent-arc router handles same-orientation ports.
     connect(bragg.ports["o2"], timelens.ports["o2"], method="ata", radius=200,
             taper_length=200, routing_width=routing_width, add_to_component=c)
@@ -297,8 +296,8 @@ def YFAv8(version="qswitch", multi=False):
 
     if version == "recycling":
         route0(c, ec_bottom.ports["o6"].extend(taper_length, sm_width, add_to_component=c), timelens.ports["o3"], taper_length=taper_length)
-        route0(c, ec_top.ports["o2"], timelens.ports["o0"], taper_length=taper_length)
-        route0(c, ec_top.ports["o1"], timelens.ports["o1"], taper_length=taper_length)
+        route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
+        route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)
 
     if version != "recycling":
         ang = q_switch_angles.pop()

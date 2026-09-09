@@ -2,9 +2,10 @@
 Photonic-crystal nanobeam cavities and the banks that sweep them.
 
 :func:`get_modified_cavity` picks one of a set of hardcoded cavity designs and
-perturbs it along three independent axes -- coupling, dilation and period --
-each an integer step; :func:`edge_cavity` gives one cavity a free-space taper
-and a bus waveguide, and :func:`cavity_bank` stacks a sweep of them.
+perturbs the older ones along three independent axes -- coupling, dilation and
+period -- each an integer step; :func:`edge_cavity` gives one cavity a
+free-space taper and a bus waveguide, and :func:`cavity_bank` stacks a sweep of
+them.
 
 The cavity geometry itself comes from ``cavitypipeline`` (``Cavity`` for the
 older parameter set, ``Workflow`` for the newer one) and is rendered to a
@@ -18,13 +19,12 @@ from functools import partial
 from layout.core.text import text
 from layout.core.routing import connect
 
-from layout.couplers.grating import grating
+from layout.coupling.grating import grating
 
 from cavitypipeline.cavity import Cavity
 from cavitypipeline.workflow import Workflow
 
 import gdsfactory as gf
-gf.gpdk.PDK.activate()
 
 import tidy3d as td
 
@@ -42,8 +42,8 @@ def _index2hex(index):
     """
     if not isinstance(index, int):
         raise ValueError("Index must be an integer")
-    if index < -6 or index > 10:
-        raise ValueError("Index must be between -6 and 10")
+    if index < -6 or index > 9:
+        raise ValueError("Index must be between -6 and 9")
 
     if index < 0:
         return hex(int(16 + index))[2:].upper()
@@ -51,7 +51,7 @@ def _index2hex(index):
         return hex(int(index))[2:].upper()
 
 def _as_params(p):
-    """Normalise a {lattice, hole_params} dict to the array form Cavity expects."""
+    """Normalize a {lattice, hole_params} dict to the array form Cavity expects."""
     return {
         "lattice": float(p["lattice"]),
         "hole_params": np.asarray(p["hole_params"], dtype=float)
@@ -64,21 +64,31 @@ def _get_class_name(class_name="A", coupling_perturb=0, dilation_perturb=0, peri
 def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, period_perturb=0, location="", **kwargs):
     r"""One of the hardcoded cavity designs, perturbed along three axes.
 
-    ``class_name`` selects the design; the numbered classes carry a full
-    hole-by-hole parameter set (mirror, defect and linear-taper lattices, hole
-    sizes and counts) built here, while ``s1``/``s2`` hand a shorter
-    description to ``Workflow`` instead.  Each perturbation is an integer step:
+    Each perturbation is an integer step, and the three indices become one hex digit
+    each (:func:`_index2hex`), so the rendered cell is named ``location`` + class +
+    three characters.  Only the numbered classes read the perturbations; the
+    ``s*``/``a*`` designs take their geometry from ``Workflow`` alone, so an index
+    there names the cell without moving anything in it.
 
-    * ``coupling_perturb`` -- adds ``p**2`` holes to the left mirror, so a
-      larger magnitude means weaker outcoupling on that side;
-    * ``dilation_perturb`` -- widens the beam by ``p * dilation_perturb_um``
-      and shrinks every hole by the same amount, following the litho bias;
-    * ``period_perturb`` -- scales every lattice constant by
-      ``1 + p * period_perturb_norm``.
-
-    The three indices become one hex digit each (:func:`_index2hex`), so the
-    rendered cell is named ``location`` + class + three characters.  Remaining
-    ``**kwargs`` go to ``Cavity.render_gdsfactory`` (``layer``, ``label_layer``).
+    Parameters
+    ----------
+    class_name : str
+        Selects the design: the numbered classes carry a full hole-by-hole parameter
+        set (mirror, defect and linear-taper lattices, hole sizes and counts) built
+        here, while the ``s*``/``a*`` classes hand a shorter description to ``Workflow``
+        instead.
+    coupling_perturb : int
+        Adds ``p**2`` holes to the left mirror, so a larger magnitude means weaker
+        outcoupling on that side.
+    dilation_perturb : int
+        Widens the beam by ``p * dilation_perturb_um`` and shrinks every hole by the
+        same amount, following the litho bias.
+    period_perturb : int
+        Scales every lattice constant by ``1 + p * period_perturb_norm``.
+    location : str
+        Prefix for the rendered cell name.
+    **kwargs
+        Forwarded to ``Cavity.render_gdsfactory`` (``layer``, ``label_layer``).
     """
     name = location + _get_class_name(
         class_name=class_name,
@@ -95,8 +105,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25  # µm  (slab thickness)
-            width = 0.6  # µm  (nanobeam width)
+            thickness = 0.25  # um  (slab thickness)
+            width = 0.6  # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -113,7 +123,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 10
             n_mirrors_right = 40
-            n_tapered       = 40       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 40       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "3":       # Has Qs same all sides.
@@ -121,8 +131,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25           # µm  (slab thickness)
-            width = 0.7           # µm  (nanobeam width)
+            thickness = 0.25           # um  (slab thickness)
+            width = 0.7           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -139,7 +149,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 40
-            n_tapered       = 40       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 40       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "4":       # GOOD
@@ -147,8 +157,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25           # µm  (slab thickness)
-            width     = 0.7           # µm  (nanobeam width)
+            thickness = 0.25           # um  (slab thickness)
+            width     = 0.7           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -165,7 +175,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 50
-            n_tapered       = 30       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 30       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "5":       # GOOD
@@ -173,8 +183,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25           # µm  (slab thickness)
-            width     = 0.6           # µm  (nanobeam width)
+            thickness = 0.25           # um  (slab thickness)
+            width     = 0.6           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -191,7 +201,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 5
             n_mirrors_right = 50
-            n_tapered       = 25       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 25       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "8":       # (not high Q, but very outcoupled)
@@ -199,8 +209,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25 # µm  (slab thickness)
-            width     = 1           # µm  (nanobeam width)
+            thickness = 0.25 # um  (slab thickness)
+            width     = 1           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -217,7 +227,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left = 10
             n_mirrors_right = 60
-            n_tapered       = 20       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 20       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "9":       # GOOD
@@ -225,8 +235,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25 # µm  (slab thickness)
-            width = 0.75 # µm  (nanobeam width)
+            thickness = 0.25 # um  (slab thickness)
+            width = 0.75 # um  (nanobeam width)
             n_beam = 2 # refractive index of the nanobeam material
 
             # Mirror region
@@ -243,7 +253,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left = 10
             n_mirrors_right = 50
-            n_tapered       = 30       # defect taper holes (odd -> includes centre hole)
+            n_tapered       = 30       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "A":       # Modification of 3
@@ -251,8 +261,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25           # µm  (slab thickness)
-            width = 0.7           # µm  (nanobeam width)
+            thickness = 0.25           # um  (slab thickness)
+            width = 0.7           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -269,7 +279,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 30
-            n_tapered       = 50       # defect taper holes (odd → includes centre hole)
+            n_tapered       = 50       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
         if class_name == "B":       # Modification of 3
@@ -277,8 +287,8 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             freq0 = c0 / wavelength
             fwidth = freq0 * 0.01
 
-            thickness = 0.25           # µm  (slab thickness)
-            width = 0.7           # µm  (nanobeam width)
+            thickness = 0.25           # um  (slab thickness)
+            width = 0.7           # um  (nanobeam width)
             n_beam    = 2            # refractive index of the nanobeam material
 
             # Mirror region
@@ -295,7 +305,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             # Counts
             n_mirrors_left  = 1
             n_mirrors_right = 20
-            n_tapered       = 60       # defect taper holes (odd → includes centre hole)
+            n_tapered       = 60       # defect taper holes (odd -> includes center hole)
             n_lin_taper_l   = 5
             n_lin_taper_r   = 0
 
@@ -321,8 +331,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
         linear_taper_params_l["hole_params"] = [h - dd for h in linear_taper_params_l["hole_params"]]
         linear_taper_params_r["hole_params"] = [h - dd for h in linear_taper_params_r["hole_params"]]
 
-        # The linear tapers are the outermost sections, interpolating from
-        # their adjacent mirror out to these params.
+        # The linear tapers are the outermost sections, interpolating out from their mirror.
         c = Cavity(
             n_cells={
                 "N_left_taper":   n_lin_taper_l,
@@ -343,8 +352,7 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                 "fwidth": fwidth,
                 "thickness": thickness,
                 "width": width,
-                # `medium` takes a refractive index or a dispersion-file path;
-                # n_beam is an index, so it maps straight across.
+                # `medium` takes a refractive index or a dispersion-file path; n_beam is an index.
                 "medium": n_beam,
                 "polarization": "Ey",
                 "mode": "dielectric",
@@ -353,8 +361,6 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
             },
         )
     else:   # New formalism.
-        # raise ValueError(f"Unknown class_name {class_name}")
-
         thickness = 0.25
         wavelength = 0.78
 
@@ -517,31 +523,34 @@ def get_modified_cavity(class_name="3", coupling_perturb=0, dilation_perturb=0, 
                             wavelength=wavelength, run_time=1e-11)
 
             c = d1.cavity
-        elif class_name == "a52":   # 38
-            pass
         else:
             raise ValueError(
                 f"get_modified_cavity: unknown class_name {class_name!r}; expected one of "
-                "3, 4, 5, 6, 8, 9 (old formalism) or s1, s2, a<>, ... (new)")
+                "3, 4, 5, 6, 8, 9, A, B (old formalism) or s1, s2, a<>, ... (new)")
 
     return c.render_gdsfactory(name=name, **kwargs)
 
 def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1, 0)):
-    """
+    """One beam whose cells sweep hole size against gap, for a resolution test.
+
     Parameters
     ----------
     holes : array
-        Hole sizes.
+        Hole sizes, in microns; those wider than *width* are dropped.
     width : float
-        Waveguide width.
+        Waveguide width, in microns.
     gaps : float or array
-        Gap between holes. If this is an array, it is meshgridded with
-        `holes`, so the single cavity sweeps every hole size once per
-        gap value (holes vary fastest).
-    name : str, optional
-        Name of the cavity.
+        Gap between holes, in microns. An array is meshgridded with `holes`, so the
+        single cavity sweeps every hole size once per gap value (gaps vary fastest).
     layer : tuple, optional
         GDS layer for the cavity.
+
+    Returns
+    -------
+    gf.Component
+        The rendered beam.
+    np.ndarray
+        The x position starting each hole-size group.
     """
     holes1 = holes[holes < width]
 
@@ -577,17 +586,13 @@ def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1
 
 @gf.cell
 def cavity_resolution_test():
+    """Litho resolution test: one beam per waveguide width, each sweeping hole size
+    against gap, with numbered tick marks along the sweep."""
     c = gf.Component()
 
-    # X
-    I = np.arange(6)
-    X = I * 10 + 10
+    X = np.arange(6) * 10 + 10
     W = [.3, .4, .5, .6, .7, .8]
-
-    # Y
-    J = np.arange(18)
-    Y = J * 10 + 15
-    G = J * .02
+    G = np.arange(18) * .02
 
     # Test 45 um long?
     dh = .02
@@ -596,56 +601,61 @@ def cavity_resolution_test():
     layer = (2, 1)
     z = 100
 
-    for i, x, w in zip(I, X, W):
-        # for j, y, g in zip(J, Y, G):
-            j = 0
-            jj = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[j % 26]
-            code = f"w={w:.2f}"
+    for x, w in zip(X, W):
+        code = f"w={w:.2f}"
 
-            cav, xx = _cavity_resolution_test_cav(
-                H, w, G, name=code, layer=layer # {name}
-            )
-            tg = 3.
-            tl = .5
-            tw = 0.2
-            iii = 0
-            jjj = 0
-            for xxx in xx:
-                for s in [-1,]:
-                    cav.add_polygon(
-                        [
-                            [xxx-tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg+tl)],
-                            [xxx-tw/2, s*(tg+tl)]
-                        ],
-                        layer=layer
-                    )
-                    if iii % 2 == 0:
-                        cav.add_ref(
-                            text(str(jjj), size=2, layer=layer, justify="center")
-                        ).move((xxx, -6))
-                        jjj += 1
-                    iii += 1
+        cav, xx = _cavity_resolution_test_cav(
+            H, w, G, name=code, layer=layer # {name}
+        )
+        tg = 3.
+        tl = .5
+        tw = 0.2
+        iii = 0
+        jjj = 0
+        for xxx in xx:
+            for s in [-1,]:
+                cav.add_polygon(
+                    [
+                        [xxx-tw/2, s*(tg)],
+                        [xxx+tw/2, s*(tg)],
+                        [xxx+tw/2, s*(tg+tl)],
+                        [xxx-tw/2, s*(tg+tl)]
+                    ],
+                    layer=layer
+                )
+                if iii % 2 == 0:
+                    cav.add_ref(
+                        text(str(jjj), size=2, layer=layer, justify="center")
+                    ).move((xxx, -6))
+                    jjj += 1
+                iii += 1
 
-            c.add_ref(cav).move((float(z), float(x)))
+        c.add_ref(cav).move((float(z), float(x)))
 
-            # convert to alpha labels for readability
-
-            c.add_ref(
-                text(code, size=2, layer=layer, justify="center")
-            # ).move((float(x + xx[-1])+1, float(y)-4))
-            ).move((z-10, float(x)-1))
+        c.add_ref(
+            text(code, size=2, layer=layer, justify="center")
+        ).move((z-10, float(x)-1))
 
     return c
 
 @gf.cell
 def make_taper(w_max=.8, w_min=.2, length=10, extend=0, layer=(1, 0)):
-    """Quadratic taper from ``w_min`` to ``w_max`` over ``length``.
+    """Quadratic taper between two waveguide widths.
 
-    ``extend`` prepends that much more of the ``w_min`` tip, which is clipped
-    flat rather than continuing the quadratic.  ``freespace`` is the narrow end
-    and ``waveguide`` the wide one.
+    Parameters
+    ----------
+    w_max, w_min : float
+        Waveguide width, in microns, at the wide and narrow ends.
+    length : float
+        Taper length, in microns.
+    extend : float
+        Extra length of the ``w_min`` width prepended before the taper, in microns,
+        clipped flat rather than continuing the quadratic.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``freespace`` (narrow end) and ``waveguide`` (wide end).
     """
     c = gf.Component()
 
@@ -682,12 +692,23 @@ def make_taper(w_max=.8, w_min=.2, length=10, extend=0, layer=(1, 0)):
 def edge_cavity(cavity_spec=get_modified_cavity, layer=(1, 0), waveguide_x=100, taper_x=30, flip_cavity=True):
     """One cavity between a free-space taper (east) and a bus waveguide (west).
 
-    ``cavity_spec`` is a factory called with ``layer``/``label_layer``, and
-    ``cavity_spec=None`` draws a plain straight of ``waveguide_x`` instead -- the
-    marker :func:`cavity_bank` puts above and below its stack.  ``flip_cavity``
-    turns the cavity end-for-end so the other mirror faces the taper; the taper
-    stays on the east side either way, ending at ``taper_x``.  Exposes the same
-    ``freespace``/``waveguide`` ports as :func:`make_taper`.
+    Parameters
+    ----------
+    cavity_spec : callable, optional
+        Factory called with ``layer``/``label_layer``; ``None`` draws a plain straight
+        of ``waveguide_x`` instead -- the marker :func:`cavity_bank` puts above and
+        below its stack.
+    waveguide_x, taper_x : float
+        Bus and taper extents, in microns; the taper stays on the east side and ends
+        at ``taper_x``.
+    flip_cavity : bool
+        Turn the cavity end-for-end so the other mirror faces the taper.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``freespace``/``waveguide`` as in :func:`make_taper`, or none when
+        *cavity_spec* is ``None``.
     """
     c = gf.Component()
 
@@ -753,12 +774,28 @@ def edge_cavity(cavity_spec=get_modified_cavity, layer=(1, 0), waveguide_x=100, 
 def cavity_bank(cavity_spec=get_modified_cavity, edge_mapping_spec=edge_cavity, layer=(1, 0), dy=10, N=9, name="", center_markers=True):
     """A column of ``N`` cavities on a ``dy`` pitch, sweeping ``period_perturb``.
 
-    ``cavity_spec`` is a factory (:func:`get_modified_cavity` by default) that
-    ``edge_mapping_spec`` wraps with its taper and bus waveguide; the sweep runs
-    ``period_perturb`` symmetrically about zero.  ``center_markers`` brackets
-    the column with plain straights, ``name`` writes a rotated GDS label beside
-    it, and an HF undercut window is drawn over the whole bank.  Each cavity's
-    bus end is exposed as ``cavity_{i}``.
+    The sweep runs ``period_perturb`` up from ``-N//2`` -- symmetric about zero for odd
+    ``N``, half a step low for even -- and an HF undercut window is drawn over the whole
+    bank.  A ``cavity_spec`` on an ``s*``/``a*`` class ignores it, leaving ``N`` identical
+    cavities on the pitch.
+
+    Parameters
+    ----------
+    cavity_spec : callable
+        Cavity factory (:func:`get_modified_cavity` by default).
+    edge_mapping_spec : callable
+        Wraps each cavity with its taper and bus waveguide.
+    dy : float
+        Column pitch, in microns.
+    name : str
+        Written beside the column as a rotated GDS label.
+    center_markers : bool
+        Bracket the column with plain straights.
+
+    Returns
+    -------
+    gf.Component
+        Each cavity's bus end, exposed as ``cavity_{i}``.
     """
     c = gf.Component()
 
@@ -817,6 +854,7 @@ def cavity_bank(cavity_spec=get_modified_cavity, edge_mapping_spec=edge_cavity, 
 
 @gf.cell
 def edge_couplers(coupler=partial(make_taper, length=300), N=9, pitch=127):
+    """Column of ``N`` edge couplers on a fiber-array ``pitch``, exposed as ``coupler_{i}``."""
     c = gf.Component()
 
     for i, y in enumerate(np.arange(-(N-1)/2*pitch, (N-1)/2*pitch+1, pitch)):
@@ -833,9 +871,10 @@ def edge_couplers(coupler=partial(make_taper, length=300), N=9, pitch=127):
 
 @gf.cell
 def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), coupler_shift=(-2250, 0)):
+    """A `cavity_bank` routed out to an `edge_couplers` column, one guide per cavity."""
     c = gf.Component()
 
-    bref = c.add_ref(bank(edge_mapping=partial(edge_cavity, flip_cavity=False, taper_x=40), N=N, name="")).move(bank_shift)
+    bref = c.add_ref(bank(edge_mapping_spec=partial(edge_cavity, flip_cavity=False, taper_x=40), N=N, name="")).move(bank_shift)
     cref = c.add_ref(coupler(N=N)).move(coupler_shift)
 
     for i in range(N):
@@ -843,7 +882,6 @@ def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), c
         end_port = cref.ports[f"coupler_{i}"]
 
         begin_port2 = begin_port.extend(
-            begin_port,
             distance=100,
             new_width=end_port.width,
             add_to_component=c,
@@ -855,9 +893,7 @@ def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), c
         )
 
         dport = np.array(mid_port.center) - np.array(end_port.center)
-        # dport = dport / np.linalg.norm(dport)
         dport[0] -= 200
-        print(dport)
         dport_orientation = np.arctan2(dport[1], dport[0]) * 180 / np.pi - 180
 
         j = i
@@ -882,6 +918,8 @@ def fanout(N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), c
 
 @gf.cell
 def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, name=""):
+    """One cavity read out through a grating coupler at each end; ``cavity=None`` draws
+    the pair of gratings alone, labeled with ``name``."""
     c = gf.Component()
 
     width = .6
@@ -894,8 +932,8 @@ def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, nam
         right = cav.ports["right"]
         width = left.width
     else:
-        left = gf.port.Port(center=(0, 0), width=width, orientation=180, layer=1)
-        right = gf.port.Port(center=(0, 0), width=width, orientation=0, layer=1)
+        left = gf.port.Port(center=(0, 0), width=width, orientation=180, layer=gf.get_layer((1, 0)))
+        right = gf.port.Port(center=(0, 0), width=width, orientation=0, layer=gf.get_layer((1, 0)))
 
         c.add_label(
             text=name,
@@ -903,8 +941,8 @@ def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, nam
             layer=(1, 2),
         )
 
-    g1 = c.add_ref_off_grid(grating(layer=1, width=width)).rotate(135).move((-dx/2, dy))
-    g2 = c.add_ref_off_grid(grating(layer=1, width=width)).rotate(45).move((dx/2, dy))
+    g1 = c.add_ref_off_grid(grating(layer=(1, 0), width=width)).rotate(135).move((-dx/2, dy))
+    g2 = c.add_ref_off_grid(grating(layer=(1, 0), width=width)).rotate(45).move((dx/2, dy))
 
     R = 40
 
@@ -921,31 +959,11 @@ def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, nam
         add_to_component=c,
     )
 
-
-    # Label on the gds with 20 um tall letters
-    # print(cav_cell.name)
-    # name = cav_cell.name[:-1]  # Remove the last character which is the period perturbation index
-    # if name != "":
-    #     height = 5
-
-    #     text = gf.components.text(
-    #         text=name,
-    #         size=height,
-    #         layer=(1, 0),
-    #         justify="right",
-    #     )
-
-    #     c.add_ref(text).move((35, -5-height))
-
-    # c.add_ref(route(cav.ports["right"], g1.ports["o1"]))
-
-    # g1.flatten()
-    # g2.flatten()
-
     return c
 
 @gf.cell
 def thru_waveguide(length=4700):
+    """Straight guide of ``length`` between two edge-coupler tapers, as a loss reference."""
     c = gf.Component()
 
     ec = make_taper(length=300, extend=40)

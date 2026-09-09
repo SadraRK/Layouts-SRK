@@ -1,4 +1,6 @@
-"""Optical parametric oscillator assemblies built around a back-to-back wavelength mux."""
+"""
+Optical parametric oscillator assemblies built around a back-to-back wavelength mux.
+"""
 
 from functools import partial
 
@@ -32,13 +34,38 @@ def mux_rep(
 ):
     """Two muxes facing each other, joined through a wide straight of ``length``.
 
-    The mux is numbered the photonicspipeline way -- ``o1``/``o3`` on the lower guide, ``o1``/
-    ``o2`` west -- so the join is one of the two east ports and the export one of the two west
-    ports. ``small_join`` picks the exported guide (``o1`` lower, ``o2`` upper); ``cross``
-    joins on the *other* guide from it, and the remaining east port is dumped.
+    The mux is numbered the photonicspipeline way -- ``o1``/``o3`` on the lower guide,
+    ``o1``/``o2`` west -- so the join is one of the two east ports and the export one of
+    the two west ports. A dumped east port is always bent away into a radiating taper.
 
-    A dumped east port is always bent away into a radiating taper. The unused west port comes
-    out as ``oo1``/``oo2`` instead, unless ``terminate_visible`` radiates it away too.
+    Parameters
+    ----------
+    mux_spec : callable, optional
+        Factory for one mux, loaded from the PDK by default.
+    width : float
+        Waveguide width of the joining route, in microns.
+    length : float
+        Length of the straight run between the two muxes, in microns.
+    taper_length : float
+        Length of the taper into the joining route, in microns.
+    bias_width, bias_spacing : float
+        Forwarded to *mux_spec*.
+    small_join : bool
+        Picks the exported mux port -- ``o1`` when unset, ``o2`` when set. Both muxes
+        are mirrored in y, so the exported guide is the upper one when unset and the
+        lower one when set.
+    cross : bool
+        Join on the other guide from the exported one, dumping the remaining east port.
+    terminate_visible : bool
+        Radiate the unused west port away too, instead of exporting it as
+        ``oo1``/``oo2``.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``/``o2`` at the two ends of the assembly -- ``o1`` faces west and
+        ``o2`` east, the second mux being mirrored -- and ``oo1``/``oo2`` at the dumped
+        ports unless *terminate_visible*.
     """
     c = gf.Component()
 
@@ -107,6 +134,24 @@ def opo(
     through the coupler, whose remaining ``o2``/``o3`` come out as this cell's ``o2``/``o1``.
     The mux's own dumps pass through as ``oo1``/``oo2``, so ``mux_wg_spec`` must export them --
     that is, it must not be built with ``terminate_visible``.
+
+    Parameters
+    ----------
+    mux_wg_spec : callable
+        Factory for the mux waveguide assembly (:func:`mux_rep` by default).
+    coupler_spec : callable
+        Factory for the closing coupler (`mzi` by default).
+    radius : float
+        Radius, in microns, of the 180 degree bends turning the mux ports back on
+        themselves.
+    bend_width : float
+        Waveguide width through those bends, in microns.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``/``o2`` from the coupler and ``oo1``/``oo2`` passed through from
+        the mux.
     """
     c = gf.Component()
 
@@ -157,7 +202,6 @@ def opo(
         coupler.ports["o4"],
         ports[1],
         method="linear",
-        routing_width=2,
         taper_length=20,
         add_to_component=c,
     )

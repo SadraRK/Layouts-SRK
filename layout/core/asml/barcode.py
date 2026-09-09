@@ -73,8 +73,7 @@ _WIDTHS = {"wb": WB, "ws": WS, "nb": NB, "ns": NS}
 
 
 def code39(label):
-    """
-    *label* as the plate's barcode carries it: upper case, unsupported characters as dots.
+    """*label* as the plate's barcode carries it: upper case, unsupported characters as dots.
 
     Code 39 has no lower case, so this is also what a reticle reader hands back
     and what an ASML job must name as its ``RETICLE_ID``.
@@ -99,7 +98,7 @@ def asml_barcode(
     """ASML reticle Alpha-39 (Code 39) barcode.
 
     Bars are filled rectangles (chrome removed from mask). Includes a text
-    label placed 700 um below the barcode bottom edge.
+    label whose center sits 700 microns below the barcode bottom edge.
 
     Parameters
     ----------
@@ -130,7 +129,7 @@ def asml_barcode(
             x += w
         x += SPACE
 
-    # Text label below barcode, matching original positioning
+    # Text label below the barcode.
     text_size = 1000.0  # 1 mm tall
     code_spacing = 6 * NS + 3 * WS + SPACE
     text_x = W_QZ2 + code_spacing * 1.5

@@ -1,5 +1,11 @@
 """
-Layer information
+The group's GDS layer map and helpers built on it.
+
+:class:`Layers` names every process layer as a ``(gdslayer, gdspurpose)`` pair and joins the
+generic PDK's layer map at import time; a member whose GDS number a generic layer already
+carries joins as an alias of it, so the generic name is what ``gf.get_layer_name`` reports.
+:func:`layer` resolves a name, member or tuple to a plain tuple, and :func:`generate_lyp`
+writes a KLayout ``.lyp`` file of layer colors and names.
 """
 from aenum import extend_enum
 
@@ -9,14 +15,14 @@ from gdsfactory.technology.layer_views import LayerViews, LayerView
 from gdsfactory.technology.layer_map import LayerMap
 
 class Layers(LayerMap):
-    """
-    The group's process layers, as ``(gdslayer, gdspurpose)`` pairs.
+    """The group's process layers, as ``(gdslayer, gdspurpose)`` pairs.
 
-    Five families, by leading GDS number: chip outline, labels and alignment
+    Six families, by leading GDS number: chip outline, labels and alignment
     markers (0-9); waveguide-etch features (10-19); metal and heater
-    electrodes (20-29); poling electrodes and their windows (31-39); and the
-    adaptive-poling set (41-49). Every member has purpose 0; non-zero
-    purposes on the same number carry text labels.
+    electrodes (20-29); poling electrodes and their windows (31-39); the
+    adaptive-poling set (41-49); and packaging features (50-59). Every
+    member has purpose 0; non-zero purposes on the same number carry text
+    labels.
 
     Resolve a name, member or tuple to a plain tuple with :func:`layer`.
     """
@@ -69,16 +75,13 @@ for _member in Layers:
 
 
 def layer(name):
-    """
-    Resolve a semantic layer name to its ``(gdslayer, gdspurpose)`` tuple.
+    """Resolve a semantic layer name to its ``(gdslayer, gdspurpose)`` tuple.
 
-    This is the single source of truth for layer numbers (used by ``layout.pdk``
-    instead of duplicating numbers in tech files). A ``(int, int)`` tuple is
-    passed through unchanged, so callers may also supply an explicit layer.
+    A tuple or list is passed through as a tuple, so callers may also supply an explicit layer.
 
     Parameters
     ----------
-    name : str OR Layers OR tuple of int
+    name : str or Layers or tuple of int
         A ``Layers`` attribute name (e.g. ``"wg"``), a member, or a ``(layer, purpose)`` tuple.
 
     Returns
@@ -88,7 +91,9 @@ def layer(name):
     Raises
     ------
     KeyError
-        If ``name`` is not an attribute of :class:`Layers`.
+        If ``name`` names no attribute of :class:`Layers`.
+    AttributeError
+        If it names one that is not a layer, such as an inherited ``Enum`` method.
     """
     # Always a tuple, never the member: a member's int is a klayout layer *index*.
     if isinstance(name, Layers):
@@ -103,20 +108,11 @@ def layer(name):
 
 
 def generate_lyp(filename="layer_properties.lyp"):
-    """
-    Generates a KLayout .lyp file with layer colors and names
-
-    This file can be loaded in KLayout through File > Load Layer Properties
-
-    All the file does is sets layer colors and layer names, so the GDS in KLayout looks
-    fancier
-    """
+    """Write a KLayout .lyp file of layer colors and names (File > Load Layer Properties)."""
     layer_views = LayerViews()
 
     def add_layer(lv, n, lay, c, d):
-        """
-        Add one named, coloured, described view of ``lay`` to the ``lv`` LayerViews.
-        """
+        """Add one named, colored, described view of ``lay`` to the ``lv`` LayerViews."""
         lv.add_layer_view(
             name=n,
             layer=lay,

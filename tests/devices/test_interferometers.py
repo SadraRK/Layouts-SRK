@@ -130,7 +130,7 @@ class TestMzi:
         with subtests.test("built without a routing fallback across regimes"):
             for u in (None, 0, 50, 500, -50, -500):
                 _no_warnings(**kw, unbalance_length=u)
-            _no_warnings(**kw, unbalance_length=500, heater_crosssection=5)
+            _no_warnings(**kw, unbalance_length=500, heater_width=5)
 
         with subtests.test("returns a valid component with the same port names"):
             c = mzi(directional_coupler, **kw, unbalance_length=500)
@@ -205,7 +205,7 @@ class TestMzi:
         with subtests.test("built without a routing fallback"):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                mzi(y_junction, distance=1000, unbalance_length=300, heater_crosssection=5)
+                mzi(y_junction, distance=1000, unbalance_length=300, heater_width=5)
                 mzi(y_junction)
 
     def test_heater(self, subtests):
@@ -214,27 +214,53 @@ class TestMzi:
             assert not any(p.port_type == "electrical" for p in c.ports)
 
         with subtests.test("a scalar strip width exposes e1..e4"):
-            c = mzi(directional_coupler, distance=1000, heater_crosssection=5)
+            c = mzi(directional_coupler, distance=1000, heater_width=5)
             assert_has_ports(c, "e1", "e2", "e3", "e4")
             for name in ("e1", "e2", "e3", "e4"):
                 assert c.ports[name].port_type == "electrical"
                 assert c.ports[name].width == pytest.approx(5)
 
-        with subtests.test("a non-scalar heater_crosssection is not implemented"):
+        with subtests.test("a non-scalar heater_width is not implemented"):
             with pytest.raises(NotImplementedError, match="scalar"):
-                mzi(directional_coupler, distance=1000, heater_crosssection=(1, 2))
+                mzi(directional_coupler, distance=1000, heater_width=(1, 2))
 
         with subtests.test("heater_offset moves the strip's contacts outward"):
-            near = mzi(directional_coupler, distance=1000, heater_crosssection=5, heater_offset=0)
-            far = mzi(directional_coupler, distance=1000, heater_crosssection=5, heater_offset=20)
+            near = mzi(directional_coupler, distance=1000, heater_width=5, heater_offset=0)
+            far = mzi(directional_coupler, distance=1000, heater_width=5, heater_offset=20)
             assert far.ports["e1"].center[0] == pytest.approx(
                 near.ports["e1"].center[0] - 20, abs=1e-3)
 
         with subtests.test("combines with an unbalance without raising"):
-            _no_warnings(distance=1000, unbalance_length=300, heater_crosssection=5)
+            _no_warnings(distance=1000, unbalance_length=300, heater_width=5)
 
     def test_bend_kwargs(self, subtests):
         with subtests.test("a larger arm radius widens the back-to-back fit"):
             tight = mzi(directional_coupler)
             loose = mzi(directional_coupler, bend_kwargs=dict(radius=300))
             assert loose.dxsize > tight.dxsize
+
+    def test_a_vertical_heater_is_drawn_on_the_arms(self, subtests):
+        """The vertical riser splice must not route a port to itself.
+
+        ``arrangement="vertical"`` shares one port list between the arms and the heater
+        anchors, so an unguarded splice draws a degenerate strip at the coordinate limit.
+        """
+        import klayout.db as kdb
+
+        from layout.core.layers import Layers
+
+        def metal2(c):
+            li = c.kdb_cell.layout().layer(Layers.metal2.layer, Layers.metal2.datatype)
+            return kdb.Region(c.kdb_cell.begin_shapes_rec(li)).merged()
+
+        reference = metal2(mzi(directional_coupler, arrangement="horizontal",
+                              unbalance_length=150, heater_width=3, heater_offset=2))
+
+        for unbalance in (0, 150, 300):
+            with subtests.test(unbalance_length=unbalance):
+                strip = metal2(mzi(directional_coupler, arrangement="vertical",
+                                   unbalance_length=unbalance, heater_width=3, heater_offset=2))
+                # A degenerate polygon reaches the dbu coordinate limit rather than the arm.
+                assert strip.bbox().left > -1e9 and strip.bbox().right < 1e9
+                # Within an order of magnitude of a horizontal heater over the same arms.
+                assert reference.area() / 10 < strip.area() < reference.area() * 10

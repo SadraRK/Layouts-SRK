@@ -1,4 +1,6 @@
-"""Facet edge couplers: a wide straight out to the cleave, tapered down to the chip guide."""
+"""
+Facet edge couplers: a wide straight out to the cleave, tapered down to the chip guide.
+"""
 import gdsfactory as gf
 
 from layout.core.layers import Layers

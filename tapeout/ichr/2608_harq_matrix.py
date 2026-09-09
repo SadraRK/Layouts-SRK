@@ -17,7 +17,7 @@ from layout.core.asml import Reticle, Wafer
 #   Y   every resonator crossed with the waveguide, and without it
 #
 # The three sit on three layers, so each site is one resonator with the crystal and the
-# guide printed over it. The matrix is a plain rectangle centred on the wafer; its corners
+# guide printed over it. The matrix is a plain rectangle centered on the wafer; its corners
 # reach past the edge clearance, which is accepted here. Run 2608_harq_duv.py first.
 
 gf.gpdk.PDK.activate()
@@ -55,7 +55,7 @@ wafer = Wafer(reticle, diameter=DIAMETER, edge_clearance=EDGE_CLEARANCE, name=na
 # One stepping cell per site, so each patch needs one image rather than one per exposure.
 wafer.job.Cell.set_CellSize([p / 1e3 for p in PITCH])
 
-# Centred on the wafer; each site takes every patch its column and row call for. The
+# Centered on the wafer; each site takes every patch its column and row call for. The
 # corners reach past the clearance, which place() says so about and this tape-out accepts.
 for i, crystal in enumerate(crystals):
     x = (i - (len(crystals) - 1) / 2) * PITCH[0]

@@ -34,7 +34,7 @@ def YFAv8(version="recycling"):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, recycling=0))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, recycling_length=0))
     elif version == "recycling":
         timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
     elif version == "storage" or version == "q-switch":
@@ -69,7 +69,7 @@ def YFAv8(version="recycling"):
         orientation=-90, width=ec_width, layer=Layers.wg
     )
     ec_top0 = gf.Port(
-        name="top", center=(timelens.ports["o1"].center[0]+200, chip_shape[1]/2-ec_length),
+        name="top", center=(timelens.ports["o5"].center[0]+200, chip_shape[1]/2-ec_length),
         orientation=90, width=ec_width, layer=Layers.wg
     )
 
@@ -84,8 +84,8 @@ def YFAv8(version="recycling"):
     route0(c, ec_bottom.ports["o2"], bragg.ports["o4"], taper_length=taper_length)
     route0(c, ec_bottom.ports["o1"], supercontinuum.ports["o1"], taper_length=taper_length)
 
-    route0(c, ec_top.ports["o2"], timelens.ports["o0"], taper_length=taper_length)
-    route0(c, ec_top.ports["o1"], timelens.ports["o1"], taper_length=taper_length)
+    route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
+    route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)
 
     # Logos
     for x in [-1, 0, 1]:
