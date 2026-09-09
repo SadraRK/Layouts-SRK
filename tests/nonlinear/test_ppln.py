@@ -42,6 +42,20 @@ def _pin_row_x(component, layer):
                            if abs((p.bbox().bottom + p.bbox().top) / 2 * 1e-3 - y0) < 0.5))
 
 
+def _segment_rail_and_pins(component, support_y=20):
+    """Per segment, the (left, right) of its connecting rail and of its pin train."""
+    for seg in component.insts:
+        rails, pins = [], []
+        for ref in seg.cell.insts:
+            name, b = ref.cell.name, ref.dbbox()
+            if "pins_" in name:
+                pins.append((b.left, b.right))
+            elif "rectangle" in name and abs(b.height() - support_y) < 0.01 and b.width() > 50:
+                rails.append((b.left, b.right))
+        if rails and pins:
+            yield sorted(rails)[0], (min(p[0] for p in pins), max(p[1] for p in pins))
+
+
 class TestPpln:
     """layout.nonlinear.ppln"""
 
@@ -133,6 +147,25 @@ class TestPpln:
             c0 = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=0, name="phase0")
             cp = ppln_electrode(period=period, range_x=(0, 50), electrode_phase=np.pi, name="phasepi")
             assert abs(_bbox(cp).left - _bbox(c0).left) == pytest.approx(period / 2, abs=0.5)
+
+    def test_segment_rails_span_their_pin_train(self, subtests):
+        # Both segment ends follow the placed pins, which a phase shift moves off x.
+        cases = {
+            "chirped": dict(period=(3.5, 4.5)),
+            "chirped, pi phase": dict(period=(3.5, 4.5), electrode_phase=np.pi),
+            "sampled, pi phase": dict(
+                period=(np.array([0.0, 1000.0]), np.array([3.5, 4.5])),
+                electrode_phase=np.pi),
+        }
+        for tag, kw in cases.items():
+            with subtests.test(period=tag):
+                c = ppln_electrode(**kw, range_x=(0, 1000), max_length=200,
+                                   name="rail_" + tag.replace(", ", "_").replace(" ", "_"))
+                spans = list(_segment_rail_and_pins(c))
+                assert len(spans) == 5
+                for (rail_l, rail_r), (pin_l, pin_r) in spans:
+                    assert rail_l == pytest.approx(pin_l, abs=0.002)
+                    assert rail_r == pytest.approx(pin_r, abs=0.002)
 
     def test_2layer_interleave_tracks_the_local_period(self, subtests):
         for tag, period in (("constant", 5.0), ("chirped up", (5.0, 6.0)),

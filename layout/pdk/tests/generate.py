@@ -1,4 +1,5 @@
-"""Regenerate the example files of the ``tests`` PDK.
+"""
+Regenerate the example files of the ``tests`` PDK.
 
 Produces authentic PDK files exercising every ``layout.pdk`` element kind:
 
@@ -49,7 +50,7 @@ def make_tech(path):
             "provenance": {
                 "source": "layout/pdk/tests/generate.py",
                 "note": "Fixture technology for the layout.pdk test suite. The numbers are "
-                        "plausible rather than characterised; nothing is taped out against "
+                        "plausible rather than characterized; nothing is taped out against "
                         "this stack.",
             },
         }},
@@ -68,7 +69,7 @@ def make_taper_element(path, *, length=30.0, n=12, w0=1.0, w1=2.0, layer="wg"):
 def make_grating_element(path):
     """Write a focusing grating coupler element (a small illustrative tooth profile).
 
-    Wavelength matches the ``tests`` technology (1.55 um) so ``load_element``'s
+    Wavelength matches the ``tests`` technology (1.55 microns) so ``load_element``'s
     wavelength cross-check passes.
     """
     teeth = np.column_stack([                                          # [advance_l, tooth_g] per tooth

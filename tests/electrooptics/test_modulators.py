@@ -1,10 +1,25 @@
 """Tests for layout.electrooptics.modulators."""
 
+from functools import partial
+
+import pytest
 import gdsfactory as gf
 
 from layout.electrooptics.modulators import am_bent, am_pm_pm, pm_pm
+from layout.electrooptics.rf import coplanar
 from layout.electrooptics.weaving import recycler
 from tests.helpers import assert_has_ports, assert_valid_component
+
+
+@gf.cell
+def _unstamped_electrode(length=5e3):
+    """A coplanar electrode re-exported without the span on its rf1 port."""
+    c = gf.Component()
+    e = coplanar(length=length)
+    c.add_ref(e)
+    c.add_ports(e.ports, prefix="")
+    c.ports["rf1"].info["pathlength"] = 0.0
+    return c
 
 
 def _phantom_layers():
@@ -29,7 +44,7 @@ class TestModulators:
         before = _phantom_layers()
         am_bent(coupler_spec2=recycler)
         assert _phantom_layers() == before, \
-            "am_bent leaked phantom (-1,-1) layers — an integer layer= arg crept back in"
+            "am_bent leaked phantom (-1,-1) layers -- an integer layer= arg crept back in"
 
     def test_am_bent(self, subtests):
         with subtests.test("returns component with geometry (default plain DC)"):
@@ -67,6 +82,22 @@ class TestModulators:
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
+
+    def test_electrode_span(self, subtests):
+        with subtests.test("the crossing follows the coplanar_spec's own length"):
+            for length in (6e3, 3e4):
+                c = pm_pm(coplanar_spec=partial(coplanar, length=length))
+                xs = [float(i.dcenter[0]) for i in c.insts if "crossing" in i.cell.name]
+                assert xs and max(xs) == pytest.approx(length / 2, abs=400)
+
+        with subtests.test("both electrodes reference one cell"):
+            names = {i.cell.name for i in am_pm_pm().insts
+                     if i.cell.name.startswith("coplanar_")}
+            assert len(names) == 1, names
+
+        with subtests.test("an electrode that publishes no span raises"):
+            with pytest.raises(ValueError, match="pathlength"):
+                am_pm_pm(coplanar_spec=_unstamped_electrode)
 
     def test_pm_pm(self, subtests):
         with subtests.test("returns component with geometry"):

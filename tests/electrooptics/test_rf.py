@@ -4,8 +4,13 @@ import numpy as np
 import pytest
 import gdsfactory as gf
 
-from layout.electrooptics.rf import get_rf_crosssection, coplanar_segmented_electrode, coplanar_waveguide, coplanar_pads, coplanar
+from layout.electrooptics.rf import get_rf_crosssection, coplanar_segmented_electrode, coplanar_waveguide, coplanar_pads, coplanar, get_electrode_length
 from tests.helpers import assert_has_ports, assert_valid_component
+
+
+def _rf_wide():
+    """A named cross-section factory, i.e. the callable form of a CrossSectionSpec."""
+    return get_rf_crosssection(width=60, gap=20, ground=120)
 
 
 class TestRf:
@@ -50,7 +55,7 @@ class TestRf:
 
         with subtests.test("geometry is centered so the ports lie on the metal"):
             # Regression: the trace used to span [0, length] while every port
-            # sat at +-length/2 — only coplanar()'s compensating move hid it.
+            # sat at +-length/2 -- only coplanar()'s compensating move hid it.
             length = 500
             bb = coplanar_waveguide(length=length).dbbox()
             assert bb.left == pytest.approx(-length / 2, abs=1e-3)
@@ -92,6 +97,20 @@ class TestRf:
             assert len(xs_placed) == int(length / pitch)
             assert xs_placed[1] - xs_placed[0] == pytest.approx(pitch)
 
+    def test_cross_section_spec(self, subtests):
+        # A spec is anything gf.get_cross_section resolves, not only a built CrossSection.
+        with subtests.test("coplanar_waveguide resolves a factory spec"):
+            c = coplanar_waveguide(length=200, cross_section=_rf_wide)
+            assert c.ports["wg2"].center[1] == pytest.approx(60 / 2 + 20 / 2)
+
+        with subtests.test("coplanar_pads resolves a factory spec"):
+            assert_valid_component(coplanar_pads(cross_section=_rf_wide))
+
+        with subtests.test("coplanar passes the spec down to both"):
+            c = coplanar(length=200, sides=[-1, 1], cross_section=_rf_wide)
+            assert_valid_component(c)
+            assert c.ports["wg2"].center[1] == pytest.approx(60 / 2 + 20 / 2)
+
     def test_coplanar_pads(self, subtests):
         with subtests.test("returns component with geometry and rf1 port"):
             c = coplanar_pads()
@@ -123,3 +142,13 @@ class TestRf:
             c = coplanar(length=500, sides=[])
             assert c.ports["rf1"].pathlength == pytest.approx(500)
             assert c.ports["wg1"].pathlength == 0
+
+    def test_get_electrode_length(self, subtests):
+        with subtests.test("reads the span back off rf1"):
+            assert get_electrode_length(coplanar(length=700, sides=[])) == pytest.approx(700)
+
+        with subtests.test("an unstamped rf1 raises"):
+            c = coplanar(length=700, sides=[]).dup()
+            c.ports["rf1"].info["pathlength"] = 0.0
+            with pytest.raises(ValueError, match="pathlength"):
+                get_electrode_length(c)

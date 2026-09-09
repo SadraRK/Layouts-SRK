@@ -23,10 +23,10 @@ def ppln_electrode_2layer(
     by half a period.
 
     ``**kwargs`` pass through to `ppln_electrode`; ``layer``, ``pad_offset``,
-    ``electrode_phase`` and ``name`` are set here. The top layer's ``electrode_phase=pi``
-    puts its pins midway between the bottom layer's, so the two masks interleave into one
-    pin train at half the pitch, and ``pad_offset_x`` pushes their pads to opposite sides
-    of the poling region.
+    ``shift_label`` and ``name`` are set here for both layers, and ``electrode_phase`` for
+    the top one, whose ``pi`` puts its pins midway between the bottom layer's, so the two
+    masks interleave into one pin train at half the pitch. ``pad_offset_x`` pushes their
+    pads to opposite sides of the segment center, so the two layers' pads sit side by side.
 
     Not a ``@gf.cell``, for the same reasons as `ppln_electrode`: *name* must be unique
     per call, and the ``_bot``/``_top`` halves raise on a repeat.
@@ -88,7 +88,8 @@ def ppln_electrode(
     name="",
     label_text=None,
 ) -> gf.Component:
-    r"""Generates poling electrodes with the given parameters.
+    r"""Train of `ppln_pins` along *range_x*, at a constant, chirped or interpolated
+    period, or an adaptive-poling box when *period* is None.
 
     Deliberately not a ``@gf.cell``, because *period* may be an array pair and the
     segment cells are named explicitly: *name* must therefore be unique per call, and a
@@ -97,37 +98,43 @@ def ppln_electrode(
 
     Parameters
     ----------
-    period: None OR float OR (float, float) OR (array_like, array_like)
-        If `None`, makes a box instead of a PPLN pattern. This box will later be filled in.
-        If `float`, the period is constant.
-        If `(float, float)`, the period is linearly chirped from the first float
-        to the second float across the range of x.
-        If `(array_like, array_like)`, interpreted as `(x_values, period_values)`
-        and the period is interpolated accordingly.
-    range_x: (float, float)
-        The range of x over which to generate the electrodes.
-    max_length: float
-        The maximum length of each electrode segment. Longer electrodes will be split
-        into multiple segments to avoid poling issues.
-    duty_cycle: float
+    period : None or float or (float, float) or (array_like, array_like)
+        Poling period, in microns. ``None`` draws an adaptive-poling box to be filled
+        in later, instead of a pin train. A single float holds the period constant; a
+        pair of floats chirps it linearly across *range_x*; a pair of arrays,
+        ``(x_values, period_values)``, interpolates it at each x.
+    range_x : (float, float)
+        Extent of x, in microns, over which to generate the electrodes.
+    max_length : float
+        Longest an electrode segment may run, in microns, before it splits into more
+        to avoid poling issues.
+    duty_cycle : float
         The duty cycle of the electrodes.
-    pad_size: (float, float)
-        The size of the pads.
-    electrode_support_y: float
-        Height of the rail connecting a segment's pins to its pad.
-    pad_offset: (float, float)
-        Additional offset in x and y direction for the pad position.
-    shift_label: bool
+    pad_size : (float, float)
+        Pad width and height, in microns.
+    electrode_support_y : float
+        Height, in microns, of the rail connecting a segment's pins to its pad.
+    pad_offset : (float, float)
+        Pad placement, in microns: x offsets both pads alike, y moves each one outward
+        from the poling axis, so it opens the pad separation by twice its value.
+    shift_label : bool
         Moves the segment's text label along with the pad.
-    electrode_gap, outer_gap, electrode_tip_aspect: float
+    electrode_gap, electrode_tip_aspect : float
         Pin geometry; see `ppln_pins`.
-    electrode_phase: float
-        Shifts the whole pin train by ``electrode_phase / (2 pi)`` of a period.
-    center_rect_duty, center_rect_height: float
+    electrode_phase : float
+        Shifts the whole pin train, in radians, by ``electrode_phase / (2 pi)`` of a
+        period.
+    center_rect_duty, center_rect_height : float
         Experimental rectangles down the middle of the poling window, confining the
-        poled region. Their width follows the period at the start of *range_x*;
-        ``center_rect_height=0`` omits them.
-    label_text: str OR dict, optional
+        poled region; height in microns, width the period at the start of *range_x*
+        times *center_rect_duty*. ``center_rect_height=0`` omits them.
+    outer_gap : float
+        Pin geometry; see `ppln_pins`.
+    layer : LayerSpec
+        GDS layer for the electrodes.
+    window_layer : LayerSpec
+        GDS layer for the poling windows.
+    label_text : str or dict, optional
         Text for the GDS label; a dict is rendered one ``key=value`` per line. None
         falls back to *name*.
     """
@@ -141,7 +148,7 @@ def ppln_electrode(
             "Generally, try passing the index of the device in the name to ensure uniqueness."
         )
 
-    # Parse label_text - we want to be able to input a dictionary as well as a string.
+    # Parse label_text: a dict is accepted as well as a string.
     if label_text is None or isinstance(label_text, str):
         pass
     elif isinstance(label_text, dict):
@@ -258,8 +265,7 @@ def ppln_electrode(
         if pin_width not in pin_dictionary:
             pin_dictionary[pin_width] = ppln_pins(pin_width, electrode_gap, outer_gap, electrode_tip_aspect, layer)
 
-        # Add the pin geometry at the correct location.
-        # The phase rides the local period, so a chirped train stays interleaved.
+        # Add the pin geometry, its phase riding the local period.
         x_pin = x + electrode_phase / (2 * np.pi) * (data_period - first_period)
         c.add_ref(pin_dictionary[pin_width]).move((np.round(x_pin, 3), 0))
         # add central rectangles that limit poling region
@@ -269,12 +275,12 @@ def ppln_electrode(
 
         # initialize segment_start
         if segment_start is None:
-            segment_start = range_x[0]-pin_width/2
+            segment_start = x_pin - pin_width/2
 
         # End conditions for the current segment
         if x - segment_start - pin_width > segment_length or x >= range_x[1]:
             # Collate variables for the current segment (final position, segment center, etc).
-            segment_end = x - data_period + pin_width/2
+            segment_end = x_pin + pin_width/2
             segment_x = (segment_start + segment_end) / 2
             segment_width = segment_end - segment_start
 
@@ -304,7 +310,7 @@ def ppln_electrode(
             # Make a new component for the next segment.
             i += 1
             c = gf.Component(cell_name + f"_segment{i}")
-            segment_start = x - pin_width/2
+            segment_start = None
 
     return cc
 
@@ -320,13 +326,14 @@ def ppln_pins(
 
     Parameters
     ----------
-    pin_width: float
-        Width of each pin's straight arm.
-    electrode_gap: float
-        Clear gap left between the two pin tips.
-    outer_gap: float
-        Tip-to-tip span of the whole pair, i.e. the gap between the two rails.
-    electrode_tip_aspect: float
+    pin_width : float
+        Width of each pin's straight arm, in microns.
+    electrode_gap : float
+        Clear gap left between the two pin tips, in microns.
+    outer_gap : float
+        Rail-to-rail span of the whole pair, in microns: the two pins, elliptical tips
+        included, plus the *electrode_gap* between them.
+    electrode_tip_aspect : float
         Length of the elliptical tip, in units of *pin_width*.
     """
     c = gf.Component(

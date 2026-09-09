@@ -32,8 +32,8 @@ def import_gds(path, prefix=None):
     """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with.
 
     gdsfactory names its own anonymous cells ``Unnamed_<cell index>``, and a GDS
-    written by an earlier run brings thousands of those along — 2603_phc_sin_250
-    alone carries 2207 — so eventually a cell generated here lands on one of them
+    written by an earlier run brings thousands of those along -- 2603_phc_sin_250
+    alone carries 2207 -- so eventually a cell generated here lands on one of them
     and klayout refuses to write the layout.
     """
     c = gf.import_gds(path)

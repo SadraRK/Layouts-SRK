@@ -1,49 +1,18 @@
-"""layout.pdk -- a file-based process design kit, and the renderer for its elements.
+"""
+layout.pdk -- a file-based process design kit, and the renderer for its elements.
 
-Holds *unambiguous, frozen* PDK elements, keyed by fabrication-stack technology
-folders under this package. A dir is a PDK iff it holds a ``tech.json``, and those
-dirs may nest, so a stack reads as a path (e.g.
-``layout/pdk/ln600/etch300/cladSiO2/``, named ``"ln600/etch300/cladSiO2"``). Files
-are flat inside the leaf: ``tech.json``, ``<name>.json`` (a frozen layout component,
-or a readable copy of an element), ``<name>.h5`` (a pp element). ``pdk/README.md``
-is the naming contract.
-
-* **layout-native components** -- a ``@gf.cell`` factory (optionally customized
-  with ``functools.partial``) frozen to JSON with *every* parameter resolved, so
-  a later edit to a default cannot silently change committed geometry;
-  component-valued params are frozen recursively (:func:`save` / :func:`load_factory`).
-  Leaves are encoded losslessly -- gdsfactory's ``clean_value_json`` is not used, as it
-  rounds floats to 3 digits.
-* **photonicspipeline elements** -- device layouts / focusing gratings designed in
-  ``photonicspipeline`` and written as ``.h5`` (:func:`load_element`). Writers must
-  store every parameter the renderer reads, for the same reason: a renderer default
-  that is not in the file will silently restyle committed geometry when it changes.
-
-:func:`load_component` builds either kind, dispatching on the file's ``__schema__``.
-
-Files are the source of truth; :func:`build_pdk` / :func:`activate` optionally
-assemble a real ``gf.Pdk``. Technology metadata is a plain dict (:func:`load_tech`);
-layer names resolve through :func:`layout.core.layers.layer`.
-
-**Rendering a stored device** (:func:`render_device` and friends). A waveguide device is
-stored as CSR polygons plus ports. Each waveguide is drawn as a *ribbon* -- one edge out, the
-other edge back -- so its centerline and half-width come back exactly, and a litho bias becomes
-arithmetic on those rather than an approximate polygon offset. ``bias_width`` and
-``bias_spacing`` carry the meanings :func:`layout.devices.couplers.directional_coupler`
-gives them:
-
-* ``bias_width`` fattens every guide about its own centerline, so the center-to-center pitch
-  is held and the gap closes by the same amount -- an under-etch.
-* ``bias_spacing`` moves the arms apart, holding the drawn width.
-
-Net: ``width = w + bias_width``, ``gap = g + bias_spacing - bias_width``,
-``pitch = p + bias_spacing``, the same algebra as the parametric coupler.
-
-Not every device is a ribbon (a tapered fiber coupler stores a ``profile`` instead, and its
-ports do not sit on the polygon boundary at all). Rather than bias those approximately, the
-extractor validates what it recovers against the file's own ports and raises when they
-disagree -- the ``layout.pdk`` contract is that a renderer which cannot reproduce committed
-geometry exactly must not restyle it.
+A dir under this package is a PDK iff it holds a ``tech.json``, and technologies may
+nest, so a fabrication stack reads as a path, e.g. ``ln600/etch300/cladSiO2``.
+:func:`list_pdks` lists every technology on disk. A leaf's elements are named per the
+contract in ``pdk/README.md`` (:func:`parse_element` is its executable check) and come
+in two kinds: a frozen layout-native component (``<name>.json`` only), or a
+photonicspipeline device or grating (``<name>.h5``, with a ``.json`` fallback).
+:func:`load_component` builds either kind as a ``gf.Component``, dispatching on the
+file's ``__schema__``; :func:`load_element` builds a photonicspipeline element
+directly. :func:`build_pdk` and :func:`activate` optionally assemble a technology into
+a real ``gf.Pdk``, and :func:`render_device` (with :func:`render_design`/
+:func:`render_segments`) does the drawing, including an optional litho bias -- see
+``pdk/README.md`` for that algebra.
 """
 
 import json
@@ -73,8 +42,7 @@ __all__ = [
     "load_tech", "list_pdks", "build_pdk", "activate", "build_layer_stack",
 ]
 
-#: Element stem grammar; ``README.md`` is the prose contract and this is its executable form.
-#: Writers generate stems with ``photonicspipeline.misc.files.pdk_element`` -- never by hand.
+#: Element stem grammar; generate stems with ``photonicspipeline.misc.files.pdk_element``.
 _ELEMENT_STEM = re.compile(
     r"(?P<type>gc|tf|dc|mux|rot|taper)"
     r"_(?P<wavelength>\d+(?:\+\d+)*)nm"
@@ -85,15 +53,17 @@ _ELEMENT_STEM = re.compile(
     r"(?P<qualifiers>(?:_[a-z0-9]+)*)"
 )
 
-#: A qualifier that spells a slot token is a mis-ordered or mis-cased name, not a variant.
+#: A qualifier that spells a slot token: a mis-ordered or mis-cased name that nothing rejects.
 _SLOT_WORD = re.compile(r"invdes|analytic|coopt|magic|te|tm|tetm|f\d+|bw\d+")
 
 
 def parse_element(stem):
     """The tokens of a PDK element stem, or raise if it breaks the naming contract.
 
-    The executable form of ``pdk/README.md``: it is what makes a mis-named file fail
-    loudly instead of loading as though it were fine.
+    The executable form of ``pdk/README.md``: an unknown ``type``, a wavelength not in
+    nanometers, a zero ``f``/``bw`` or a trailing token that is not lowercase alphanumeric
+    fails loudly instead of loading as though it were fine. A slot word in the wrong slot
+    or the wrong case is not caught -- the ``te`` of ``"gc_1550nm_te"`` reads as a qualifier.
 
     Parameters
     ----------
@@ -147,8 +117,7 @@ def _check_schema(got, expected):
 def list_pdks():
     """Sorted technology names: ``/``-joined paths of every subtree holding a ``tech.json``.
 
-    Technologies may nest, so a stack can be browsed as
-    ``ln600/etch300/cladSiO2``; the joined path is the name everywhere else.
+    Technologies may nest, so a stack browses as ``ln600/etch300/cladSiO2``.
     """
     if not LIBRARY.is_dir():
         return []
@@ -295,10 +264,21 @@ def load_component(pdk_name, name, **kwargs):
     :func:`build_pdk` uses to register cells -- so how a cell was authored stays a detail
     of the library, not of every call site that places it.
 
-    ``name`` may carry a ``.h5``/``.json`` extension; see :func:`load_element`. ``kwargs``
-    reach whatever builds the cell -- the frozen factory, or the element's renderer
-    (``load_component(tech, "gc_1550nm_invdes_f250", bias_gap=0.1)``) -- and override the
-    stored settings for that call only; the file is untouched.
+    Parameters
+    ----------
+    pdk_name : str
+        Technology folder name.
+    name : str
+        Element or component stem, optionally with a ``.h5``/``.json`` extension; see
+        :func:`load_element`.
+    **kwargs
+        Reach whatever builds the cell -- the frozen factory, or the element's renderer
+        (``load_component(tech, "gc_1550nm_invdes_f250", bias_gap=0.1)``) -- and override
+        the stored settings for that call only. The file itself is untouched.
+
+    Returns
+    -------
+    gf.Component
     """
     from layout.pdk.photonicspipeline import _split_element
 
@@ -343,7 +323,7 @@ def build_layer_stack(stack):
 def build_pdk(pdk_name):
     """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
     tech = load_tech(pdk_name)
-    # One cross-section per design wavelength; a stack with a single design also binds the plain "strip".
+    # One cross-section per design wavelength; a single design also binds plain "strip".
     designs = {"strip_" + name: entry["design"]
                for name, entry in sorted(tech.get("wavelengths", {}).items())
                if "design" in entry}
@@ -365,7 +345,6 @@ def build_pdk(pdk_name):
     if len(cross_sections) == 1:
         cross_sections.setdefault("strip", *cross_sections.values())
     if "strip" not in cross_sections:
-        # else routing that never names a wavelength silently gets the generic 0.5 um / R=10 um strip.
         warnings.warn(
             "PDK {!r} binds no plain 'strip': it declares {} design wavelengths, so route with an "
             "explicit cross-section ({}) or gdsfactory's generic strip -- 0.5 um wide, R=10 um, "
@@ -373,7 +352,7 @@ def build_pdk(pdk_name):
                 pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none"))
     logger.debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
-    # Register frozen components and pp elements as cells; only a component sharing an element's stem clashes.
+    # Register frozen components and pp elements as cells.
     from layout.pdk.photonicspipeline import _ELEMENT_SCHEMA
     folder = LIBRARY / pdk_name
     cells, component_stems = {}, set()
@@ -389,7 +368,7 @@ def build_pdk(pdk_name):
         elif data.get("__meta__", {}).get("__schema__") == _ELEMENT_SCHEMA:
             cells.setdefault(path.stem, functools.partial(load_element, pdk_name, path.stem))
         elif (folder / (path.stem + ".h5")).exists():
-            # An unschema'd .json beside its own .h5 is a sidecar; the .h5 is the element and is registered below.
+            # An unschema'd .json beside its own .h5 is a sidecar; the .h5 is the element.
             logger.debug("ignoring sidecar {} (the .h5 is the element)", path.name)
         else:
             raise ValueError("PDK {!r}: {!r}.json is neither a component ({!r}) nor an element ({!r}).".format(
@@ -424,7 +403,7 @@ def activate(pdk_name):
 #: A port center has to land this close (um) to the outline to cut it.
 _CAP_TOL = 1e-6
 
-#: How far a recovered width may sit from the one the file declares -- wide enough to separate pp's rounding from a mis-paired edge pitch, without measuring either exactly.
+#: How far a recovered width may sit from the one the file declares (um).
 _WIDTH_TOL = 5e-3
 
 
@@ -477,7 +456,7 @@ def _split_arm(poly, ports, element_name, index):
             "center, expected 2. Only ribbon-drawn devices can be biased.".format(
                 where, len(ends)))
 
-    # Walking the outline from one cut to the other gives one edge and the rest gives the other backwards; a cut on a vertex belongs to neither and the strict comparisons drop it.
+    # Walking the outline between the two cuts gives one edge; the rest gives the other backwards.
     (cut_a, names_a), (cut_b, names_b) = sorted(ends.items())
     step = (np.arange(len(poly)) - cut_a) % len(poly)
     span = (cut_b - cut_a) % len(poly)
@@ -500,7 +479,7 @@ def _split_arm(poly, ports, element_name, index):
             "Cannot resolve {} into a waveguide: its offset flips sign, so the two edges are "
             "mis-paired.".format(where))
 
-    # Validate against the file, never against the polygon: a round-trip proves nothing, so the ports are the ground truth.
+    # Validate against the file, never the polygon: the stored ports are the ground truth.
     named = [names_a, names_b]
     for end, names in zip((0, -1), named):
         stored = float(ports[names[0]]["width"])
@@ -511,9 +490,8 @@ def _split_arm(poly, ports, element_name, index):
     return centers, halves, named
 
 
-#: Design-block keys this library draws from. The rest of the block describes the *simulation*
-#: (``Dn``, ``bar``/``cross``, ``L_c_xsec``, ``margin``) or a cross-section variant layout does
-#: not draw (``theta_deg``, ``trench``); they are carried in ``component.info``, not drawn.
+#: Design-block keys this library draws. The rest is simulation setup (``Dn``, ``bar``/``cross``,
+#: ``L_c_xsec``, ``margin``) or an undrawn cross-section variant (``theta_deg``, ``trench``).
 _DESIGN_KEYS = {"a": "width", "gap": "gap", "L_c": "length", "R": "radius"}
 
 
@@ -523,13 +501,27 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
     pp's newer device elements carry design *parameters* instead of polygons. The block is the
     authoritative cross-section -- ``a`` and ``gap`` are full precision there, while the file's
     port widths are rounded -- so this builds the coupler from it with
-    :func:`layout.devices.couplers.directional_coupler`, which already means the same thing
-    by ``bias_width``/``bias_spacing``.
+    :func:`layout.devices.couplers.directional_coupler`.
 
     This is a layout-native build from pp's designed cross-section, **not** a copy of the
     geometry pp drew: the fan-out to the ports is this library's, because the element records
     no bend shape. Where the two must be identical -- a tape-out of the simulated device --
     the element has to carry its polygons, as the older ones do.
+
+    Parameters
+    ----------
+    design : dict
+        Stored design block; needs at least ``a`` (width) and ``gap``.
+    bias_width, bias_spacing : float
+        Same convention as :func:`render_device`.
+    element_name : str
+        Named in errors, so a mis-drawn file identifies itself.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``-``o4`` plus the ``ll``/``ul``/``ur``/``lr`` corner aliases, from
+        :func:`layout.devices.couplers.directional_coupler`.
     """
     from layout.devices import couplers  # lazy: couplers imports this module back
 
@@ -539,7 +531,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
             "Design block of {!r} is missing {}; a coupler needs at least its width and "
             "gap.".format(element_name or "this element", ", ".join(missing)))
     settings = {arg: float(design[key]) for key, arg in _DESIGN_KEYS.items() if key in design}
-    # A drawn width has to sit on an even database-unit grid; snap the width and the pitch, then take the gap from them so the guide centers land on the grid too.
+    # Snap the width and the pitch to an even database-unit grid, then take the gap from them.
     grid = 2 * gf.kcl.dbu
     width, gap = settings["width"], settings["gap"]
     settings["width"] = round(width / grid) * grid
@@ -548,7 +540,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
                  element_name, sorted(settings), width, settings["width"], gap, settings["gap"])
     inner = couplers.directional_coupler(
         bias_width=bias_width, bias_spacing=bias_spacing, **settings)
-    # Wrap it: `directional_coupler` is a @gf.cell, so the loader could not rename its locked cell to the element's cache key.
+    # Wrap it: the loader cannot rename `directional_coupler`'s locked @gf.cell.
     component = gf.Component()
     reference = component.add_ref(inner)
     for port in reference.ports:
@@ -563,15 +555,27 @@ _SEGMENT_KEY = "L"
 def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     """Draw a two-rail device whose cross-section varies segment by segment.
 
-    The counterpart to :func:`render_design` for devices that are not one coupling length:
-    an adiabatic coupler or mode-evolution taper stores ``a`` (mean or first rail width),
-    ``b`` (the width asymmetry), a ``gap`` or ``spacing``, and a per-segment length array
-    ``L``. Any of the cross-section knobs may be a scalar (held) or an array (walked).
-
+    The counterpart to :func:`render_design` for devices that are not one coupling length.
     Unlike :func:`render_design` this needs no bend shape: the propagation axis is straight
     and every turn the device makes is already in the swept ``gap``/``spacing``. So the rebuild
     reproduces the designed geometry rather than substituting this library's fan-out, and the
     only difference from the stored polygons is the outline sampling.
+
+    Parameters
+    ----------
+    design : dict
+        Per-segment cross-section: ``a`` (mean or first rail width), ``b`` (the width
+        asymmetry), a ``gap`` or ``spacing``, and a per-segment length array ``L``. Any
+        knob may be a scalar (held along the device) or an array (walked).
+    bias_width, bias_spacing : float
+        Same convention as :func:`render_device`.
+    element_name : str
+        Named in errors, so a mis-drawn file identifies itself.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``/``o4`` at the first rail's ends, ``o2``/``o3`` at the second's.
     """
     lengths = np.atleast_1d(np.asarray(design[_SEGMENT_KEY], dtype=float)).ravel()
     if not lengths.size or not np.all(lengths > 0):
@@ -615,7 +619,7 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     else:
         center_1, center_2 = offset, offset + pitch
 
-    # Sample the outline at segment centers and stop there (pp's ``crop_ends``), giving a ribbon that a bias is arithmetic on.
+    # Sample the outline at segment centers (pp's ``crop_ends``), giving a biasable ribbon.
     edges = np.concatenate(([0.0], np.cumsum(lengths)))
     x = 0.5 * (edges[:-1] + edges[1:])
     x = x - 0.5 * (x[0] + x[-1])
@@ -711,8 +715,7 @@ def _add_ports(data, component, moved=None, bias_width=0.0):
 
 
 def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
-    """
-    Build a stored device element as a ``gf.Component``, optionally litho-biased.
+    """Build a stored device element as a ``gf.Component``, optionally litho-biased.
 
     Parameters
     ----------
@@ -731,7 +734,11 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     Returns
     -------
     gf.Component
+        A polygon-stored device carries the file's own ports, each at its (possibly
+        biased) center and width; a design-parameter device carries whatever its
+        renderer publishes instead (:func:`render_design`, :func:`render_segments`).
     """
+    _ensure_active_pdk()
     if not data.get("polygons"):
         # No frozen geometry: either a parametric element, or a file with nothing in it.
         design = data.get("design")
@@ -746,7 +753,7 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
 
     c = gf.Component()
     if not (bias_width or bias_spacing):
-        # Verbatim, not a reconstruction: committed geometry must not shift because a rebuild rounds differently.
+        # Verbatim, not a reconstruction: committed geometry must not shift on a rebuild.
         logger.debug("loaded device {!r} verbatim: {} layers, {} ports", element_name,
                      len(data.get("polygons", {})), len(data.get("ports", {})))
         return _add_ports(data, _add_polygons(data, c))

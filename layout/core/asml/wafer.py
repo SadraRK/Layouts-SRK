@@ -15,8 +15,8 @@ against a grid of one exposure field per cell; override it through
 ``wafer.job.Cell``, before placing anything, if the job must carry a die grid.
 
 ``ASML_JobCreator`` (https://github.com/demisjohn/ASML_JobCreator) ships no
-packaging, so it is imported lazily and only by this module -- reading a
-reticle, plotting it and rearranging its patches do not need it.
+packaging, so it is imported lazily and only by this module -- reading a reticle
+and plotting it do not need it, but building a :class:`Wafer` does.
 """
 import math
 import warnings
@@ -40,20 +40,19 @@ ID_LENGTH = 15
 
 
 class Wafer:
-    """
-    A reticle's patches stepped across a wafer, as an ASML job and a GDS of it.
+    """A reticle's patches stepped across a wafer, as an ASML job and a GDS of it.
 
     Parameters
     ----------
     reticle : Reticle
         Plate to step.
     diameter : float
-        Wafer diameter, um. ``ASML_JobCreator`` keeps it in its module-level
+        Wafer diameter, in microns. ``ASML_JobCreator`` keeps it in its module-level
         ``Defaults``, so setting it here sets it for every job in the process,
         built before or after. The flat length lives there too and is not
         scaled with it.
     edge_clearance : float
-        How far off the wafer's edge and its flat the process keeps, um. The
+        How far off the wafer's edge and its flat the process keeps, in microns. The
         job's round and flat clearances, the dashed boundary :meth:`plot` draws,
         and the line :meth:`place` warns an exposure has hung over.
     name : str
@@ -131,8 +130,7 @@ class Wafer:
         return list(self._layers)
 
     def place(self, name, positions, layer=None, energy=None, focus=None):
-        """
-        Expose the patch called *name* centered on every one of *positions*.
+        """Expose the patch called *name* centered on every one of *positions*.
 
         Warns about the two ways an exposure goes quietly wrong: a position
         that hangs off the wafer, and one that lands on an exposure already
@@ -144,7 +142,7 @@ class Wafer:
             Patch name as the reticle spells it. A name the reticle does not
             carry is warned about and skipped.
         positions : tuple(float, float) or iterable of them
-            Where the patch's center lands on the wafer, um.
+            Where the patch's center lands on the wafer, in microns.
         layer : str
             Process layer to expose on, and the job :meth:`export` writes it to.
             Defaults to the layer the patch was drawn on. Naming one explicitly
@@ -216,8 +214,7 @@ class Wafer:
                           "the blades open on the whole image, not just the drawn geometry.")
 
     def plot(self, ax=None, layer=None):
-        """
-        Draw the wafer and every exposure placed on it.
+        """Draw the wafer and every exposure placed on it.
 
         Drawn like the plate it came from: the wafer filled, the clearance kept
         off its edge dashed over it, each exposure filled in its layer's color
@@ -261,7 +258,7 @@ class Wafer:
         order = {name: i for i, name in enumerate(colors)}
         named = set()
         for fill in (True, False):
-            for patch, position, this, (energy, _) in self._placements:
+            for i, (patch, position, this, (energy, _)) in enumerate(self._placements):
                 if layer and this != layer:
                     continue
                 (x, y) = [p / 1e3 for p in position]
@@ -276,7 +273,7 @@ class Wafer:
                 ax.add_patch(Rectangle(
                     (x - w / 2, y - h / 2), w, h, fill=False,
                     lw=max(0.4, 1.4 - 0.3 * order[this]),
-                    ec="tab:red" if self._collides(patch, position, this) else "0.2"))
+                    ec="tab:red" if self._collides(patch, position, this, skip=i) else "0.2"))
                 if (x, y) not in named:
                     named.add((x, y))
                     ax.annotate(patch.name, (x, y), ha="center", va="center", fontsize=5,
@@ -290,8 +287,7 @@ class Wafer:
         self.component.write_gds(filename)
 
     def export(self, filename):
-        """
-        Write one ASML job per layer, for ``pas_recipe_import`` on the machine.
+        """Write one ASML job per layer, for ``pas_recipe_import`` on the machine.
 
         Each layer is a separate lithography step, so each gets its own file,
         named for the layer it exposes: ``wafer.txt`` becomes ``wafer_WG.txt``
@@ -330,9 +326,8 @@ class Wafer:
         return written
 
     def _cell(self, position):
-        """
-        The stepping cell a wafer position exposes in, and its offset from that cell's
-        center, um.
+        """The stepping cell a wafer position exposes in, and its offset from that cell's
+        center, in microns.
 
         In ASML's own arithmetic (``Cell.Wafer2Cell``) so that a position on a cell
         boundary lands in the same cell it would there.
@@ -345,7 +340,7 @@ class Wafer:
 
     @staticmethod
     def _boundary(radius, flat, points=721):
-        """Closed outline of a wafer of *radius*, cut by a flat of chord length *flat*, um."""
+        """Closed outline of a wafer of *radius*, cut by a flat of chord length *flat*, in microns."""
         half = np.arcsin(np.clip(flat / 2 / radius, 0, 1)) if flat else 0
         turn = np.linspace(-np.pi / 2 + half, 3 * np.pi / 2 - half, points)
         return radius * np.column_stack([np.cos(turn), np.sin(turn)])
@@ -362,8 +357,7 @@ class Wafer:
         return job
 
     def _distribute(self, patch, position, layer, setting):
-        """
-        Expose *patch* at *position* on *layer* of the job, defining the image it needs.
+        """Expose *patch* at *position* on *layer* of the job, defining the image it needs.
 
         The job carries dose and focus per image, so a second setting needs a
         second image, as does a second exposure of one patch in one cell.
@@ -395,15 +389,16 @@ class Wafer:
 
         image.distribute(cellCR=list(cell), shiftXY=self._mm(shift))
 
-    def _collides(self, patch, position, layer):
-        """
-        The exposures already on *layer* whose image overlaps this one.
+    def _collides(self, patch, position, layer, skip=None):
+        """The exposures already on *layer* whose image overlaps this one.
 
         Abutting does not count, and neither does an exposure on another layer:
         layers print one at a time, so only same-layer images can collide.
+        ``skip`` is the index of the placement being asked about, for a caller
+        walking exposures that are already recorded.
         """
-        return [other for other, at, this, _ in self._placements
-                if this == layer and (other, at) != (patch, position)
+        return [other for i, (other, at, this, _) in enumerate(self._placements)
+                if i != skip and this == layer
                 and _overlaps(other.size, at, patch.size, position)]
 
     @staticmethod

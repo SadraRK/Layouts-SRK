@@ -1,4 +1,5 @@
-"""Test-structure builders: grating-to-grating loopbacks and facet fan-outs.
+"""
+Test-structure builders: grating-to-grating loopbacks and facet fan-outs.
 
 `connect_grating_couplers` routes a device between two gratings; `connect_edge_couplers` runs
 every port of a device out to the chip facets and caps each one with an `edge_coupler`.
@@ -44,29 +45,33 @@ def connect_edge_couplers(
     Parameters
     ----------
     position : (float, float)
-        Placement of *component*.
+        Placement of *component*, in microns.
     chip_length : float
-        Facet-to-facet span; each coupler's facet end lands at ``+-chip_length/2``.
+        Facet-to-facet span, in microns; each coupler's facet end lands at
+        ``+-chip_length/2``.
     horizontal : bool
         Axis the couplers run along.
     label : str
         Written beside each coupler, suffixed with the port name.
     dy : float, optional
-        Coupler pitch at the facet, so a fan of ports lands on a regular spacing centered
-        on the fan. ``None`` keeps each port on its own line.
+        Coupler pitch at the facet, in microns, so a fan of ports lands on a regular
+        spacing centered on the fan. ``None`` keeps each port on its own line.
     stub_length : float
-        Narrowing stub drawn at each port ahead of the route.
+        Narrowing stub drawn at each port ahead of the route, in microns.
     routing_width : float
-        Width of the stub, of the routed straights and of the coupler's chip end.
+        Width, in microns, of the stub, of the routed straights and of the coupler's
+        chip end.
+    radius : float
+        Bend radius, in microns, for the turn out of each port and the route to its
+        coupler.
     taper_length, edge_length, edge_width : float
-        `edge_coupler` geometry: widening taper, facet run, facet width.
+        `edge_coupler` geometry, in microns: widening taper, facet run, facet width.
     """
     c = gf.Component()
     ref = c.add_ref(component).move(position)
     c.add_ports(list(ref.ports))
 
-    # A 2x2 device names each port twice (o-number and corner); route each guide once,
-    # under its o-number where it has one.
+    # A 2x2 device names each port twice; route each guide once, under its o-number.
     physical = {}
     for port in ref.ports:
         key = (round(float(port.center[0]), 3), round(float(port.center[1]), 3),
@@ -152,26 +157,39 @@ def connect_grating_couplers(
 ):
     """Grating -> ``device_spec`` -> grating test structure, routed from the device's own ports.
 
-    ``ports`` names the two device ports the gratings attach to -- ``("o1", "o3")`` when the
-    device has an ``o3``, else ``("o1", "o2")`` -- and their orientations pick the shape:
+    With no ``device_spec`` the two gratings are looped straight back to each other.
 
-    * both facing west: the device points left, so both gratings go on its left, ``separation``
-      apart;
-    * one north and one south, bounding box narrower than 500 um: both gratings sit below the
-      device and one route loops around the right and over the top of the box to reach the
-      north-facing port;
-    * one north and one south, box 500 um or wider: both gratings stay clear off the left edge
-      (three bend radii, plus ``shift_grating_x``) and the two ports route straight to them.
+    Parameters
+    ----------
+    ports : (str, str), optional
+        The two device ports the gratings attach to -- ``("o1", "o3")`` when the device
+        has an ``o3``, else ``("o1", "o2")``. Only three orientation pairs are handled;
+        any other -- an east-facing port among them -- leaves the gratings and the device
+        stacked at the origin with no route drawn and no warning:
 
-    Passing ``shape`` as ``(x, y)`` overrides all three: the device is moved 40 um clear of the
-    first grating and the route turns at ``(x, y/2)`` and ``(x/2, y)`` on its way to the second.
-    With no ``device_spec`` the two gratings are looped straight back to each other. ``label``
-    is drawn beside the input grating; its default names the grating and device cells instead.
-
-    *separation* is *added* to the output grating's offset from the input one -- the
-    opposite sign to :func:`layout.coupling.grating.grating_loopback`, which subtracts
-    it, so ``separation=(0, 100)`` moves the output grating *up*.  Where the device ports
-    are vertical ``dx`` displaces the input grating along ``-x`` instead.
+        * both facing west: the device points left, so both gratings go on its left,
+          ``separation`` apart;
+        * one north and one south, bounding box narrower than 500 microns: the input
+          grating goes below the box's bottom edge and the output one ``separation``
+          from it, close enough that at the default it lands over the device; one route
+          loops around the right and over the top of the box to reach the north-facing
+          port;
+        * one north and one south, box 500 microns or wider: the gratings are anchored
+          three bend radii west of ``ports[0]`` -- the port, not the bounding box, so a
+          device wider than six radii spans its own gratings -- and the two ports route
+          straight to them. ``shift_grating_x`` moves them back toward ``+x``.
+    separation : (float, float)
+        *Added* to the output grating's offset from the input one -- the opposite sign to
+        :func:`layout.coupling.grating.grating_loopback`, which subtracts it, so
+        ``separation=(0, 100)`` moves the output grating *up*. Where the device ports are
+        vertical, ``dx`` displaces the input grating along ``-x`` instead.
+    shape : (float, float), optional
+        Overrides all three branches: the device is moved 40 microns clear of the first
+        grating and the route turns at ``(x, y/2)`` and ``(x/2, y)`` on its way to the
+        second.
+    label : str
+        Drawn beside the input grating; its default names the grating and device cells
+        instead.
     """
     bend_kwargs = dict(bend_kwargs)      # the branches below fill in defaults
 
@@ -215,8 +233,7 @@ def connect_grating_couplers(
                 (p1.orientation == 90 and p2.orientation == 270) or
                 (p2.orientation == 90 and p1.orientation == 270)
             ):
-                # Ports are vertical.
-                # Get bounding box of device to determine how far to move the second grating.
+                # Ports are vertical: the bounding box gives how far to move the second grating.
                 padding = 8
                 bbox = d.bbox()
                 base = np.array((p1.x, bbox.p1.y))

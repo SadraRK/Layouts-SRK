@@ -1,18 +1,16 @@
-""" 
-Building block transducers and resonators for SAW/BAW piezoelectrics
-Various interdigitated transducer topologies, routing for probing/wirebonding
+"""
+Interdigitated transducers for SAW/BAW piezoelectric devices.
 
+:func:`idt_standard` is a standard interdigitated transducer (IDT); :func:`saw_reflect_standard`
+reuses it with the coupling gap closed to build a SAW reflector, and :func:`spudt_idt` is a
+single-phase unidirectional transducer (SPUDT) layout.
 """
 
-import numpy as np
-from functools import partial
 
 import gdsfactory as gf
 
 from layout.core.layers import Layers
 
-from layout.electrooptics.rf import get_rf_crosssection
-from layout.electrooptics.rf import coplanar_pads
 
 @gf.cell
 def idt_standard(
@@ -25,15 +23,14 @@ def idt_standard(
         bus_gap: float = 2,
         layer = Layers.metal1
 ):
-    """Interdigitated transducer (IDT) fingers sized from *pitch* and the duty factor,
-    with electrical ports on top and bottom for routing to pads.
+    """Interdigitated transducer (IDT) fingers sized from ``pitch`` and the duty factor.
 
     Parameters
     ----------
     length : float
         IDT aperture, in microns.
     pitch : float
-        Finger edge-to-edge pitch, in microns -- half the acoustic wavelength.
+        Finger center-to-center pitch, in microns -- half the acoustic wavelength.
     n_cell : int
         Number of finger cells (2 fingers per cell).
     duty : float
@@ -41,21 +38,23 @@ def idt_standard(
     bus_w : float
         Width of the mini busline the ports connect to, in microns.
     round_corner : bool
-        Round the finger ends for the E field.
+        Accepted but unused; the finger ends are drawn square.
     bus_gap : float
-        Gap between the fingers and the busline, in microns.
+        Clearance from each finger's tip to the opposite busline, in microns; a finger
+        runs continuously into its own.
     layer : LayerSpec
         Layer for the fingers and busline.
 
     Returns
     -------
     gf.Component
-        Electrical ports ``e1``, ``e2`` for routing and extent ports ``a1``, ``a2``
-        for positioning reflectors etc.
+        Electrical ports ``e1``, ``e2`` for routing and ``a1``, ``a2`` marking the
+        aperture at each end, ``length + 2 * bus_gap`` wide, so landing one on a
+        reflector's takes ``allow_width_mismatch``.
     """
     c = gf.Component()
 
-    # ind. elec. 
+    # one electrode finger
     r = gf.components.rectangle(size=(duty*pitch, length+bus_gap), layer=layer)
 
     # odd fingers
@@ -75,11 +74,11 @@ def idt_standard(
     minibus_l.move((0, -bus_w))
     minibus_h.move((0, ap))
 
-    ## Electrical ports
-    p0 = c.add_port('e1', port=minibus_l["e4"])
-    p1 = c.add_port('e2', port=minibus_h["e2"])
+    # Electrical ports
+    c.add_port('e1', port=minibus_l["e4"])
+    c.add_port('e2', port=minibus_h["e2"])
 
-    p2 = c.add_port(
+    c.add_port(
         name='a1',
         width=ap,
         center=(0, (ap)/2),
@@ -87,14 +86,13 @@ def idt_standard(
         layer=layer
     )
 
-    p3 = c.add_port(
+    c.add_port(
             name='a2',
             width=ap,
             center=(width, (ap)/2),
             orientation=0,
             layer=layer
         )
-    # c.draw_ports()
     return c
 
 
@@ -114,7 +112,7 @@ def saw_reflect_standard(
     length : float
         Reflector aperture, in microns.
     pitch : float
-        Finger edge-to-edge pitch, in microns -- half the acoustic wavelength.
+        Finger center-to-center pitch, in microns -- half the acoustic wavelength.
     n_cell : int
         Number of finger cells (2 fingers per cell).
     duty : float
@@ -123,11 +121,15 @@ def saw_reflect_standard(
         Width of the mini busline the ports connect to, in microns.
     layer : LayerSpec
         Layer for the fingers and busline.
+
+    Returns
+    -------
+    gf.Component
+        Electrical ports ``e1``, ``e2`` and aperture ports ``a1``, ``a2``, inherited from
+        :func:`idt_standard` at ``bus_gap=0`` and so ``length`` wide.
     """
     c = gf.Component()
-    # Ian comment: another way to do this is saw_reflect_standard(idt_spec=idt_standard)
-    # and then pass different arguments within the idt_spec using partial(idt_standard, duty=0.5, ...) etc.
-    # That way, the functions for complicated devices don't contain the individual details of each building block.
+    # Built from idt_standard with the coupling gap closed to zero.
     a = (idt_standard(length=length, duty=duty, pitch=pitch, n_cell=n_cell, bus_w=bus_w, bus_gap=0, layer=layer))
     c.add_ref(a)
     c.add_ports(a)
@@ -161,17 +163,18 @@ def spudt_idt(
     bus_w : float
         Width of the mini busline the ports connect to, in microns.
     round_corner : bool
-        Round the finger ends for the E field.
+        Accepted but unused; the finger ends are drawn square.
     bus_gap : float
-        Gap between the fingers and the busline, in microns.
+        Clearance from each finger's tip to the opposite busline, in microns; a finger
+        runs continuously into its own.
     layer : LayerSpec
         Layer for the fingers and busline.
 
     Returns
     -------
     gf.Component
-        Electrical ports ``e1``, ``e2`` for routing and extent port ``a1`` for
-        positioning reflectors etc.
+        Electrical ports ``e1``, ``e2`` for routing and ``a1`` marking the aperture at
+        the west end, ``length + 2 * bus_gap`` wide.
     """
     c = gf.Component()
     sc = gf.Component()
@@ -191,11 +194,11 @@ def spudt_idt(
     minibus_l.move((0,-bus_w))
     minibus_h.move((0, ap))
 
-    ## Electrical ports
-    p0 = c.add_port('e1', port=minibus_l["e4"])
-    p1 = c.add_port('e2', port=minibus_h["e2"])
+    # Electrical ports
+    c.add_port('e1', port=minibus_l["e4"])
+    c.add_port('e2', port=minibus_h["e2"])
 
-    p2 = c.add_port(
+    c.add_port(
         name='a1',
         width=ap,
         center=(0, (ap)/2),

@@ -6,6 +6,7 @@ the same shielded wire and its two optical waveguides, but driven from both ends
 :func:`layout.superconducting.microwave.klopfenstein_taper` rather than coupled
 off a feedline stub.
 """
+from functools import partial
 import inspect
 
 import numpy as np
@@ -36,44 +37,62 @@ def transducer(
     pad_gap=100,
     label="",
 ):
-    """Meandered nanowire transducer between two impedance tapers, centred on the origin.
+    """Meandered nanowire transducer between two impedance tapers, centered on the origin.
 
-    The wire is the one :func:`resonator` carries — signal and grounds on ``metal1``,
-    two optical waveguides on ``wg``, phononic shield on ``wg_doubleetch`` — but
+    The wire is the one :func:`resonator` carries -- signal and grounds on ``metal1``,
+    two optical waveguides on ``wg``, phononic shield on ``wg_doubleetch`` -- but
     run as a through line rather than off a coupled stub.  Both ends feed a
-    :func:`klopfenstein_taper` taking the high-impedance wire up to 50 ohm and ending
-    in a bond pad, so the taper is the pad and terminates the shield the way the
-    stub does at the other end of a resonator.
+    :func:`klopfenstein_taper` matching the high-impedance wire down onto a bond pad, so
+    the taper is the pad and terminates the shield the way the stub does at the other end
+    of a resonator.
 
     The tapers are the top and bottom arms of the same serpentine, each forced to
-    exactly ``meander_length``, so the whole part is one meander wide: only the
-    two turns onto them are opened out to ``end_radius``, far enough for the pads
-    to clear the meander.  ``n_segments`` sets the wire length rather than the
-    footprint, and the length drawn lands in ``info["length"]``.
+    exactly ``meander_length``, so the whole part is one meander wide.  The taper is
+    built at the wire's own cross-section (``wire_width``, ``ground_width``,
+    ``ground_gap``), so it butts straight onto the meander; its two waveguides thread
+    down the middle of the coplanar gaps, extruded along the gap centerline rather than
+    offset off the axis so they keep their width instead of shearing as the gap opens.
+    The shield follows the outside of the ground the whole way.
 
-    The taper is built at the wire's own cross-section (``wire_width``,
-    ``ground_width``, ``ground_gap``), so it butts straight onto the meander, and
-    ``pad_gap`` pulls the bond pads apart from their grounds at the far end.  Its
-    two waveguides thread down the middle of the coplanar gaps, extruded along
-    the gap centerline rather than offset off the axis so they keep their width
-    instead of shearing as the gap opens, and come out as ``o1``-``o4`` beside the
-    pads.  The shield follows the outside of the ground the whole way.
+    Parameters
+    ----------
+    taper_spec : callable
+        Measured with :func:`klopfenstein_widths` to place the waveguides and the
+        shield, so a spec that reshapes the taper has to be a
+        :func:`klopfenstein_taper` partial for those to keep tracking it.
+    n_segments : int
+        Number of meander rows; each one adds ``2 * radius`` of height at the same width.
+    end_radius : float
+        Radius of the two turns onto the tapers, in microns, opened out from
+        ``radius`` far enough for the pads to clear the meander.
+    pad_gap : float
+        Pulls the bond pads apart from their grounds at the far end, in microns.
 
-    ``taper_spec`` is measured with :func:`klopfenstein_widths` to place the waveguides
-    and the shield, so a spec that reshapes the taper has to be a
-    :func:`klopfenstein_taper` partial for those to keep tracking it.
+    Returns
+    -------
+    gf.Component
+        Electrical ports ``e1``/``e2`` and optical ports ``o1``-``o4`` beside the pads;
+        the meander's straights and turns land in ``info["length"]``, the taper arms
+        excluded.
     """
+    # The waveguides and shield follow the profile solved from taper_spec's own keywords, so a
+    # spec whose reshaping cannot be read would place them against a taper nobody is drawing.
+    if not (taper_spec is klopfenstein_taper
+            or (isinstance(taper_spec, partial) and taper_spec.func is klopfenstein_taper)):
+        raise TypeError(
+            "transducer: taper_spec must be klopfenstein_taper or a functools.partial of it, "
+            f"not {taper_spec!r}; the waveguides are placed from its solved profile."
+        )
+
     c = gf.Component()
 
     gap = (ground_gap - wire_width) / 2
     ground_offset = (ground_gap + ground_width) / 2
-    wg_offset = wire_width / 2 + gap / 2         # centre of the coplanar gap
+    wg_offset = wire_width / 2 + gap / 2         # center of the coplanar gap
     slab_width = ground_gap + 2 * ground_width   # shield breaks out at the ground's edge
 
-    # Force the taper, pad and all, to one meander: build it once to measure the
-    # fixed overhead its transition and pad add beyond ``length``, then take that
-    # back out.  The wide end and the pad stay the taper's own business — 50 and
-    # 150 are its defaults, repeated only because width and ground come as pairs.
+    # Build the taper once to measure the overhead its transition and pad add beyond ``length``,
+    # then take that back out. The wide ends repeat the taper's own defaults, as these are pairs.
     taper_kwargs = dict(
         width=(wire_width, 50),
         ground=(ground_width, 150),
@@ -90,12 +109,15 @@ def transducer(
         )
     taper_length = meander_length - overhead
     taper = taper_spec(length=taper_length, layer=Layers.metal1, **taper_kwargs)
-    x, w, g, gp = klopfenstein_widths(taper_length, **taper_kwargs)
+    # ``layer`` draws the taper but is not a profile knob, so it never reaches the solver.
+    spec_kwargs = {k: v for k, v in getattr(taper_spec, "keywords", {}).items() if k != "layer"}
+    x, w, g, gp = klopfenstein_widths(
+        **{**spec_kwargs, **taper_kwargs, "length": taper_length}
+    )
 
 
 
-    # One arm: taper metal, the two waveguides threaded down its gaps, and the
-    # shield carried along outside its ground.
+    # One arm: taper metal, two waveguides down its gaps, the shield outside its ground.
 
     arm = gf.Component(c.name + "_arm")
     t = arm.add_ref(taper)
@@ -111,17 +133,13 @@ def transducer(
             taper_path(x, w, gap=gp, edge="gap", side=s), cross_section=wg_cs))
         arm.add_port(name=f"o{i+1}", port=guide.ports["o2"])
 
-        # phononic_shield keeps a 1 um strip on its path clear, so run the path
-        # half a micron inside the ground edge to have the etch break out there.
-        # Its sides are named against the direction of travel, so the +y edge of
-        # a path running +x is the one to port.
+        # phononic_shield clears a 1 um strip, so run half a micron inside the ground edge.
         edge = taper_path(x, w, g, gp, "outer", s).points.copy()
         edge[:, 1] -= s * 0.5
         arm.add_ref(phononic_shield_spec(gf.Path(edge), slab_width=0.,
                                          side="left" if s > 0 else "right"))
 
-    # The pads are the widest thing here and the arms are rows of the meander, so
-    # the turns onto them have to clear a whole row.
+    # The arms are rows of the meander, so the turns onto them must clear a whole row.
     row = phononic_shield_spec(meander_length, slab_width=slab_width)
     clearance = 2 * end_radius - (arm.dbbox().top + row.dbbox().top)
     if clearance <= 0:
@@ -148,11 +166,8 @@ def transducer(
     )
 
 
-    # Started off centre so the finished part comes out centred: the arms are the
-    # top and bottom rows, every row spans the same meander, and the serpentine
-    # walks down between them.  The turns overshoot the ends of the rows, and the
-    # two wide ones land on the same side whenever n_segments is even, so the rows
-    # sit off centre by however much more one side overshoots than the other.
+    # Started off center so the finished part comes out centered: an even n_segments puts both
+    # wide turns on one side, so the rows sit off by however much more that side overshoots.
     height = 4 * end_radius + (n_segments - 1) * 2 * radius
     turns = [end_radius if i in (0, n_segments) else radius for i in range(n_segments + 1)]
     bulge = {r: float(np.max(gf.path.euler(radius=r, angle=180, use_eff=True).points[:, 0]))
@@ -170,17 +185,12 @@ def transducer(
     )
     start = wire.copy()
 
-    # Collect one continuous centerline and extrude it once at the end.  Drawing
-    # each straight and turn separately seams them: the centre conductor meets
-    # flush, but every offset section (the grounds, the waveguides) comes off the
-    # turn displaced along the tangent by about offset * dtheta / 2 — a few nm at
-    # offset 6 um, ~16 nm at offset 13 um — which opens a gap at the joint.
+    # Collect one continuous centerline and extrude it once, else the offset sections seam.
     drawn_length = 0.
     centerline = [np.asarray(wire.center, float)]
 
     for i in range(n_segments + 1):
-        # Euler turn onto the next row down, opened out to end_radius for the two
-        # that come off an arm.  use_eff keeps the endpoints on the row pitch.
+        # Euler turn onto the next row down; use_eff keeps the endpoints on the row pitch.
         angle = 180 * (-1)**i
         path = gf.path.euler(radius=turns[i], angle=angle, use_eff=True)
         path.rotate(wire.orientation)
@@ -210,9 +220,7 @@ def transducer(
     c.info["length"] = drawn_length
 
 
-    # Arms onto both ends, each one facing back out of the meander.  The narrow
-    # end sits one Klopfenstein ripple wide of the wire, so the widths step by a
-    # couple of nm at the joint rather than matching exactly.
+    # Arms onto both ends, each facing back out; a Klopfenstein ripple leaves a width step.
     for i, end in enumerate([start.flipped(), wire]):
         a = c.add_ref(arm)
         a.connect("e1", end, allow_width_mismatch=True)

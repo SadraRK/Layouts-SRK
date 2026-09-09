@@ -4,14 +4,17 @@ Fiber-facing couplers and the chip-scale assemblies built from them.
 `tapered_fiber_linear` draws the inverse taper that meets a lensed/tapered fiber,
 `tapered_fiber_3d` adds its double-etch conversion, and `tapered_fiber_coupler` wraps
 that in the alignment furniture (fiber footprint, ticks, glue spots, oxide opening,
-logos, labels). `tapered_fiber_test`, `tapered_fiber_inout` and `tapered_fiber_device`
-compose them into whole chips, terminating their facet ends with
-:func:`layout.coupling.edge.edge_coupler`.
+logos, labels). `tapered_fiber_inout` and `tapered_fiber_device` compose them into whole
+chips, terminating their facet ends with :func:`layout.coupling.edge.edge_coupler`;
+`tapered_fiber_test` loops two couplers back to back on one side instead and reaches no
+facet. All three flatten their geometry and publish no ports.
 
 Every composite takes its parts as ``*_spec`` factories (`taper_spec`,
-`tapered_fiber_spec`, `edge_coupler_spec`, `device_spec`) called with no arguments, so a
-caller customizes with `functools.partial` — `tapered_fiber_780` and
-`tapered_fiber_1550` are the two in-house presets.
+`tapered_fiber_spec`, `edge_coupler_spec`, `device_spec`), so a caller customizes with
+`functools.partial` -- `tapered_fiber_780` and `tapered_fiber_1550` are the two in-house
+presets. All are called with no arguments except `tapered_fiber_spec` in
+`tapered_fiber_inout` and `tapered_fiber_device`, which is handed ``bend_side`` and the
+composite's ``**kwargs``.
 """
 import numpy as np
 import gdsfactory as gf
@@ -64,12 +67,11 @@ def tapered_fiber_linear(
 def tapered_fiber_3d(
     taper_spec=tapered_fiber_linear,
 ):
-    """
-    Part that couples to the fiber, plus the converter to the waveguide layer,
+    """Part that couples to the fiber, plus the converter to the waveguide layer,
     in this case the 3D design.
 
-    ``taper_spec`` is registered at the origin and covered by a double-etch strip
-    overhanging it at both ends, which releases the taper.
+    ``taper_spec`` is registered at the origin and covered by a double-etch strip that
+    starts at ``o1`` and overhangs the east end by 50 microns, which releases the taper.
     """
     c = gf.Component()
 
@@ -109,28 +111,24 @@ def tapered_fiber_coupler(
     tapered_fiber_length=5e3,
     bend_radius=40,
     bend_side=1,
-    full_etch=False,
     label="1550",
     label2="test",
 ):
-    """
-    Tapered fiber coupler plus mode converter, with glue spots, alignment ticks
+    """Tapered fiber coupler plus mode converter, with glue spots, alignment ticks
     and logos.
 
-    The fiber is drawn as a footprint running east from the coupler tip at the origin,
-    with two glue-spot windows under it and an oxide opening around the taper. ``o1``
-    leaves west at the taper's back; ``o2`` leaves east through a 30 deg bend of
-    *bend_radius*, turned up or down by the signs of *bend_side* and *bend_radius*.
+    The fiber is drawn as a footprint running east from its own tip at the origin, over
+    the taper, whose narrow end sits further east beneath it; two glue-spot windows lie
+    under the fiber and an oxide opening surrounds the taper. ``o1`` leaves west at the
+    taper's back; ``o2`` leaves east through a 30 deg bend of *bend_radius*, turned up
+    or down by the signs of *bend_side* and *bend_radius*.
 
     Parameters
     ----------
     tapered_fiber_angle : float
         Drawn taper angle of the fiber, degrees.
     tapered_fiber_length : float
-        Distance from the tip to where the fiber reaches its full 250 um width.
-    full_etch : bool
-        Replaces the double-etch geometry with its complement inside a window over the
-        taper, for a fully etched release.
+        Distance from the tip to where the fiber reaches its full 250 microns width.
     label, label2 : str
         Text written above and below the coupler, twice: small on the waveguide layer at
         the taper, large on the double-etch layer between the glue spots.
@@ -242,28 +240,6 @@ def tapered_fiber_coupler(
                 )
             ).move((x, (1*s - .5)*size + s*15))
 
-    if full_etch:
-        cc = gf.Component(c.name + "_full_etch")
-        full_etch_shift = 250
-        cc.add_ref(
-            gf.components.rectangle(
-                size=(open_length-full_etch_shift, 100),
-                centered=True,
-                layer=Layers.label,
-            )
-        ).move((full_etch_shift + (open_length-full_etch_shift)/2, 0))
-
-        ccc = gf.boolean(
-            cc,
-            c,
-            operation="not",
-            layer=Layers.label,
-            layer1=Layers.label,
-            layer2=Layers.wg_doubleetch,
-        )
-        c.add_ref(ccc)
-        c.remove_layers([Layers.wg_doubleetch])
-
     return c
 
 @gf.cell
@@ -272,11 +248,10 @@ def tapered_fiber_test(
     spacing_y=300,
     tapered_fiber_angle=10,
 ):
-    """
-    Same-side, U-shaped tapered fiber coupler test.
+    """Same-side, U-shaped tapered fiber coupler test.
 
-    Two couplers *spacing_y* apart, each splayed out by *tapered_fiber_angle*, with
-    their ``o1`` ends joined by a `connect` circular route.
+    Two couplers *spacing_y* microns apart, each splayed out by *tapered_fiber_angle*
+    degrees, with their ``o1`` ends joined by a `connect` circular route.
     """
     c = gf.Component()
 
@@ -338,8 +313,7 @@ def tapered_fiber_device(
     device_spec=None,
     **kwargs,
 ):
-    """
-    Full device with tapered fiber couplers and long waveguide inbetween,
+    """Full device with tapered fiber couplers and long waveguide inbetween,
     potentially with a device like a mux or MZI in the middle for more
     complicated DFG or SQZ experiments.
 
@@ -354,11 +328,12 @@ def tapered_fiber_device(
     tapered_fiber_spec1, tapered_fiber_spec2 : ComponentFactory, optional
         Fiber-coupler factories, called with ``bend_side`` and *kwargs*. None omits one.
     chip_length : float
-        Facet-to-facet width; the edge couplers land at ``+-chip_length/2``.
+        Facet-to-facet width, in microns. Each edge coupler's cell origin lands at
+        ``+-chip_length/2``, putting its facet end half an `edge_coupler` length beyond.
     tapered_fiber_angle : float
         Rotation applied to each fiber coupler, degrees.
-    taper_same_side : bool OR float
-        Puts fiber 1 on the same (east) side as fiber 2, offset this many um in y.
+    taper_same_side : bool or float
+        Puts fiber 1 on the same (east) side as fiber 2, offset this many microns in y.
         ``True`` means 300; ``False`` sends fiber 1 to the west facet instead.
     device_spec : ComponentFactory, optional
         4-port device to splice between the two fiber arms. Its two unused ports are
@@ -569,11 +544,12 @@ def tapered_fiber_inout(
     tapered_fiber_angle=5,
     **kwargs,
 ):
-    """
-    Different-side tapered fiber in/out coupler test, connected by an S-bend waveguide.
+    """Different-side tapered fiber in/out coupler test, connected by an S-bend waveguide.
 
-    The two couplers face opposite facets, each ``o2`` bending out to its own
-    `edge_coupler` at ``+-chip_length/2`` while their ``o1`` ends meet in the middle.
+    The two couplers face opposite facets, splayed *tapered_fiber_angle* degrees off
+    them, each ``o2`` bending out to its own `edge_coupler`, whose cell origin sits at
+    ``+-chip_length/2`` and whose facet end reaches half an `edge_coupler` length
+    beyond, while their ``o1`` ends meet in the middle.
     """
     c = gf.Component()
 

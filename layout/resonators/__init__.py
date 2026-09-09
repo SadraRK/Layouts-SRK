@@ -1,4 +1,5 @@
-"""layout.resonators -- resonant structures, from a single ring to a swept bank.
+"""
+layout.resonators -- resonant structures, from a single ring to a swept bank.
 
 * ``rings`` -- a circular ring point-coupled to a straight bus.
 * ``racetracks`` -- Euler-bend racetracks, their pulley coupler, and device cascades.

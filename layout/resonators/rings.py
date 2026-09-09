@@ -1,4 +1,6 @@
-"""Circular ring resonator side-coupled to a straight bus."""
+"""
+Circular ring resonator side-coupled to a straight bus.
+"""
 
 import gdsfactory as gf
 
@@ -16,14 +18,36 @@ def ring_point(
     metal_angle: float = 360,
     metal_width: float = 0.5,
 ):
-    r"""Circular ring of *radius* point-coupled across *gap* to a straight bus running
-    north-south down its west side, with bus ports ``o1`` (north) and ``o2`` (south),
-    each stamped with the bus pathlength.
+    """Circular ring point-coupled to a straight bus running north-south down its west side.
 
-    *metal* optionally adds an electrode over *metal_angle* degrees of the ring: a
-    positive value draws a single track of that width centered on the guide, a negative
-    one a pair of *metal_width* tracks straddling it with ``abs(metal)`` of clear gap
-    between their inner edges.
+    Parameters
+    ----------
+    width : float
+        Ring waveguide width, in microns.
+    radius : float
+        Ring radius, in microns.
+    gap : float
+        Ring-to-bus edge-to-edge gap, in microns.
+    bus_width : float
+        Bus waveguide width, in microns.
+    bus_length : float
+        Length of the bus straight, in microns; also the pathlength stamped on
+        ``o1``/``o2``.
+    metal : float
+        Electrode over the ring, in microns: a positive value draws a single track of
+        that width centered on the guide, a negative one a pair of ``metal_width``
+        tracks straddling it with ``abs(metal)`` of clear gap between their inner
+        edges, and zero draws none.
+    metal_angle : float
+        Arc the electrode covers, in degrees.
+    metal_width : float
+        Width of each track when *metal* is negative; see *metal*.
+
+    Returns
+    -------
+    gf.Component
+        Bus ports ``o1`` (north) and ``o2`` (south), each stamped with the bus
+        pathlength.
     """
     c = gf.Component()
 
@@ -31,7 +55,6 @@ def ring_point(
         radius=radius,
         width=width,
         angle_resolution=.25,
-        # gap=gap,
         layer=Layers.wg,
     ))
 
@@ -43,7 +66,7 @@ def ring_point(
                 angle_resolution=1,
                 angle=metal_angle,
                 layer=Layers.metal1,
-            )).rotate((metal_angle - 360)/2.)
+            )).rotate(-metal_angle/2.)
         else:
             c.add_ref_off_grid(gf.components.ring(
                 radius=radius+(metal-metal_width)/2,
@@ -51,14 +74,14 @@ def ring_point(
                 angle_resolution=1,
                 angle=metal_angle,
                 layer=Layers.metal1,
-            )).rotate((metal_angle - 360)/2.)
+            )).rotate(-metal_angle/2.)
             c.add_ref_off_grid(gf.components.ring(
                 radius=radius-(metal-metal_width)/2,
                 width=metal_width,
                 angle_resolution=1,
                 angle=metal_angle,
                 layer=Layers.metal1,
-            )).rotate((metal_angle - 360)/2.)
+            )).rotate(-metal_angle/2.)
 
         # The electrode arc lands off the 90 deg grid; flatten realizes it as polygons.
         c.flatten()

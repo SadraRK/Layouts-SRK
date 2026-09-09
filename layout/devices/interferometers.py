@@ -18,9 +18,9 @@ def unbalance_fsr(
     group_index: float = n_group_ln,
     is_thz: bool = False,
 ) -> float:
-    r"""Unbalance length (um) giving a free spectral range of *fsr*.
+    r"""Unbalance length (microns) giving a free spectral range of *fsr*.
 
-    *fsr* is a wavelength span in um around *wavelength* (``None`` = 1.55 um), or a
+    *fsr* is a wavelength span in microns around *wavelength* (``None`` = 1.55 microns), or a
     frequency span in THz when *is_thz*, where a wavelength does not apply and giving
     one raises.
 
@@ -55,8 +55,11 @@ def mzi(
     """Mach-Zehnder interferometer: two couplers joined by two arms.
 
     Ports keep the couplers' standard 2x2 numbering (o1/ll, o2/ul, o3/ur,
-    o4/lr), so an ``mzi`` can itself be passed as a ``coupler_spec``.  A 1x2
-    side (a :func:`y_junction`, told apart by its missing ``o4``) contributes
+    o4/lr), so a horizontal ``mzi`` can itself be passed as a ``coupler_spec``.
+    Under ``"vertical"`` the names carry through from the couplers but every port
+    leaves west, so the corner aliases are labels rather than corners and the
+    device does not serve as a ``coupler_spec``.  A 1x2 side (a
+    :func:`y_junction`, told apart by its missing ``o4``) contributes
     its stem alone, the ports numbering on west to east: a Y-Y ``mzi`` has
     ``o1``/``o2``, and a Y-2x2 one is itself a 1x2.
 
@@ -76,36 +79,38 @@ def mzi(
     distance : float, optional
         Center-to-center coupler separation, along x when horizontal and along
         y when vertical.  ``None`` fits the couplers back to back around
-        whatever the arms need.
-    unbalance_length : float OR (float OR None, float OR None), optional
+        whatever the arms need when horizontal, and is 150 microns when vertical.
+    unbalance_length : float or (float or None, float or None), optional
         ``(upper, lower)``: the straight each arm gets over a direct join.  A
         horizontal arm turns off the axis out of its coupler, rises by half of
         it, and is routed back over the top; a vertical one takes it in line.
         ``0`` still bends the arm and just adds nothing, so both arms bend the
-        same way and their bends cancel out of the difference between them,
-        while ``None`` leaves an arm unbent, running straight across.  A scalar
-        reads as ``(u, 0)``, or ``(0, -u)`` when negative, and a bare ``None``
-        as ``(None, None)``.
-        With ``arrangement="horizontal-1arm"`` the arms no longer share their bends:
+        same way and their bends cancel out of the difference between them --
+        given a *distance* wide enough for a clean ``ata`` route, which the
+        vertical default is not -- while ``None`` leaves an arm unbent, running
+        straight across.  A scalar reads as ``(u, 0)``, or ``(0, -u)`` when
+        negative, and a bare ``None`` as ``(None, None)``.
+        With ``arrangement="horizontal-1arm"`` the arms do not share their bends:
         ``0`` runs straight like ``None``, and a bent arm (entries must be
-        >= 0) is solved — 90 deg turnouts plus risers when the unbalance
-        clears their built-in excess, else bisecting the turnout tilt — so
+        >= 0) is solved -- 90 deg turnouts plus risers when the unbalance
+        clears their built-in excess, else bisecting the turnout tilt -- so
         its drawn length beats its own direct join's by exactly the unbalance
         (an arm difference pushed off that by asymmetric couplers warns).
     unbalance_width : float, optional
-        Width of the section an arm's unbalance is drawn at, tapered into over
-        10 um at each end.  ``None`` keeps the coupler width and tapers
-        nothing.
+        Width the bent arms are drawn at -- the whole arm when horizontal, the
+        unbalance riser alone when vertical -- tapered into over 10 microns
+        wherever an arm reaches it at another width.  ``None`` takes the input
+        coupler's width.
     heater_width : float, optional
         Width of a metal2 strip run the length of each arm.  ``None`` draws no
         heater; anything but a scalar raises ``NotImplementedError``.
     heater_offset : float
         Clearance from the waveguide centerline to the near edge of that strip.
         The strip sits on the arm's outward side and bends 90 deg away at each
-        end (20 um radius) to reach its contact.
+        end (20 microns radius) to reach its contact.
     bend_kwargs : dict, optional
         Forwarded to `connect` for the arm routes (``method="ata"`` unless
-        given); its ``bend`` — or ``radius``, as bends duck-type one — and
+        given); its ``bend`` -- or ``radius``, as bends duck-type one -- and
         ``cross_section`` also set how the arms turn out of their couplers.
     **kwargs
         Forwarded to both coupler specs.
@@ -116,8 +121,9 @@ def mzi(
         Optical ports o1..oN (two per 2x2 side, one per 1x2 side) with
         ll/ul/ur/lr corner aliases on the 2x2 sides, the two
         drawn arm lengths (couplers excluded) in ``info["arm_lengths"]``, plus
-        electrical ports e1/e2 (+y arm) and e3/e4 (-y arm) when a heater is
-        drawn.
+        electrical ports e1/e2 and e3/e4, one pair per arm, when a heater is
+        drawn -- the +y and -y arms when horizontal, the outer and inner loops
+        when vertical, where the arms are separated in x instead.
     """
     c = gf.Component()
 
@@ -167,10 +173,11 @@ def mzi(
         unbalance_width = coupler_width
 
     unbalance_taper = 10 if any(bent) and unbalance_width != coupler_width else 0
+    arm_widths = [c1.ports[n].width for n in arms1] + [c2.ports[n].width for n in arms2]
+    unbalance_taper = 10 if any(bent) and any(w != unbalance_width for w in arm_widths) else 0
 
     if arrangement in ("horizontal", "horizontal-1arm"):
-        # The arms turn the way their routes are bent: connect takes a factory
-        # plus a radius, bend_* takes either one as `bend`.
+        # The arms turn the way their routes are bent: bend_* takes a factory or radius as `bend`.
         turn = dict(bend_kwargs, bend=bend_kwargs.get("bend") or bend_kwargs.get("radius", 100))
         turn = {k: turn[k] for k in ("bend", "cross_section") if k in turn}
 
@@ -182,8 +189,7 @@ def mzi(
             return (p.bend_east if j == 0 else p.bend_west)(**turn, **kw)
 
         if distance is None:
-            # Back to back: how far along x each coupler's turn reaches from its
-            # center, plus the two the route over the top takes, plus 10 um.
+            # Back to back: each coupler's reach along x, plus the route over the top.
             reach1 = max(leave(c1.ports[n], i, 0).center[0] for i, n in enumerate(arms1))
             reach2 = max(-leave(c2.ports[n], i, 1).center[0] for i, n in enumerate(arms2))
             over = 2 * Port().bend_north(**turn).center[0] if any(bent) else 0
@@ -195,8 +201,7 @@ def mzi(
         pairs = [[c1.ports[a], c2.ports[b]] for a, b in zip(arms1, arms2)]
         base = [[get_pathlength(p) for p in pair] for pair in pairs]
 
-        # Each arm turns off the axis and rises by half its unbalance; the route
-        # between the two risers takes it over the top.
+        # Each arm turns off the axis and rises by half its unbalance.
         def excursion(i, angle, riser, component=None):
             """Taper, tilt by *angle* and run *riser* at each end of arm *i*."""
             ends, anchors = [], []
@@ -279,18 +284,18 @@ def mzi(
                            + get_pathlength(p2) - base[i][1])
 
         if heater_cs is not None:
-            # The strip is extruded along the arm's own centerline — up its
-            # riser, over the top, down the far riser — so its offset section
-            # stays perpendicular to the waveguide the whole way round.
+            # The strip is extruded along the arm's own centerline, riser to riser.
             path = connect(p1, p2, add_to_component=False, **bend_kwargs)
-            if risers[i]:
-                # Spliced point-wise: Path + would rotate the route to meet the riser and drift its far end off the arm.
+            # A splice shorter than the grid has no direction to route along.
+            if risers[i] and np.hypot(*(np.asarray(heat[i][0].center)
+                                        - np.asarray(p1.center))) > c.kcl.dbu:
+                # Spliced point-wise, else the join rotates the route off the arm.
                 up = connect(heat[i][0], p1, method="linear", add_to_component=False)
                 down = connect(p2, heat[i][1], method="linear", add_to_component=False)
                 path = gf.Path(np.vstack([up.points[:-1], path.points, down.points[1:]]))
 
-            # A section's offset puts it to the right of the path; the outward
-            # side is the left wherever the arm's right faces the center.
+            # A section's offset is to the path's right, so the outward side is the left
+            # wherever the arm's right faces the center.
             side = 1 if np.linalg.det([heat[i][0].direction, heat[i][0].position]) > 0 else -1
             strip = c.add_ref(gf.path.extrude(
                 path, cross_section=heater_cs.mirror() if side > 0
@@ -302,8 +307,7 @@ def mzi(
                            .bend_by(turn, bend=20, add_to_component=c)
                            .copy(port_type="electrical"))
 
-    # An unbalance is exact against its own arm's join; asymmetric couplers
-    # (unequal widths, skewed joins) shift the arm difference off it.
+    # An unbalance is exact against its own arm's join; asymmetric couplers shift it.
     if one_arm and bent.count(True) == 1:
         i = bent.index(True)
         err = arm_lengths[i] - arm_lengths[1 - i] - unbalance_length[i]
@@ -314,8 +318,7 @@ def mzi(
 
     c.info["arm_lengths"] = arm_lengths
 
-    # Expose the outer ports west to east, numbered in turn, with corner
-    # aliases on the 2x2 sides.
+    # Expose the outer ports west to east, numbered in turn, with corner aliases on the 2x2 sides.
     outer = [c1.ports[n] for n in outer1] + [c2.ports[n] for n in outer2]
     for k, p in enumerate(outer):
         c.add_port(f"o{k + 1}", port=p)

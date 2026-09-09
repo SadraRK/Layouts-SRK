@@ -143,6 +143,18 @@ def test_renderer_options_are_part_of_the_cell_identity(tmp_lib):
     # ...and the same options still hit the cache rather than minting a second cell.
     again = ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=0.02)
     assert again.name in names and "bias_gap0p02" in again.name
+    # One bias spelled two ways is one bias, so it names one cell.
+    assert (ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1).name
+            == ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1.0).name)
+
+
+def test_element_rejects_a_renderer_default(tmp_lib):
+    """The options are the process biases; a renderer's other defaults are the file's own style."""
+    pytest.importorskip("gdsfactory")
+    _write_grating_json(pdk.LIBRARY / tmp_lib / "gc_1550nm_invdes_frozen.json")
+    for option in ({"width": 0.9}, {"layer": (10, 0)}, {"num_points": 8}):
+        with pytest.raises(TypeError, match="takes no options"):
+            ppl.load_element(tmp_lib, "gc_1550nm_invdes_frozen", **option)
 
 
 def test_device_element_rejects_an_option_it_does_not_take(tmp_lib):

@@ -53,7 +53,7 @@ def _width_at(component, layer, *, x=None, y=None):
     """Ribbon width measured in a 10 nm axis-aligned sliver at ``x=`` (returns
     the y-extent) or ``y=`` (returns the x-extent).
 
-    Only meaningful where the route runs along the slice normal — a slanted
+    Only meaningful where the route runs along the slice normal -- a slanted
     section measures w/cos(theta)."""
     region = kdb.Region()
     for p in component.get_polygons().get(gf.get_layer(layer), []):
@@ -100,7 +100,7 @@ def _covers_point(component, layer, point):
     Realizes off-grid virtual instances first (they are invisible to
     ``get_polygons`` until inserted), so the check sees exactly the geometry
     that ``write_gds`` would emit.  Point-in-polygon runs on the klayout
-    polygons themselves (holes handled) — this checks the *drawn shapes*,
+    polygons themselves (holes handled) -- this checks the *drawn shapes*,
     not the port chain, which is what catches misplaced-geometry bugs.
     """
     component.insert_vinsts()
@@ -148,7 +148,7 @@ UNEXPECTED_FAIL_LAYER = (4, 0)  # outline box: failure outside the strategy's ex
 CROSSING_LAYER = (5, 0)         # outline box: the drawn waveguide crosses itself
 
 # (exception type, message regex) pairs that are *expected* failures per
-# strategy — the topologies each strategy documents it cannot route.  Anything
+# strategy -- the topologies each strategy documents it cannot route.  Anything
 # else is an unexpected failure (a bug): boxed on UNEXPECTED_FAIL_LAYER and
 # logged as an error.  intersection falls back to ata for everything its
 # single fillet cannot express (so only coincident ports fail); spline cannot
@@ -260,7 +260,7 @@ def routing_test_tile(
     Port 1 sits at ``(-separation/2, 0)`` facing *angle1* (width *width1* or
     *width*); port 2 at ``(+separation/2, 0)`` facing *angle2* (width *width2* or
     *width*).  *offset*, when given as ``(dx, dy)``, overrides *separation* and
-    places the ports at ``-offset/2`` and ``+offset/2`` instead — used by the
+    places the ports at ``-offset/2`` and ``+offset/2`` instead -- used by the
     position sweeps (:func:`manhattan_test_array`), where the relative placement
     rather than the orientation is the swept variable. *strategy* is the
     ``connect`` method; *bend_width* / *routing_width* / *taper_length* exercise
@@ -426,7 +426,7 @@ def routing_test_cell(
 ):
     """Meta cell: one :func:`routing_test_array` per strategy, side by side.
 
-    Every strategy is swept over the identical *angles1* × *angles2* grid so the
+    Every strategy is swept over the identical *angles1* x *angles2* grid so the
     arrays can be compared directly, laid out left to right with *column_gap*
     between them.
     """
@@ -461,7 +461,7 @@ def write_routing_test_gds(filename="routing_test.gds", **kwargs):
 # (only cardinal ports route, and the shape depends on which quadrant port 2
 # occupies), so instead of sweeping angles at a fixed separation these arrays
 # sweep port 2's *position* around port 1 for each cardinal orientation pair
-# — near/far, all four quadrants, and the on-axis degeneracies.
+# -- near/far, all four quadrants, and the on-axis degeneracies.
 
 CARDINAL_ANGLES = (0.0, 90.0, 180.0, 270.0)
 MANHATTAN_OFFSETS = (-450.0, -150.0, 0.0, 150.0, 450.0)
@@ -485,7 +485,7 @@ def manhattan_test_array(
     orientation pair.
 
     Columns (x) sweep port 2's x-offset from port 1 over *offsets_x*; rows
-    (y) sweep its y-offset over *offsets_y* — both orientations stay fixed at
+    (y) sweep its y-offset over *offsets_y* -- both orientations stay fixed at
     *angle1*/*angle2*.  The ``(0, 0)`` tile (coincident ports) draws its
     expected-failure box; everything else must route.  Column/row headers
     label the offsets; the orientation pair is titled across the top.
@@ -1286,7 +1286,7 @@ class TestRouting:
         with subtests.test("fidelity across an offset x orientation sweep"):
             # The exotic sweep the angle grids above cannot express: the
             # manhattan shape depends on port2's quadrant, so the *position*
-            # is swept — all four quadrants, on-axis lines, near and far —
+            # is swept -- all four quadrants, on-axis lines, near and far --
             # at every cardinal orientation pair.
             offsets = (-300.0, -60.0, 0.0, 60.0, 300.0)
             n_solved = 0
@@ -1492,7 +1492,7 @@ class TestRoutingStrategies:
 
         with subtests.test("rays that only intersect behind a port fall back to ata"):
             # Port 2 facing north (90): its ray runs away from the corner, so
-            # there is no forward intersection to fillet — the route is drawn
+            # there is no forward intersection to fillet -- the route is drawn
             # by connect_ata instead, with a warning.
             c = gf.Component()
             p2 = make_port(name="o2", center=(300, 300), orientation=90, width=0.5)
@@ -1639,7 +1639,7 @@ class TestRoutingStrategies:
 
     def test_sweep_robustness(self, subtests):
         # Across the full angle x angle sweep every strategy returns a Component
-        # or raises a known exception — never junk. ata always succeeds and
+        # or raises a known exception -- never junk. ata always succeeds and
         # intersection falls back to it; circular raises only for the one
         # genuinely unsolvable pair (back-to-back collinear: a1=180, a2=0 with
         # these port positions); spline raises only for hairpin topologies;
@@ -1679,8 +1679,8 @@ class TestRoutingStrategies:
     @pytest.mark.slow
     def test_routes_depart_and_arrive_at_ports(self, subtests):
         # The realized polygons must contain a probe point just ahead of each
-        # port along its outward normal — the route leaves port1 through its
-        # face and plugs head-on into port2 — or the router must raise.
+        # port along its outward normal -- the route leaves port1 through its
+        # face and plugs head-on into port2 -- or the router must raise.
         # Port-chain checks cannot see this: a bend cell whose polygons do
         # not match its own ports (e.g. an euler floorplan beyond 180 deg,
         # drawn ballooned or mirrored) or a wrong-topology fill (back-to-back
@@ -1755,7 +1755,7 @@ class TestRoutingStrategies:
 
     def test_arc_routers_land_on_port2(self, subtests):
         # The placed route's o2 must coincide with port2 (within grid snap)
-        # for every solvable pair — the strongest end-to-end contract.
+        # for every solvable pair -- the strongest end-to-end contract.
         # Was catastrophically violated before the solver rewrite (mm-scale
         # misses that only showed up in the GDS).
         builders = {
@@ -1786,8 +1786,8 @@ class TestManhattanSweeps:
     The manhattan router is orientation-specific: its shape depends on which
     quadrant port 2 occupies relative to port 1, not just on the angle pair,
     so the usual fixed-separation angle sweeps cannot exercise it.  These
-    sweeps move port 2 around port 1 — all four quadrants, the on-axis
-    degeneracies, cramped and roomy separations — at every cardinal
+    sweeps move port 2 around port 1 -- all four quadrants, the on-axis
+    degeneracies, cramped and roomy separations -- at every cardinal
     orientation pair, and check the pitch-fan consistency policy (parallel
     routes with varying pitch must never cross).
     """
@@ -1807,7 +1807,7 @@ class TestManhattanSweeps:
     def test_position_orientation_sweep(self, subtests):
         # Every non-coincident cardinal pair must route, land on port2
         # within grid snap, leave/arrive head-on through the port faces, and
-        # never self-cross — including the cramped 60 um cases, which shrink
+        # never self-cross -- including the cramped 60 um cases, which shrink
         # the fillet below the requested radius instead of failing.
         for a1 in self.CARDINALS:
             with subtests.test(angle1=a1):
@@ -1838,7 +1838,7 @@ class TestManhattanSweeps:
     def test_pitch_fans_do_not_cross(self, subtests):
         # The consistency policy: a fan of facing pairs whose pitch changes
         # between start and end (expanding or contracting) must produce
-        # pairwise disjoint routes — same-side routes all jog at the same
+        # pairwise disjoint routes -- same-side routes all jog at the same
         # lead station and stay confined to their own corridor.
         for pitch1, pitch2 in ((100.0, 150.0), (150.0, 100.0),
                                (60.0, 100.0), (100.0, 60.0)):
@@ -1918,7 +1918,7 @@ class TestRoutingTestCells:
 
         with subtests.test("intersection tiles fall back to ata instead of failing"):
             # Same-orientation ports: the single fillet cannot route them, but
-            # the ata fallback draws the loop — no failure box, real geometry.
+            # the ata fallback draws the loop -- no failure box, real geometry.
             t = routing_test_tile(strategy="intersection", angle1=0, angle2=0,
                                   separation=300)
             assert_valid_component(t)
@@ -2274,7 +2274,7 @@ class TestConnect:
         # Measure the drawn ribbon at slices along axis-aligned routes: the
         # width must match every stage of the port/bend/routing policy, and
         # the tapers must be taper_length long.  Plateau positions and taper
-        # midpoints pin the taper length — a full-span blend, a missing
+        # midpoints pin the taper length -- a full-span blend, a missing
         # plateau, or a mislabeled taper end moves them decisively.
         with subtests.test("three-width collinear profile (ports 2.0, bends 0.8, straight 3.0)"):
             c = connect(make_port(center=(-400, 0), orientation=0, width=2.0),
@@ -2431,7 +2431,7 @@ class TestConnect:
 
     def test_unequal_widths_straight_taper_default(self, subtests):
         # connect() defaults to a straight taper down to the smaller width before
-        # bending (taper_length set) — no along-curve warning; taper_length=None
+        # bending (taper_length set) -- no along-curve warning; taper_length=None
         # opts into the along-curve taper (warns).
         p1 = make_port(center=(-400, 0), orientation=0, width=1.0)
         p2 = make_port(center=(400, 400), orientation=90, width=4.0)

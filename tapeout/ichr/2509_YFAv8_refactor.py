@@ -224,7 +224,7 @@ def YFAv8(version="qswitch", multi=False):
         bragg.mirror_x(x=0)
     dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
     bragg.move(bragg.ports["o1"].center, (bragg_x, -1.5*pad_pitch-abs(dbragg)/2))
-    # bragg.o2 and timelens.o2 both face the same way — route0 (single bend)
+    # bragg.o2 and timelens.o2 both face the same way -- route0 (single bend)
     # can't; the arc-tangent-arc router handles same-orientation ports.
     connect(bragg.ports["o2"], timelens.ports["o2"], method="ata", radius=200,
             taper_length=200, routing_width=routing_width, add_to_component=c)

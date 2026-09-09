@@ -1,4 +1,5 @@
-"""layout.coupling -- getting light on and off the chip.
+"""
+layout.coupling -- getting light on and off the chip.
 
 * ``tapered`` -- tapered-fiber couplers and the devices built around them.
 * ``edge`` -- the facet edge coupler those default to.

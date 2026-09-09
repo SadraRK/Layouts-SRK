@@ -18,31 +18,37 @@ def lines_n_gaps(
     support: float = 0.0,
     layer=Layers.wg,
 ) -> gf.Component:
-    """
-    Resolution test ladder ported from pGDSdevices linesNgaps.
+    """Resolution test ladder ported from pGDSdevices linesNgaps.
 
     Rows i=1..steps each draw a line/gap pair of width dw*i, swept over
     Zeno-halved segment lengths to probe minimum feature continuity vs.
-    aspect ratio.
+    aspect ratio. The line sits above the axis and the matching gap below
+    it; every fifth row carries its width as text.
 
     Parameters
     ----------
     dw : float
-        Line/gap width increment per row, in um (row i has width dw*i).
+        Line/gap width increment per row, in microns (row i has width dw*i).
     s : float
-        Vertical pitch between rows, in um (also text size).
+        Vertical pitch between rows, in microns (also text size).
     length : float
-        Longest Zeno segment is length/2, in um.
+        Longest Zeno segment is length/2, in microns.
     steps : int
         Number of rows.
     gap : float
-        Extra width added to features, in um.
+        Feature-size offset, in microns, and a mode switch. At or below ``dw`` it
+        widens every feature, so row i measures ``dw * i + gap``. Above ``dw`` the
+        features stay ``dw * i`` and ``gap`` is drawn as its own reference feature --
+        a line below the axis, the space splitting a pair of lines above it -- labeled
+        ``<gap>=g``.
     padding : float
-        Line thickness (vertical extent) of each drawn feature, in um.
+        Thickness of the two bars a gap is cut between, in microns; the line opposite
+        them carries the row's own width instead.
     support : float
-        Vertical ribs joining the segment ends, drawn from the center line out
-        to ``support * (steps + 1) * s``; ``+1``/``-1`` selects up/down and
-        ``0`` omits them.
+        Vertical ribs joining the segment ends, drawn from the axis out to
+        ``support * (steps + 1) * s``; ``0`` omits them. The sign selects up or down
+        and the magnitude scales the rib, so below 1 it stops short of the ladder it
+        braces.
     layer : Layer
         Geometry and text layer.
     """

@@ -126,6 +126,15 @@ class TestWafer:
             with pytest.warns(UserWarning, match="exposes over ALPHA"):
                 wafer.place("BETA", (4000.0, 0.0), layer="wg")
 
+        with subtests.test("one spot at a second setting stacks two exposures on one die"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                wafer.place("GAMMA", (0.0, 10000.0), focus=0.0)
+            with pytest.warns(UserWarning, match="exposes over GAMMA"):
+                wafer.place("GAMMA", (0.0, 10000.0), focus=0.1)
+            assert sum(len(image.Cells) for image in wafer.job.ImageList
+                       if image.ImageID.startswith("GAMMA")) == 2
+
     def test_two_patches_share_a_cell(self, wafer):
         """Different patches in one cell are different images, so neither is renamed."""
         wafer.place("ALPHA", (0.0, 0.0))

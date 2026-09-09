@@ -2,8 +2,8 @@
 Bragg gratings and related structures.
 
 :func:`dispersive_element` takes its grating and coupler as ``bragg_spec``/``coupler_spec``
-callables (customize with ``functools.partial``) and follows the 2x2 port and pathlength
-contract defined in :mod:`layout.devices.couplers`.
+callables (customize with ``functools.partial``) and follows the 2x2 numbering and
+pathlength contract defined in :mod:`layout.devices.couplers`, without the corner aliases.
 """
 from functools import partial
 
@@ -55,15 +55,37 @@ def bragg_ramped_chirped(
     layer=Layers.wg,
     markers=True,
 ):
-    r"""Apodized, linearly chirped Bragg grating drawn as one corrugated polygon.
+    """Apodized, linearly chirped Bragg grating drawn as one corrugated polygon.
 
-    A *width*-wide waveguide carrying a fin of height *perturbation* on each side
-    at every tooth, the tooth pitch ramping linearly across the grating over
-    *period_span* about *period_center*.  The fin height is apodized to zero over
-    *ramp_length* at each end, and *length_padding* scales both *length* and
-    *period_span* so a design can be laid out oversized and trimmed.  ``o1``/``o2``
-    face west/east and both report the full ``o1``-``o2`` span; *markers* adds a
-    rectangle pair at each ramp end.
+    Parameters
+    ----------
+    width : float
+        Waveguide width, in microns.
+    perturbation : float
+        Fin height on each side of the waveguide at every tooth, in microns.
+    length : float
+        Nominal grating length before *length_padding* scales it, in microns.
+    length_padding : float
+        Scales both *length* and *period_span*, so a design can be laid out
+        oversized and trimmed to size.
+    ramp_length : float
+        Span at each end, in microns, over which the fin height is apodized to zero.
+    period_center : float
+        Tooth pitch, in microns, at the grating's midpoint.
+    period_span : float
+        Span, in microns, the tooth pitch ramps linearly across, centered on
+        *period_center* (scaled by *length_padding* like *length*).
+    duty_cycle : float
+        Fraction of each period drawn as the fin.
+    layer : LayerSpec
+        Waveguide layer.
+    markers : bool
+        Draws a rectangle pair at each ramp end.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``/``o2`` face west/east; each reports the full ``o1``-``o2`` span.
     """
     c = gf.Component()
 
@@ -138,12 +160,21 @@ def dispersive_element(
 ):
     """Directional coupler with a *bragg_spec* grating on each of its east arms.
 
-    Keeps the coupler's 2x2 numbering, with ``o3``/``o4`` moved past their Bragg;
-    *outcoupling* routes the west pair -- ``"left"`` both west, ``"updown"`` apart
-    vertically, ``"testing"`` fanning ``o1`` south then east, or ``None`` to leave
-    them bare.  Every port reports its whole waveguide: its own arm, its partner's
-    across the coupler, and one full Bragg.  *coupler_spec* is called with no
-    arguments, so a spec passed in keeps its own bend angle.
+    Keeps the coupler's 2x2 numbering, with ``o3``/``o4`` moved past their Bragg. Every
+    port reports its whole waveguide: its own arm, its partner's across the coupler, and
+    one full Bragg. *coupler_spec* is called with no arguments, so a spec passed in keeps
+    its own bend angle.
+
+    Parameters
+    ----------
+    outcoupling : str or None
+        Routes the west pair: ``"left"`` sends both west, ``"updown"`` sends them apart
+        vertically, ``"testing"`` fans ``o1`` south then east, or ``None`` leaves them bare.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``o1``-``o4`` in the coupler's 2x2 numbering.
     """
     c = gf.Component()
 
@@ -153,7 +184,7 @@ def dispersive_element(
     p2 = coup.ports["o2"]
     p3 = coup.ports["o3"].bend_east(add_to_component=c)
     p4 = coup.ports["o4"].bend_east(add_to_component=c)
-    # Fan-out bend length on each Bragg side (ports carry accumulated pathlength; the coupler arm is subtracted back out).
+    # Fan-out bend length on each Bragg side, net of the coupler arm.
     to_bragg_upper = p3.pathlength - coup.ports["o3"].pathlength
     to_bragg_lower = p4.pathlength - coup.ports["o4"].pathlength
 
@@ -182,7 +213,7 @@ def dispersive_element(
                 f"dispersive_element: unknown outcoupling {outcoupling!r}; "
                 "expected 'left', 'updown', 'testing' or None")
 
-    # A port's waveguide also includes what is drawn at its partner across the coupler (o1-o4 share the lower arm, o2-o3 the upper) plus the Bragg on the far side.
+    # A port's waveguide includes its partner across the coupler plus the far-side Bragg.
     bragg_length = b.ports["o2"].pathlength
     lower = p1.pathlength + to_bragg_lower + bragg_length
     upper = p2.pathlength + to_bragg_upper + bragg_length

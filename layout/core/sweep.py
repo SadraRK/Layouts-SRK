@@ -1,4 +1,6 @@
-"""Centered grids of a device factory, one placement per point of a parameter sweep."""
+"""
+Centered grids of a device factory, one placement per point of a parameter sweep.
+"""
 import numpy as np
 import gdsfactory as gf
 
@@ -15,14 +17,16 @@ def sweep(
     Parameters
     ----------
     device_spec : callable
-        Called once per grid point with the swept parameter and a generated ``label`` naming
+        Called once per grid point with the swept parameters and a generated ``label`` naming
         the device index and its swept values -- so it has to accept ``label``.
     pitch : tuple of float
-        Column and row spacing, um.
-    sweep : dict OR tuple
+        Column and row spacing, in microns.
+    sweep : dict or tuple
         A single-key ``{parameter: values}`` dict sweeps along x; a pair ``(x, y)`` of them
-        sweeps both axes.  An entry that is ``None``, empty or absent leaves that axis
-        alone, so the default builds a single placement.
+        sweeps both axes. Only the first two entries are read, so a third axis is dropped
+        without warning. An entry that is not a non-empty dict leaves that axis alone --
+        ``None``, ``{}``, absent, or an item of any other iterable -- so the default and a
+        bare string alike build one unswept placement.
     """
     name = "sweep_" + label
     try:

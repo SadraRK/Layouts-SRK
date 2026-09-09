@@ -26,7 +26,7 @@ qr_counter = 0
 
 @gf.cell
 def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Component:
-    """One QR module of side ``size`` um.
+    """One QR module of side ``size`` microns.
 
     Parameters
     ----------
@@ -172,19 +172,18 @@ def add_coordinate_qrcode(
     pattern_name: str = "unnamed_pattern",
     **kwargs
 ):
-    """
-    Adds a QR code with coordinate data to a component.
+    """Add a QR code carrying the coordinate data to *component*.
 
     Parameters
     ----------
-    component:
-        The parent component to add the QR code to.
-    coordinate:
-        The (x, y) coordinate for the QR code.
-    pattern_name:
-        The name of the pattern.
-    **kwargs:
-        Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
+    component : gf.Component
+        Parent the QR code is referenced into.
+    coordinate : (float, float)
+        Where the QR code lands, in microns.
+    pattern_name : str
+        Encoded into the QR data.
+    **kwargs
+        Forwarded to `qrcode` (``scale``, ``layer``, ``pixel_type``).
     """
     string = get_coordinate_qrcode_data(
         scale=kwargs.get("scale", 5),
@@ -209,27 +208,38 @@ def qrcode_array(
     avoid_layers=None,
     **kwargs,
 ):
-    """
-    Makes an array of QR codes. If a component is provided, the QR codes are placed inside the component,
-    only in locations that do not overlap with the component's geometry.
+    """Array of QR codes, skipping any placement that overlaps *component*'s geometry.
+
+    Not a ``@gf.cell``: every call stamps fresh serials, so the cell is named by hand.
 
     Parameters
     ----------
-    array_shape: tuple[int, int], optional
-        The shape of the QR code array (nx, ny).
-        If None and a component is provided, the shape is determined by the extent of the component and the array_pitch.
-    array_pitch: tuple[float, float]
-        The pitch of the QR code array (x_pitch, y_pitch).
-    array_offset: tuple[float, float], optional
+    array_shape : tuple[int, int], optional
+        (nx, ny) of the array; ``None`` with a *component* fills its extent at
+        ``array_pitch``.
+    array_pitch : tuple[float, float]
+        (x, y) spacing, in microns.
+    array_offset : tuple[float, float], optional
         Center of the array; defaults to *component*'s bbox center, else the origin.
-    pattern_name: str
-        The name of the pattern.
-    avoid_layers: LayerSpecs, optional
+    pattern_name : str
+        Encoded into the QR data.
+    component : gf.Component, optional
+        Existing geometry to avoid overlapping; required when *array_shape* is left
+        as ``None``.
+    avoid_layers : LayerSpecs, optional
         Layers of *component* a QR code may not overlap; ``None`` avoids all of them.
     **kwargs
         Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
     """
-    c = gf.Component()
+    name = clean_name(f"qrcode_array_{pattern_name}_{qr_counter}")
+    try:
+        c = gf.Component(name)
+    except ValueError:
+        raise ValueError(
+            f"qrcode_array: component with name {name} already exists. Pass a distinct "
+            "pattern_name; each array stamps its own serial numbers, so it needs its own "
+            "cell name."
+        ) from None
 
     can_place_here = None
 

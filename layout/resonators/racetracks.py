@@ -11,9 +11,11 @@ cut to a target round-trip length and side-coupled through a `coupler_pulley` be
 along a *chain* of ports and is stamped by `coupler_pulley` and `cascade`.
 
 **Port naming.**  The bus ports are the package's routable ``o1``/``o2``.  Every other port
-here — ``l``/``r``/``u``/``d``, ``center_up``/``center_down``, ``base``, ``gap_center`` — is a
-*placement helper*: nothing is drawn at it, it is there to hang a coupler, an electrode or a
-mask off, and it stays at pathlength 0.
+here -- ``l``/``r``/``u``/``d``, ``center_up``/``center_down``, ``base``, ``gap_center`` -- is a
+*placement helper*, there to hang a coupler, an electrode or a mask off; some sit on drawn
+material (`coupler_pulley`'s ``l``/``r`` are the bus strip's own ends) and some float free.
+`coupler_pulley`'s ``base`` and `cascade`'s ``o1``/``o2`` are the ports that carry a
+pathlength; every other port here reads 0, `racetrack`'s exported ``o1``/``o2`` among them.
 """
 
 import numpy as np
@@ -42,9 +44,9 @@ def coupler_pulley(width: float = 1.2, radius: float = 50, angle: float = 30, ga
 
     The arcs alternate sense (-, +, +, -) so the bus leaves and returns along its
     original heading, hugging the ring over ``2*angle`` in the middle.  ``base`` is the
-    anchor `racetrack` mates to the ring's ``l`` port before opening the coupling gap;
-    ``l``/``r`` are the bus ends and carry the four-arc pathlength through ``base``.
-    *gap* shifts the whole chain in x.
+    anchor `racetrack` mates to the ring's ``l`` port before opening the coupling gap,
+    and the one port stamped with the four-arc pathlength; ``l``/``r`` are the bus ends
+    and read 0.  *gap* shifts the whole chain in x.
     """
     c = gf.Component()
 
@@ -89,7 +91,7 @@ def cascade(
 ):
     """Several copies of a device linked end to end.
 
-    The device is traversed o1 to o2, or o1 to o3 when it has an o3 — so a
+    The device is traversed o1 to o2, or o1 to o3 when it has an o3 -- so a
     device whose o2 is a tap or drop port runs o1-o3 instead.  Copies
     meet at like-named ports, every other one mirrored (``oN`` being o2 or o3):
 
@@ -97,10 +99,22 @@ def cascade(
 
     Mirroring instead of rotating keeps every copy the same way up, so a device
     that is asymmetric across its through axis stays consistent along the cascade.
-    The cascade always exports its two free ends as o1 and o2, whichever ports of
-    the device they came from; the copies' other ports are not re-exported.
 
-    ``kwargs`` are forwarded to *device_spec*.
+    Parameters
+    ----------
+    device_spec : ComponentFactory
+        Factory for the device to chain; must produce ports ``o1`` and, if present,
+        ``o3``, else ``o2``.
+    num_devices : int
+        Copies of *device_spec* linked end to end.
+    **kwargs
+        Forwarded to *device_spec*.
+
+    Returns
+    -------
+    gf.Component
+        Chain with its two free ends exported as ``o1`` and ``o2``, whichever ports
+        of the device they came from; the copies' other ports are not re-exported.
     """
     if num_devices < 1:
         raise ValueError(f"cascade: num_devices must be >= 1, got {num_devices}")
@@ -117,15 +131,15 @@ def cascade(
 
     refs = [c.add_ref(device)]
     for i in range(1, num_devices):
-        # Odd copies meet the previous one at the far end, even copies at o1; connect() ignores the target's own mirror flag, so the far-end matings need mirror=True.
+        # Odd copies meet the previous at the far end, even at o1; connect ignores the target's
+        # own mirror flag, so a far-end mating has to ask for it.
         name = far if i % 2 else "o1"
         refs.append(c.add_ref(device).connect(name, refs[-1].ports[name], mirror=(name == far)))
 
     c.add_port(name="o1", port=refs[0].ports["o1"])
     c.add_port(name="o2", port=refs[-1].ports["o1" if (num_devices - 1) % 2 else far])
 
-    # Length bookkeeping in the file's conventions: the drawn length lives on
-    # the component, and the end ports carry the cascade's pathlength.
+    # Length on the component, pathlength on the end ports.
     if "length" in device.info:
         c.info["length"] = float(device.info["length"]) * num_devices
 
@@ -164,13 +178,15 @@ def nonuniform_ring_racetrack_v4(
     Parameters
     ----------
     bend_width, arm_width : float
-        Waveguide width through the bends and along the arms.
+        Waveguide width, in microns, through the bends and along the arms.
     ring_x_len : float
-        Straight run of each arm between the tapers.
+        Straight run of each arm between the tapers, in microns.
     taper_length : float
-        Length of each width taper joining an arm to a bend.
-    radius, p : float
-        Euler bend radius and clothoid fraction.
+        Length of each width taper joining an arm to a bend, in microns.
+    radius : float
+        Euler bend radius, in microns.
+    p : float
+        Clothoid fraction of the Euler bend.
     device_spec : ComponentFactory, optional
         Factory for a device to splice into both arms. None draws bare arms.
     num_devices : int
@@ -200,7 +216,7 @@ def nonuniform_ring_racetrack_v4(
     loop_length = 2 * float(bend.info.length)
     pairs = [(bend1.ports['o1'], bend2.ports['o2']), (bend2.ports['o1'], bend1.ports['o2'])]
 
-    # A test device, if any, goes through cascade and onto both arms; even a single one is picked the same way (o1-o3 when the device has an o3).
+    # A test device, if any, goes through cascade and onto both arms.
     if device_spec is not None and num_devices > 0:
         test_device = cascade(device_spec=device_spec, num_devices=num_devices)
 
@@ -222,7 +238,7 @@ def nonuniform_ring_racetrack_v4(
         # The device carries its own drawn length; fall back to its port spacing.
         device_length = float(test_device.info.get("length", abs(port_distance[0])))
 
-        # Both arms get one, the upper copy mirrored across the x axis so the ring stays symmetric about its own centerline.
+        # Both arms get one, the upper copy mirrored so the ring stays symmetric.
         for pair, flip in zip(pairs, (True, False)):
             test_ref = c.add_ref(test_device)
             if flip:
@@ -235,8 +251,7 @@ def nonuniform_ring_racetrack_v4(
 
             interloper_ports = [test_ref.ports["o1"], test_ref.ports["o2"]]
 
-            # Hand each arm end the device port on its own side, otherwise the
-            # two routes cross and neither pair of ports faces the other.
+            # Hand each arm end the device port on its own side, else the two routes cross.
             interloper_ports.sort(
                 key=lambda p, end=pair[0]: np.linalg.norm(np.array(p.center) - np.array(end.center))
             )
@@ -297,24 +312,30 @@ def racetrack(
     Parameters
     ----------
     bend_width : float
-        Waveguide width through the two Euler bends and, when *arm_width* or
-        *bus_width* is None, the fallback width for those sections too.
+        Waveguide width, in microns, through the two Euler bends and, when
+        *arm_width* or *bus_width* is None, the fallback width for those sections too.
     arm_width : float, optional
-        Waveguide width of the ring's straight arms. None uses *bend_width*.
+        Waveguide width of the ring's straight arms, in microns. None uses
+        *bend_width*.
     bus_width : float, optional
-        Waveguide width of the bus/pulley coupler. None uses *bend_width*.
+        Waveguide width of the bus/pulley coupler, in microns. None uses
+        *bend_width*.
     gap : float
-        Coupling gap between the bus and the ring.
+        Bus-to-ring gap at the tangency point mid-coupler, in microns. The ring bend is
+        Euler and the bus circular, so the gap opens up either side of that point.
     radius : float
-        Euler bend radius for both the ring and the pulley coupler.
+        Bend radius, in microns: the ring's Euler bends and the pulley coupler's
+        circular arcs.
     length : float, optional
-        Target round-trip length of the ring. None uses the module-level
-        `NL_Matchpath` (RF-FSR-matched length).
+        Target round-trip length of the ring, in microns. None uses the
+        module-level `NL_Matchpath` (RF-FSR-matched length).
     taper_length : float
-        Length of each taper joining the ring's arms and bends.
+        Length of each taper joining the ring's arms and bends, in microns.
     coupler_length : float
-        Arc length of the pulley coupler, converted internally to an angle.
-    deep_etch : bool OR float
+        Sets the pulley angle, ``coupler_length/radius`` radians. Each of the coupler's
+        four arcs runs this long, in microns, so the drawn bus is ``4*coupler_length``
+        and it hugs the ring over ``2*coupler_length``.
+    deep_etch : bool or float
         Adds air-cladding double-etch (and via) windows around the ring. A float
         scales the window width as a fraction of the ring, anchored on its right.
     also_via : bool
@@ -330,9 +351,10 @@ def racetrack(
     Returns
     -------
     gf.Component
-        Racetrack resonator with bus ports 'o1'/'o2' and ring placement
-        helpers 'u'/'d'. The ring's drawn round-trip length is on
-        ``info["length"]``.
+        Racetrack resonator with bus ports ``o1``/``o2`` and ring placement
+        helpers ``u``/``d``. The ring's drawn round-trip length is on
+        ``info["length"]``; ``o1``/``o2`` report pathlength 0 although the bus
+        between them draws ``4*coupler_length``.
     """
     if arm_width is None:
         arm_width = bend_width

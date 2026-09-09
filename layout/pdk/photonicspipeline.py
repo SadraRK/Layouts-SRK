@@ -1,15 +1,16 @@
-"""Load photonicspipeline PDK elements (.h5) into gdsfactory components.
+"""
+Load photonicspipeline PDK elements (.h5) into gdsfactory components.
 
-Reads the element files written by ``photonicspipeline`` (``Device.save`` /
-``FocusingGrating.save``) and rebuilds them as gdsfactory components: device
-layouts via :func:`layout.pdk.render_device`, focusing gratings from
-stored parameters via :func:`layout.coupling.grating.render_focusing_grating`. Files
-are read with :func:`slmsuite.misc.files.load_h5`; the shared ``__schema__`` tag
+:func:`load_element` reads the element files ``photonicspipeline`` writes
+(``Device.save`` / ``FocusingGrating.save``, via :func:`slmsuite.misc.files.load_h5`)
+and rebuilds them as ``gf.Component``: device layouts through
+:func:`layout.pdk.render_device`, focusing gratings through
+:func:`layout.coupling.grating.render_focusing_grating`. The shared ``__schema__`` tag
 is the contract between ``layout`` and ``photonicspipeline``.
 """
 
-import inspect
 import json
+import numbers
 
 import numpy as np
 import gdsfactory as gf
@@ -21,6 +22,22 @@ from layout.coupling import grating
 
 _ELEMENT_SCHEMA = "pp.pdk.element/1"
 _ELEMENT_SUFFIXES = (".h5", ".json")
+
+#: The process biases each kind of element may be loaded with.
+_KNOBS = {"device": ("bias_width", "bias_spacing"),
+          "focusing_grating": ("bias_tooth", "bias_gap")}
+
+#: Element kind by (technology, stem), so the knobs can be checked before the cell cache.
+_KIND = {}
+
+
+def _element_kind(pdk_name, element_name, suffix):
+    """The ``kind`` an element is tagged with, read once per element."""
+    key = (pdk_name, element_name)
+    if key not in _KIND:
+        _, data = _read_element(pdk.LIBRARY / pdk_name, element_name, suffix)
+        _KIND[key] = data.get("__meta__", {}).get("kind")
+    return _KIND[key]
 
 
 def _check_wavelength(meta, pdk_name, rtol=1e-3):
@@ -48,8 +65,7 @@ def _check_wavelength(meta, pdk_name, rtol=1e-3):
 
 
 def _split_element(element_name):
-    """``"gc_1550nm_invdes_f200[.h5|.json]"`` -> ``(stem, suffix or None)``.
-    """
+    """``"gc_1550nm_invdes_f200[.h5|.json]"`` -> ``(stem, suffix or None)``."""
     for suffix in _ELEMENT_SUFFIXES:
         if element_name.endswith(suffix):
             return element_name[:-len(suffix)], suffix
@@ -57,8 +73,7 @@ def _split_element(element_name):
 
 
 def _read_element(folder, stem, suffix=None):
-    """Read an element payload from ``<stem>.h5`` (preferred) or its ``<stem>.json`` copy.
-    """
+    """Read an element payload from ``<stem>.h5`` (preferred) or its ``<stem>.json`` copy."""
     for candidate in ((suffix,) if suffix else _ELEMENT_SUFFIXES):
         path = folder / (stem + candidate)
         if path.exists():
@@ -76,19 +91,22 @@ def _read_element(folder, stem, suffix=None):
         stem, folder, ", ".join(stems) or "none"))
 
 
-def _render(renderer, params, kwargs, stem, **fixed):
-    """Call an element renderer, naming any option it does not take.
+def _check_knobs(kwargs, accepted, stem):
+    """Error naming any option outside *accepted*.
 
     A mis-spelled bias must fail rather than be silently dropped -- the geometry would look
     plausible and be wrong.
     """
-    accepted = [name for name, p in inspect.signature(renderer).parameters.items()
-                if p.default is not p.empty and name not in fixed]
     unknown = sorted(set(kwargs) - set(accepted))
     if unknown:
         raise TypeError(
             "Element {!r} takes no options {}; it accepts {}.".format(
-                stem, ", ".join(unknown), ", ".join(accepted) or "none"))
+                stem, ", ".join(unknown), ", ".join(accepted)))
+
+
+def _render(renderer, params, kwargs, stem, kind, **fixed):
+    """Call an element renderer with the biases a *kind* of element takes."""
+    _check_knobs(kwargs, _KNOBS[kind], stem)
     return renderer(params, **kwargs, **fixed)
 
 
@@ -99,13 +117,13 @@ def _cache_suffix(kwargs):
     rather than a second copy of it -- ``coupler_element`` and the sweep helpers pass every
     bias on every call, and an unbiased placement should not mint ``..._bias_width0``.
     """
-    return "".join("_{}{}".format(k, v).replace("-", "m").replace(".", "p")
+    return "".join("_{}{}".format(k, repr(float(v)) if isinstance(v, numbers.Real) else v)
+                   .replace("-", "m").replace("+", "p").replace(".", "p")
                    for k, v in sorted(kwargs.items()) if v)
 
 
 def load_element(pdk_name, element_name, **kwargs):
-    """
-    Load a photonicspipeline PDK element into a gdsfactory component.
+    """Load a photonicspipeline PDK element into a gdsfactory component.
 
     Reads the ``.h5`` element, or its ``.json`` copy when no ``.h5`` is present.
 
@@ -121,8 +139,9 @@ def load_element(pdk_name, element_name, **kwargs):
         Renderer options -- ``bias_tooth``/``bias_gap`` for a focusing grating (see
         :func:`layout.coupling.grating.render_focusing_grating`), ``bias_width``/
         ``bias_spacing`` for a device (see :func:`layout.pdk.render_device`).
-        They *are* part of the identity: each distinct set gets its own cell. An option the
-        element's renderer does not take is an error, never a silent no-op.
+        They *are* part of the identity: each distinct set gets its own cell. Any option
+        this kind of element does not take is an error, whatever its value; a zero one is
+        the renderer's own default and so names the unbiased cell rather than a copy of it.
 
     Returns
     -------
@@ -134,7 +153,15 @@ def load_element(pdk_name, element_name, **kwargs):
     # The extension only chooses a file; naming the same element two ways must not mint two cells.
     element_name, suffix = _split_element(element_name)
     pdk_name = pdk_name.strip("/")
-    # One named cell per element *and option set*, so N placements reference it instead of copying it.
+    # Ahead of the cache: a zero-valued option leaves no trace in the cell name, so checking
+    # after it would answer or reject the same call by whether the plain cell was built already.
+    kind = _element_kind(pdk_name, element_name, suffix)
+    if kind not in _KNOBS:
+        raise ValueError(
+            "Unknown element kind {!r} in {}/{} (known: {}).".format(
+                kind, pdk_name, element_name, ", ".join(sorted(_KNOBS))))
+    _check_knobs(kwargs, _KNOBS[kind], element_name)
+    # One named cell per element *and option set*, so N placements reference one cell.
     cell_name = "{}_{}{}".format(
         pdk_name.replace("/", "_"), element_name, _cache_suffix(kwargs))
     try:
@@ -151,21 +178,17 @@ def load_element(pdk_name, element_name, **kwargs):
         )
     pdk._ensure_active_pdk()
 
-    kind = meta.get("kind")
     logger.debug("resolved pdk element {}/{} kind={} keys={}",
                  pdk_name, element_name, kind, sorted(data.keys()))
     pdk.parse_element(element_name)      # the naming contract, on the funnel every element passes
     _check_wavelength(meta, pdk_name)
     if kind == "device":
-        component = _render(pdk.render_device, data, kwargs, element_name,
+        component = _render(pdk.render_device, data, kwargs, element_name, kind,
                             element_name=element_name)
-    elif kind == "focusing_grating":
+    else:
         params = dict(data)
         params["wavelength"] = float(meta["wavelength"])
-        component = _render(grating.render_focusing_grating, params, kwargs, element_name)
-    else:
-        raise ValueError(
-            "Unknown element kind {!r} in {} (known: device, focusing_grating).".format(kind, path))
+        component = _render(grating.render_focusing_grating, params, kwargs, element_name, kind)
 
     component.name = cell_name
     return component
