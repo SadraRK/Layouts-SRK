@@ -3,22 +3,23 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from layout.core.layers import Layers
 from layout.core.layers import layer as resolve_layer
 from layout.core.markers import marker_cross_array
-from layout.core.paths import GDS
-from layout.core.chip import chip
+from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
-from layout.components.resonators import ring_point
-from layout.components.gratings import grating, grating_loopback
+from layout.resonators.racetracks import ring_point
+from layout.coupling.grating import grating, grating_loopback
 
 
 import gdsfactory as gf
@@ -37,12 +38,46 @@ MARKER_ARM_LENGTH = 150.0
 MARKER_ARM_WIDTH = 2.0
 GRATING_TOOTH_BIASES = tuple(np.linspace(-0.1, 0.1, 5, endpoint=True))
 GRATING_GAP_BIASES = tuple(np.linspace(0, 0, 1, endpoint=True))
-RING_GAPS = tuple(np.linspace(0.8, 1.1, 4, endpoint=True))
-GRATING_PERIOD = 1.1
-GRATING_N_PERIODS = 12
+RING_GAPS = tuple(np.linspace(0.6, 1.0, 5, endpoint=True))
+GRATING_PERIOD = 1.05
+GRATING_N_PERIODS = 20
 GRATING_TAPER_LENGTH = 20
 GRATING_TAPER_ANGLE = 40
 WAVEGUIDE_X_SHIFT = -160.0
+
+
+@gf.cell
+def chip_outline(
+    size: tuple[float, float] = CHIP_SIZE,
+    width: float = CHIP_OUTLINE_WIDTH,
+    layer=Layers.outline,
+) -> gf.Component:
+    """Return a four-rail chip outline centered at the origin."""
+    chip_width, chip_height = (float(value) for value in size)
+    width = float(width)
+    if chip_width <= 0 or chip_height <= 0:
+        raise ValueError("chip dimensions must be positive")
+    if width <= 0 or 2 * width >= min(chip_width, chip_height):
+        raise ValueError(
+            "outline width must be positive and less than half the chip size"
+        )
+
+    c = gf.Component()
+    x0 = -chip_width / 2
+    y0 = -chip_height / 2
+    horizontal = gf.components.rectangle(
+        size=(chip_width, width),
+        layer=layer,
+    )
+    vertical = gf.components.rectangle(
+        size=(width, chip_height - 2 * width),
+        layer=layer,
+    )
+    c.add_ref(horizontal).move((x0, y0))
+    c.add_ref(horizontal).move((x0, y0 + chip_height - width))
+    c.add_ref(vertical).move((x0, y0 + width))
+    c.add_ref(vertical).move((x0 + chip_width - width, y0 + width))
+    return c
 
 # QR-code locations expressed directly as (i, j, k), where:
 #   i = grating tooth-bias index
@@ -108,7 +143,7 @@ def grating_ring_sweep():
                         device_spec=partial(
                             ring_point,
                             metal=False,
-                            radius=200,
+                            radius=180,
                             width = 3,
                             bus_length=60,
                             bus_x_offset=WAVEGUIDE_X_SHIFT,
@@ -143,10 +178,10 @@ def grating_ring_sweep():
     # Draw a thin perimeter, not a filled 25 mm^2 polygon. A filled chip box
     # can be hidden in KLayout yet fractured into misleading shapes by BEAMER.
     c.add_ref(
-        chip(
-            shape=CHIP_SIZE,
-            outline_width=CHIP_OUTLINE_WIDTH,
-            centered=True,
+        chip_outline(
+            size=CHIP_SIZE,
+            width=CHIP_OUTLINE_WIDTH,
+            layer=Layers.outline,
         )
     )
 

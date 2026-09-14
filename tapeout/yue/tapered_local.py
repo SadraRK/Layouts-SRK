@@ -13,6 +13,13 @@ Every composite takes its parts as ``*_spec`` factories (`taper_spec`,
 caller customises with `functools.partial` — `tapered_fiber_780` and
 `tapered_fiber_1550` are the two in-house presets.
 """
+import sys
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 import numpy as np
 import gdsfactory as gf
 from functools import partial
@@ -84,15 +91,21 @@ def tapered_fiber_linear(
 @gf.cell
 def tapered_fiber_3d(
     taper_spec=tapered_fiber_linear,
+    add_doubleetch_strip=True,
+    input_extension_length=20.0,
 ):
     """
     Part that couples to the fiber, plus the converter to the waveguide layer,
     in this case the 3D design.
 
-    ``taper_spec`` is registered at the origin and covered by a double-etch strip
-    overhanging it at both ends, which releases the taper.
+    ``taper_spec`` is registered at the origin. ``input_extension_length``
+    sets the straight section before the taper; use zero when the taper must
+    begin directly at the preceding S-bend. With ``add_doubleetch_strip``
+    enabled, the taper is covered by a strip overhanging both ends.
     """
     c = gf.Component()
+    if input_extension_length < 0:
+        raise ValueError("input_extension_length must be non-negative")
 
     taper = c.add_ref(
         taper_spec()
@@ -100,22 +113,24 @@ def tapered_fiber_3d(
     taper.move((-taper.ports["o1"].center[0], 0))
 
     p1 = taper.ports["o1"]
-    p1 = p1.extend(20, add_to_component=c)
+    if input_extension_length > 0:
+        p1 = p1.extend(input_extension_length, add_to_component=c)
     p2 = taper.ports["o2"]
 
     x1 = p1.center[0]
     x2 = p2.center[0] + 50
     w = 5.
 
-    c.add_polygon(
-        [
-            (x1, -w/2),
-            (x1, w/2),
-            (x2, w/2),
-            (x2, -w/2),
-        ],
-        layer=Layers.wg_doubleetch,
-    )
+    if add_doubleetch_strip:
+        c.add_polygon(
+            [
+                (x1, -w/2),
+                (x1, w/2),
+                (x2, w/2),
+                (x2, -w/2),
+            ],
+            layer=Layers.wg_doubleetch,
+        )
 
     c.add_ports(
         [p1, p2]
@@ -136,6 +151,27 @@ def tapered_fiber_coupler(
     full_etch=False,
     label="1550",
     label2="",
+    waveguide_label_size=5,
+    doubleetch_label_size=20,
+    waveguide_label_layer=Layers.wg,
+    doubleetch_label_layer=Layers.wg_doubleetch,
+    alignment_tick_layer=Layers.wg,
+    alignment_tick_window_layer=None,
+    alignment_tick_window_width=2.0,
+    alignment_tick_window_length=8.0,
+    glue_layers=(Layers.wg_doubleetch, Layers.via),
+    oxide_open_layer=Layers.via,
+    oxide_open_angle=None,
+    oxide_open_length=2e3,
+    oxide_open_start_width=2.0,
+    oxide_open_start_at_taper_end=False,
+    oxide_open_start_offset=0.0,
+    oxide_open_duplicate_layer=None,
+    oxide_open_duplicate_angle=None,
+    oxide_open_duplicate_length=None,
+    oxide_open_duplicate_start_width=None,
+    oxide_open_duplicate_start_at_taper_end=None,
+    oxide_open_duplicate_start_offset=None,
 ):
     """
     Tapered fiber coupler plus mode converter, with glue spots, alignment ticks
@@ -164,8 +200,50 @@ def tapered_fiber_coupler(
     label, label2 : str
         Text written above and below the coupler, twice: small on the waveguide layer at
         the taper, large on the double-etch layer between the glue spots.
+    waveguide_label_size, doubleetch_label_size : float
+        Text sizes in um for the waveguide- and double-etch-layer copies.
+    waveguide_label_layer, doubleetch_label_layer, alignment_tick_layer : LayerSpec
+        Layers for the small taper label, large packaging label, and fiber-tip
+        alignment ticks.
+    alignment_tick_window_layer : LayerSpec or None
+        Optional layer for paired side windows along each 0.5 x 10 um
+        fiber-tip alignment tick.
+    alignment_tick_window_width, alignment_tick_window_length : float
+        Width and vertical length of each side window.
+    glue_layers : sequence of LayerSpec
+        Layers receiving the two 300 um-diameter glue circles. Use one layer
+        when the circles belong only to a coarse-write mask.
+    oxide_open_layer : LayerSpec or None
+        Layer for the tapered oxide-opening polygon. Set to ``None`` to omit
+        the primary oxide-opening pattern.
+    oxide_open_angle : float or None
+        Independent full taper angle in degrees for the oxide opening. ``None``
+        preserves the historical behavior of using ``tapered_fiber_angle``.
+    oxide_open_length : float
+        Longitudinal length in um of the Layer 14 tapered opening.
+    oxide_open_start_width : float
+        Transverse width in um at the primary tapered-slot start point.
+    oxide_open_start_at_taper_end : bool
+        When true, start the opening at the outer ``o2`` taper endpoint rather
+        than the historical center/S-bend-side ``o1`` endpoint.
+    oxide_open_start_offset : float
+        Additional outward distance from the selected primary start point.
+    oxide_open_duplicate_layer : LayerSpec or None
+        Optional layer receiving an independently configurable duplicate.
+    oxide_open_duplicate_angle, oxide_open_duplicate_length : float or None
+        Duplicate geometry. ``None`` inherits the primary angle or length.
+    oxide_open_duplicate_start_width : float or None
+        Duplicate start width. ``None`` inherits the primary start width.
+    oxide_open_duplicate_start_at_taper_end : bool or None
+        Duplicate start-point rule. ``None`` inherits the primary rule.
+    oxide_open_duplicate_start_offset : float or None
+        Duplicate outward start offset. ``None`` inherits the primary offset.
     """
     c = gf.Component()
+    if alignment_tick_window_width <= 0:
+        raise ValueError("alignment_tick_window_width must be positive")
+    if alignment_tick_window_length <= 0:
+        raise ValueError("alignment_tick_window_length must be positive")
 
     # Fiber taper.
     taper = c.add_ref(
@@ -242,8 +320,22 @@ def tapered_fiber_coupler(
                 (x1-d1, i*w/2-d2),
                 (x1-d1, i*w/2+d2),
             ],
-            layer=Layers.wg,
+            layer=alignment_tick_layer,
         )
+        if alignment_tick_window_layer is not None:
+            x_offset = d1 + alignment_tick_window_width / 2
+            for side in (-1, 1):
+                window = c.add_ref(
+                    gf.components.rectangle(
+                        size=(
+                            alignment_tick_window_width,
+                            alignment_tick_window_length,
+                        ),
+                        centered=True,
+                        layer=alignment_tick_window_layer,
+                    )
+                )
+                window.move((x1 + side * x_offset, i * w / 2))
 
     # Glue spots
     glue_spot_width = 300
@@ -252,7 +344,7 @@ def tapered_fiber_coupler(
     X = [glue_spot_offset, glue_spot_offset+500]
 
     for x in X:
-        for glue_layer in [Layers.wg_doubleetch, Layers.via]:
+        for glue_layer in glue_layers:
             c.add_ref(
                 gf.components.circle(
                     radius=glue_spot_width/2,
@@ -260,20 +352,86 @@ def tapered_fiber_coupler(
                 )
             ).move((x, 0))
 
-    # Open oxide
-    # x0 = taper.ports["o1"].center[0]
-    x0 = q2.center[0]
-    open_length = 2e3
-    open_width = open_length * np.tan(np.radians(tapered_fiber_angle*1))
-    c.add_polygon(
-        [
-            (x0+open_length, 2-open_width/2),
-            (x0, -1),
-            (x0, 1),
-            (x0+open_length, 2+open_width/2),
-        ],
-        layer=Layers.via,
-    )
+    # Open oxide: primary pattern plus an optional independent duplicate.
+    x0 = (
+        p.center[0] if oxide_open_start_at_taper_end else q2.center[0]
+    ) + oxide_open_start_offset
+    if oxide_open_length <= 0:
+        raise ValueError("oxide_open_length must be positive")
+    if oxide_open_start_width <= 0:
+        raise ValueError("oxide_open_start_width must be positive")
+    if oxide_open_angle is None:
+        oxide_open_angle = tapered_fiber_angle
+    if not 0 <= oxide_open_angle < 90:
+        raise ValueError("oxide_open_angle must satisfy 0 <= angle < 90 degrees")
+
+    def add_oxide_opening(layer, angle, length, start_x, start_width):
+        if length <= 0:
+            raise ValueError("oxide opening length must be positive")
+        if not 0 <= angle < 90:
+            raise ValueError(
+                "oxide opening angle must satisfy 0 <= angle < 90 degrees"
+            )
+        if start_width <= 0:
+            raise ValueError("oxide opening start width must be positive")
+        start_half_width = start_width / 2
+        open_width = length * np.tan(np.radians(angle))
+        c.add_polygon(
+            [
+                (start_x + length, 2 - open_width / 2),
+                (start_x, -start_half_width),
+                (start_x, start_half_width),
+                (start_x + length, 2 + open_width / 2),
+            ],
+            layer=layer,
+        )
+
+    if oxide_open_layer is not None:
+        add_oxide_opening(
+            oxide_open_layer,
+            float(oxide_open_angle),
+            float(oxide_open_length),
+            float(x0),
+            float(oxide_open_start_width),
+        )
+    if oxide_open_duplicate_layer is not None:
+        duplicate_angle = (
+            oxide_open_angle
+            if oxide_open_duplicate_angle is None
+            else oxide_open_duplicate_angle
+        )
+        duplicate_length = (
+            oxide_open_length
+            if oxide_open_duplicate_length is None
+            else oxide_open_duplicate_length
+        )
+        duplicate_start_width = (
+            oxide_open_start_width
+            if oxide_open_duplicate_start_width is None
+            else oxide_open_duplicate_start_width
+        )
+        duplicate_starts_at_taper_end = (
+            oxide_open_start_at_taper_end
+            if oxide_open_duplicate_start_at_taper_end is None
+            else oxide_open_duplicate_start_at_taper_end
+        )
+        duplicate_x0 = (
+            p.center[0]
+            if duplicate_starts_at_taper_end
+            else q2.center[0]
+        )
+        duplicate_x0 += (
+            oxide_open_start_offset
+            if oxide_open_duplicate_start_offset is None
+            else oxide_open_duplicate_start_offset
+        )
+        add_oxide_opening(
+            oxide_open_duplicate_layer,
+            float(duplicate_angle),
+            float(duplicate_length),
+            float(duplicate_x0),
+            float(duplicate_start_width),
+        )
 
     # Logos
     x = taper.ports["o2"].center[0] / 2
@@ -283,8 +441,8 @@ def tapered_fiber_coupler(
     # Text
     for x, layer, size in zip(
         [-20, glue_spot_offset+250],
-        [Layers.wg, Layers.wg_doubleetch],
-        [5, 20],
+        [waveguide_label_layer, doubleetch_label_layer],
+        [waveguide_label_size, doubleetch_label_size],
     ):
     # for x, layer, size in zip(
     #     [taper.ports["o1"].center[0]],
@@ -797,10 +955,24 @@ def tapered_fiber_inout(
     extra_rectangle_size=None,
     extra_rectangle_gap=100,
     extra_rectangle_layer=Layers.wg_doubleetch,
+    extra_rectangle_fill_layer=None,
+    extra_rectangle_margin=0.0,
+    extra_rectangle_margin_layer=None,
+    extra_rectangle_surround_slot_width=None,
+    tether_rectangle_slot_width=None,
+    tether_rectangle_slot_layer=Layers.wg_doubleetch,
+    tether_rectangle_slot_overlap=1.0,
+    tether_rectangle_slot_clearance=0.0,
+    tether_rectangle_slot_start_offset=0.0,
+    tether_rectangle_slot_tether_margin=None,
+    tether_rectangle_slot_transition_length=20.0,
+    tether_rectangle_slot_transition_points=32,
     s_bend_width=0.8,
     s_bend_taper_length=10,
+    s_bend_half_length=200,
     chip_length=5e3,
     tapered_fiber_angle=5,
+    flatten=True,
     **kwargs,
 ):
     """
@@ -817,18 +989,47 @@ def tapered_fiber_inout(
     If ``extra_rectangle_size`` is provided as ``(length, width)``, a rectangle
     is placed beyond each taper ``o2`` port. ``extra_rectangle_gap`` is the
     edge-to-edge distance from the taper endpoint to the nearest rectangle edge.
+    A positive ``extra_rectangle_margin`` adds a second, independent rectangle
+    enlarged by that amount on all four sides. It is placed on
+    ``extra_rectangle_margin_layer`` (or ``extra_rectangle_layer`` when none is
+    specified) and is not boolean-merged with the nominal rectangle.
+
+    If ``tether_rectangle_slot_width`` is provided, a slot on
+    ``tether_rectangle_slot_layer`` joins the far pad of each tether to the
+    nearest edge of its extra rectangle. ``tether_rectangle_slot_overlap``
+    extends the slot under both endpoints to avoid a lithographic seam, while
+    ``tether_rectangle_slot_clearance`` shortens it at both ends to enforce a
+    non-overlapping gap. ``tether_rectangle_slot_start_offset`` moves only the
+    tether-side endpoint farther toward the rectangle, which can make the slot
+    merge with an offset release halo. If
+    ``tether_rectangle_slot_tether_margin`` is provided, only the section next
+    to the tether is smoothly flared to the tether's actual transverse extent
+    plus that margin. ``tether_rectangle_slot_transition_length`` controls the
+    flare length; the remainder stays at ``tether_rectangle_slot_width``.
+    ``tether_rectangle_slot_transition_points`` controls curve sampling.
+    Overlap and clearance may be combined; their net endpoint extension is
+    ``overlap - clearance``.
 
     ``s_bend_width`` fixes the center S-bend body width. Short transitions of
     ``s_bend_taper_length`` connect the coupler ports to that width.
+    ``s_bend_half_length`` controls the horizontal placement of each taper
+    relative to the layout center; reducing it shortens the S-bend.
+
+    Set ``flatten`` false to retain the support rectangles and other child
+    geometry as separate GDS hierarchy objects. This is useful when multiple
+    raw mask sources share one layer but must not be geometrically merged.
     """
     c = gf.Component()
 
-    # taper_position = chip_length/2 - 1.5e3
-    taper_position = 200
+    if s_bend_half_length <= 0:
+        raise ValueError("s_bend_half_length must be positive")
+    taper_position = s_bend_half_length
 
     ports = []
     outer_ports = []
     taper_end_ports = []
+    tether_slot_lengths = []
+    tether_slot_transverse_extents = []
 
     for i in range(2):
         j = 2*i - 1
@@ -872,14 +1073,49 @@ def tapered_fiber_inout(
         add_to_component=c,
     )
 
+    # Preserve the exact taper/S-bend interfaces for downstream mask clipping.
+    # Each port orientation points from the taper into the center S-bend, so
+    # the taper-side half-plane is the opposite direction.
+    c.info["s_bend_connection_centers"] = [
+        [float(value) for value in port.center]
+        for port in ports
+    ]
+    c.info["s_bend_connection_orientations"] = [
+        float(port.orientation)
+        for port in ports
+    ]
+    c.info["taper_end_centers"] = [
+        [float(value) for value in port.center]
+        for port in taper_end_ports
+    ]
+    c.info["taper_end_orientations"] = [
+        float(port.orientation)
+        for port in taper_end_ports
+    ]
+    c.info["taper_end_widths"] = [
+        float(port.width)
+        for port in taper_end_ports
+    ]
+
     # Put the mechanical tethers at the two outer extremes of the pattern,
     # directly on the facet-side ends of the left and right edge couplers.
     if tether_spec is not None:
         for port in outer_ports:
-            tether = c.add_ref(tether_spec())
+            tether_component = tether_spec()
+            tether = c.add_ref(tether_component)
             # Keep this strict: the swept taper endpoint and the reshaped
             # tether face must have the same physical width.
             tether.connect("o1", port)
+            tether_length = float(
+                tether_component.info.get(
+                    "tether_length",
+                    tether_component.xsize,
+                )
+            )
+            tether_slot_lengths.append(tether_length)
+            tether_slot_transverse_extents.append(
+                (float(tether_component.ymin), float(tether_component.ymax))
+            )
 
     if extra_rectangle_size is not None:
         rectangle_length, rectangle_width = extra_rectangle_size
@@ -887,24 +1123,253 @@ def tapered_fiber_inout(
             raise ValueError("extra_rectangle_size values must be positive")
         if extra_rectangle_gap < 0:
             raise ValueError("extra_rectangle_gap must be non-negative")
+        if extra_rectangle_margin < 0:
+            raise ValueError("extra_rectangle_margin must be non-negative")
+        if (
+            extra_rectangle_surround_slot_width is not None
+            and extra_rectangle_surround_slot_width <= 0
+        ):
+            raise ValueError(
+                "extra_rectangle_surround_slot_width must be positive"
+            )
+        if tether_rectangle_slot_width is not None:
+            if tether_spec is None:
+                raise ValueError(
+                    "tether_rectangle_slot_width requires tether_spec"
+                )
+            if tether_rectangle_slot_width <= 0:
+                raise ValueError(
+                    "tether_rectangle_slot_width must be positive"
+                )
+            if tether_rectangle_slot_overlap < 0:
+                raise ValueError(
+                    "tether_rectangle_slot_overlap must be non-negative"
+                )
+            if tether_rectangle_slot_clearance < 0:
+                raise ValueError(
+                    "tether_rectangle_slot_clearance must be non-negative"
+                )
+            if tether_rectangle_slot_start_offset < 0:
+                raise ValueError(
+                    "tether_rectangle_slot_start_offset must be non-negative"
+                )
+            if (
+                tether_rectangle_slot_tether_margin is not None
+                and tether_rectangle_slot_tether_margin < 0
+            ):
+                raise ValueError(
+                    "tether_rectangle_slot_tether_margin must be non-negative"
+                )
+            if tether_rectangle_slot_transition_length <= 0:
+                raise ValueError(
+                    "tether_rectangle_slot_transition_length must be positive"
+                )
+            if tether_rectangle_slot_transition_points < 4:
+                raise ValueError(
+                    "tether_rectangle_slot_transition_points must be at least 4"
+                )
 
         distance_to_center = extra_rectangle_gap + rectangle_length / 2
-        for port in taper_end_ports:
+        for index, port in enumerate(taper_end_ports):
             angle = np.radians(port.orientation)
+            outward = np.array((np.cos(angle), np.sin(angle)))
             center = (
-                port.center[0] + distance_to_center * np.cos(angle),
-                port.center[1] + distance_to_center * np.sin(angle),
+                port.center[0] + distance_to_center * outward[0],
+                port.center[1] + distance_to_center * outward[1],
             )
-            rectangle = c.add_ref(
-                gf.components.rectangle(
-                    size=(rectangle_length, rectangle_width),
-                    centered=True,
-                    layer=extra_rectangle_layer,
+            if extra_rectangle_surround_slot_width is None:
+                rectangle = c.add_ref(
+                    gf.components.rectangle(
+                        size=(rectangle_length, rectangle_width),
+                        centered=True,
+                        layer=extra_rectangle_layer,
+                    )
                 )
-            )
-            rectangle.rotate(port.orientation)
-            rectangle.move(center)
+                rectangle.rotate(port.orientation)
+                rectangle.move(center)
+            else:
+                slot_width = extra_rectangle_surround_slot_width
+                local_bars = (
+                    (
+                        (rectangle_length + 2 * slot_width, slot_width),
+                        (0.0, rectangle_width / 2 + slot_width / 2),
+                    ),
+                    (
+                        (rectangle_length + 2 * slot_width, slot_width),
+                        (0.0, -rectangle_width / 2 - slot_width / 2),
+                    ),
+                    (
+                        (slot_width, rectangle_width),
+                        (rectangle_length / 2 + slot_width / 2, 0.0),
+                    ),
+                    (
+                        (slot_width, rectangle_width),
+                        (-rectangle_length / 2 - slot_width / 2, 0.0),
+                    ),
+                )
+                angle_degrees = float(port.orientation)
+                angle_radians = np.radians(angle_degrees)
+                rotation = np.array(
+                    [
+                        [np.cos(angle_radians), -np.sin(angle_radians)],
+                        [np.sin(angle_radians), np.cos(angle_radians)],
+                    ]
+                )
+                for bar_size, local_center in local_bars:
+                    bar_center = (
+                        np.asarray(center, dtype=float)
+                        + rotation @ np.asarray(local_center, dtype=float)
+                    )
+                    bar = c.add_ref(
+                        gf.components.rectangle(
+                            size=bar_size,
+                            centered=True,
+                            layer=extra_rectangle_layer,
+                        )
+                    )
+                    bar.rotate(angle_degrees)
+                    bar.move(tuple(float(value) for value in bar_center))
 
-    c.flatten()
+            if extra_rectangle_fill_layer is not None:
+                fill = c.add_ref(
+                    gf.components.rectangle(
+                        size=(rectangle_length, rectangle_width),
+                        centered=True,
+                        layer=extra_rectangle_fill_layer,
+                    )
+                )
+                fill.rotate(port.orientation)
+                fill.move(center)
+
+            if extra_rectangle_margin > 0:
+                margin_layer = (
+                    extra_rectangle_layer
+                    if extra_rectangle_margin_layer is None
+                    else extra_rectangle_margin_layer
+                )
+                surrounding_rectangle = c.add_ref(
+                    gf.components.rectangle(
+                        size=(
+                            rectangle_length + 2 * extra_rectangle_margin,
+                            rectangle_width + 2 * extra_rectangle_margin,
+                        ),
+                        centered=True,
+                        layer=margin_layer,
+                    )
+                )
+                surrounding_rectangle.rotate(port.orientation)
+                surrounding_rectangle.move(center)
+
+            if tether_rectangle_slot_width is not None:
+                tether_length = tether_slot_lengths[index]
+                slot_start = (
+                    tether_length
+                    - tether_rectangle_slot_overlap
+                    + tether_rectangle_slot_clearance
+                    + tether_rectangle_slot_start_offset
+                )
+                slot_end = (
+                    extra_rectangle_gap
+                    + tether_rectangle_slot_overlap
+                    - tether_rectangle_slot_clearance
+                )
+                slot_length = slot_end - slot_start
+                if slot_length <= 0:
+                    raise ValueError(
+                        "tether overlaps the extra rectangle; no positive slot "
+                        "length remains"
+                    )
+
+                port_center = np.asarray(port.center, dtype=float)
+                if tether_rectangle_slot_tether_margin is None:
+                    # Legacy constant-width slot.
+                    slot_center = (
+                        port_center
+                        + (slot_start + slot_end) / 2 * outward
+                    )
+                    slot = c.add_ref(
+                        gf.components.rectangle(
+                            size=(slot_length, tether_rectangle_slot_width),
+                            centered=True,
+                            layer=tether_rectangle_slot_layer,
+                        )
+                    )
+                    slot.rotate(port.orientation)
+                    slot.move(tuple(float(value) for value in slot_center))
+                else:
+                    # Local tether +y after reference.connect(). This preserves
+                    # the offset of asymmetric tether variants.
+                    transverse = np.array(
+                        (np.sin(angle), -np.cos(angle)),
+                        dtype=float,
+                    )
+                    tether_ymin, tether_ymax = (
+                        tether_slot_transverse_extents[index]
+                    )
+                    tether_ymin -= tether_rectangle_slot_tether_margin
+                    tether_ymax += tether_rectangle_slot_tether_margin
+                    half_width = tether_rectangle_slot_width / 2
+
+                    # Flare only beside the tether window. Smoothstep makes
+                    # the sidewalls tangent to both the broad tether opening
+                    # and the constant-width slot, removing the circled kink.
+                    transition_length = min(
+                        tether_rectangle_slot_transition_length,
+                        slot_length,
+                    )
+                    lower_curve = []
+                    upper_curve = []
+                    for u in np.linspace(
+                        0.0,
+                        1.0,
+                        tether_rectangle_slot_transition_points,
+                    ):
+                        blend = u * u * (3.0 - 2.0 * u)
+                        distance = slot_start + u * transition_length
+                        lower = tether_ymin + blend * (
+                            -half_width - tether_ymin
+                        )
+                        upper = tether_ymax + blend * (
+                            half_width - tether_ymax
+                        )
+                        lower_curve.append(
+                            port_center
+                            + distance * outward
+                            + lower * transverse
+                        )
+                        upper_curve.append(
+                            port_center
+                            + distance * outward
+                            + upper * transverse
+                        )
+
+                    # Continue horizontally at the selected slot width until
+                    # the support rectangle. Duplicate endpoints are harmless
+                    # and are removed when the component is flattened.
+                    end_lower = (
+                        port_center
+                        + slot_end * outward
+                        - half_width * transverse
+                    )
+                    end_upper = (
+                        port_center
+                        + slot_end * outward
+                        + half_width * transverse
+                    )
+                    slot_points = (
+                        lower_curve
+                        + [end_lower, end_upper]
+                        + list(reversed(upper_curve))
+                    )
+                    c.add_polygon(
+                        [
+                            tuple(float(value) for value in point)
+                            for point in slot_points
+                        ],
+                        layer=tether_rectangle_slot_layer,
+                    )
+
+    if flatten:
+        c.flatten()
 
     return c

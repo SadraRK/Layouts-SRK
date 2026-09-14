@@ -25,6 +25,8 @@ EULER_RATIO = 1.0
 NPOINTS = 720
 BUNDLE_GAP = 200
 BUNDLE_X_OFFSET = 100
+BUNDLE_COLUMN_GAP = 200
+BUNDLES_PER_ROW = 1
 
 
 def _resolve_widths(
@@ -32,6 +34,7 @@ def _resolve_widths(
     widths: tuple[float, ...] | None,
     width_start: float,
     width_step: float,
+    allow_duplicate_widths: bool = False,
 ) -> tuple[float, ...]:
     """Return custom widths or generate one width for each meander."""
     if n_meanders < 1:
@@ -51,7 +54,10 @@ def _resolve_widths(
         )
     if any(width <= 0 for width in resolved_widths):
         raise ValueError("all widths must be positive")
-    if len(set(resolved_widths)) != len(resolved_widths):
+    if (
+        not allow_duplicate_widths
+        and len(set(resolved_widths)) != len(resolved_widths)
+    ):
         raise ValueError("widths must be unique")
     return resolved_widths
 
@@ -362,6 +368,7 @@ def interleaved_euler_meander_bundle(
     add_labels: bool = True,
     label_size: float = 8,
     label_offset: float = 20,
+    allow_duplicate_widths: bool = False,
     layer=Layers.wg,
     label_layer=Layers.label,
 ) -> gf.Component:
@@ -371,7 +378,8 @@ def interleaved_euler_meander_bundle(
     ``target_length`` is the first device length, excluding only the two
     terminal vertical cleave straights. By default every width has that same
     length. A positive ``length_step`` or explicit ``length_offsets`` can make
-    later devices longer.
+    later devices longer. Set ``allow_duplicate_widths=True`` when multiple
+    length groups repeat the same width sweep inside one nested stack.
     For each waveguide, the radius alternates between its inside and outside
     values for exactly ``n_turns`` bends. The initial y offsets make
     corresponding turns concentric, so the waveguides interleave without
@@ -382,6 +390,7 @@ def interleaved_euler_meander_bundle(
         widths=widths,
         width_start=width_start,
         width_step=width_step,
+        allow_duplicate_widths=allow_duplicate_widths,
     )
     target_lengths = _resolve_meander_lengths(
         n_meanders=n_meanders,
@@ -486,8 +495,15 @@ def interleaved_euler_meander_bundle(
         references.append(reference)
 
         width_tag = f"{width:g}".replace(".", "p")
-        c.add_port(f"w{width_tag}_o1", port=reference.ports["o1"])
-        c.add_port(f"w{width_tag}_o2", port=reference.ports["o2"])
+        if allow_duplicate_widths:
+            length_tag = f"{individual_target_length / 1000:g}".replace(
+                ".", "p"
+            )
+            port_prefix = f"d{waveguide_index + 1}_L{length_tag}mm_w{width_tag}"
+        else:
+            port_prefix = f"w{width_tag}"
+        c.add_port(f"{port_prefix}_o1", port=reference.ports["o1"])
+        c.add_port(f"{port_prefix}_o2", port=reference.ports["o2"])
         generated_lengths.append(float(meander.info["total_length"]))
 
     if add_labels:
@@ -553,17 +569,27 @@ def interleaved_width_length_euler_meander_sweep(
     minimum_waveguide_gap: float = MINIMUM_WAVEGUIDE_GAP,
     bundle_gap: float = BUNDLE_GAP,
     bundle_x_offset: float = BUNDLE_X_OFFSET,
+    bundle_column_gap: float = BUNDLE_COLUMN_GAP,
+    bundles_per_row: int = BUNDLES_PER_ROW,
     euler_ratio: float = EULER_RATIO,
     npoints: int = NPOINTS,
     add_labels: bool = True,
     layer=Layers.wg,
     label_layer=Layers.label,
 ) -> gf.Component:
-    """Stack compact interleaved width bundles for several lengths."""
+    """Arrange compact interleaved width bundles in a configurable grid.
+
+    ``lengths`` is consumed row by row. ``bundles_per_row=2`` therefore pairs
+    the first two lengths in the first row and the next two in the second.
+    ``bundle_column_gap`` separates adjacent bundles, while
+    ``bundle_x_offset`` shifts each later row horizontally.
+    """
     if not lengths:
         raise ValueError("lengths must contain at least one value")
-    if bundle_gap < 0:
-        raise ValueError("bundle_gap must be non-negative")
+    if bundle_gap < 0 or bundle_column_gap < 0:
+        raise ValueError("bundle gaps must be non-negative")
+    if bundles_per_row < 1:
+        raise ValueError("bundles_per_row must be a positive integer")
     resolved_widths = _resolve_widths(
         n_meanders=n_meanders,
         widths=widths,
@@ -574,8 +600,17 @@ def interleaved_width_length_euler_meander_sweep(
     c = gf.Component()
     y_cursor = 0.0
     maximum_length_error = 0.0
+    x_cursor = 0.0
+    row_ymax = 0.0
+    bundle_grid_positions: list[list[int]] = []
 
     for length_index, length in enumerate(lengths):
+        row_index = length_index // bundles_per_row
+        column_index = length_index % bundles_per_row
+        if column_index == 0:
+            x_cursor = row_index * bundle_x_offset
+            row_ymax = y_cursor
+
         bundle = interleaved_euler_meander_bundle(
             target_length=length,
             n_meanders=n_meanders,
@@ -606,15 +641,21 @@ def interleaved_width_length_euler_meander_sweep(
         )
         reference.move(
             (
-                length_index * bundle_x_offset - float(reference.xmin),
+                x_cursor - float(reference.xmin),
                 y_cursor - float(reference.ymin),
             )
         )
+        bundle_grid_positions.append([row_index, column_index])
 
         length_tag = f"{length / 1000:g}".replace(".", "p")
         for port in reference.ports:
             c.add_port(f"L{length_tag}mm_{port.name}", port=port)
-        y_cursor = float(reference.ymax) + bundle_gap
+        x_cursor = float(reference.xmax) + bundle_column_gap
+        row_ymax = max(row_ymax, float(reference.ymax))
+        row_is_complete = column_index == bundles_per_row - 1
+        final_bundle = length_index == len(lengths) - 1
+        if row_is_complete or final_bundle:
+            y_cursor = row_ymax + bundle_gap
 
     c.info["device_count"] = len(lengths) * n_meanders
     c.info["lengths"] = list(lengths)
@@ -624,6 +665,10 @@ def interleaved_width_length_euler_meander_sweep(
         list(length_offsets) if length_offsets is not None else None
     )
     c.info["minimum_waveguide_gap"] = minimum_waveguide_gap
+    c.info["bundles_per_row"] = bundles_per_row
+    c.info["bundle_column_gap"] = bundle_column_gap
+    c.info["bundle_x_offset"] = bundle_x_offset
+    c.info["bundle_grid_positions"] = bundle_grid_positions
     c.info["radius_levels"] = [
         minimum_bend_radius + index * bend_radius_step
         for index in range(len(resolved_widths))

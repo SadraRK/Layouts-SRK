@@ -9,11 +9,16 @@ geometry. Port ``o1`` points right, allowing direct attachment with
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import gdsfactory as gf
 
-from extract_layer2_gdsfactory import read_layer_polygons
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from tapeout.yue.extract_layer2_gdsfactory import read_layer_polygons
 
 
 DEFAULT_SOURCE_GDS = (
@@ -209,6 +214,9 @@ def _tether_variant(
     component.info["connection_blend_length"] = float(
         blend_length if connection_width < PORT_WIDTH else 0.0
     )
+    # Use the final drawn extent, including any dilation for connection widths
+    # above the native 0.2 um. Slots can then terminate at the exact tether edge.
+    component.info["tether_length"] = float(component.xsize)
     return component
 
 

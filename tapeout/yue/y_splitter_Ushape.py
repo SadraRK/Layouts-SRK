@@ -1,16 +1,6 @@
 import gdsfactory as gf
 import numpy as np
-import warnings
-warnings.filterwarnings("ignore")
 gf.gpdk.PDK.activate()
-
-
-def strip_context_info(gds_path):
-    lib = gdstk.read_gds(gds_path)
-    context_cells = [c for c in lib.cells if c.name == "$$$CONTEXT_INFO$$$"]
-    if context_cells:
-        lib.remove(*context_cells)
-        lib.write_gds(gds_path)
 
 @gf.cell(check_instances=False)
 def dice_markers(
@@ -601,13 +591,21 @@ def y_splitter_connected(
     input_MZI.connect("o1",bend_in3.ports["o2"])
 
 
-    bend_MZI_seg_top1 = c << gf.components.bend_circular(
-        radius=radius0+gap+wg_width/2-delta/2+wgwe/2+wgwe_d, angle=-angle, cross_section=xs
+    bend_MZI_seg_top1 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0+gap+wg_width/2-delta/2+wgwe/2+wgwe_d,
+            angle=-angle,
+            cross_section=xs,
+        )
     )
     bend_MZI_seg_top1.connect("o1", input_MZI.ports["o3"])
     
-    bend_MZI_seg_bot1 = c << gf.components.bend_circular(
-        radius=radius0-gap-wg_width/2+delta/2-wgwe/2-wgwe_d, angle=-angle, cross_section=xs
+    bend_MZI_seg_bot1 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0-gap-wg_width/2+delta/2-wgwe/2-wgwe_d,
+            angle=-angle,
+            cross_section=xs,
+        )
     )
     bend_MZI_seg_bot1.connect("o1", input_MZI.ports["o4"])
 
@@ -693,13 +691,21 @@ def y_splitter_connected(
     MZI_wg_seg_bot2.connect("o1",MZI_bend_seg_bot1.ports["o2"])
 
 
-    MZI_bend_seg_top2 = c << gf.components.bend_circular(
-        radius=radius0-gap-wg_width/2+delta/2-wgwe/2, angle=-angle, cross_section=xs
+    MZI_bend_seg_top2 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0-gap-wg_width/2+delta/2-wgwe/2,
+            angle=-angle,
+            cross_section=xs,
+        )
     )
     MZI_bend_seg_top2.connect("o1", MZI_wg_seg_top2.ports["o2"])
     
-    MZI_bend_seg_bot2 = c << gf.components.bend_circular(
-        radius=radius0+gap+wg_width/2-delta/2+wgwe/2, angle=-angle, cross_section=xs
+    MZI_bend_seg_bot2 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0+gap+wg_width/2-delta/2+wgwe/2,
+            angle=-angle,
+            cross_section=xs,
+        )
     )
     MZI_bend_seg_bot2.connect("o1", MZI_wg_seg_bot2.ports["o2"])
 
@@ -939,18 +945,9 @@ top << dice_markers3
 top << dice_markers4
 
 
-import gdstk
-
 for port in top.ports:
     print(f"  {port.name}: center={port.center}, angle={port.orientation}")
 top.flatten()
 top.write_gds("y_splitter.gds")
 
-# lib = gdstk.read_gds("y_splitter.gds")
-# context_cells = [c for c in lib.cells if c.name == "$$$CONTEXT_INFO$$$"]
-# if context_cells:
-#     lib.remove(*context_cells)
-#     lib.write_gds("y_splitter.gds")  # overwrite with cleaned version
-
 top.show()
-
