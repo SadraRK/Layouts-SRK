@@ -296,7 +296,7 @@ if True:
                         racetrack,
                         length=3200,
                         radius=100,
-                        test_device_spec=dev_spec_,
+                        device_spec=dev_spec_,
                         deep_etch=deep_etch,
                         also_via=False,
                     ),

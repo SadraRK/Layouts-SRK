@@ -120,10 +120,10 @@ width_ring = 1.5
 width_coupler = 0.8
 gap = 0.5
 length_ring = 1000000
-length_contct_spiral = 100
+length_contact_spiral = 100
 
 ring = spirl.add_ref(
-    spiral_ring(width_ring = width_ring, length_contct_spiral=length_contct_spiral, 
+    spiral_ring(width_ring = width_ring, length_contact_spiral=length_contact_spiral, 
                 length_ring=length_ring)
 )
 

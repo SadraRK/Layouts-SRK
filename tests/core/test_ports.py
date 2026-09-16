@@ -5,7 +5,7 @@ functions (`flipped` / `rotated` / `copy` / `translated` / `measure` / `extend_t
 and `install()`, which attaches the helpers as methods on ``gf.Port`` itself.
 The method tests deliberately cover the three round-trips that silently
 demote a Port *subclass* (direct construction, component read-back, instance
-read-back) — the reason the methods are patched onto ``gf.Port`` instead.
+read-back) -- the reason the methods are patched onto ``gf.Port`` instead.
 """
 
 from functools import partial
@@ -566,3 +566,42 @@ class TestInstalledMethods:
         p = Port((0, 0), 0)
         assert p.flipped().orientation == pytest.approx(180)
         assert p.copy(width=2.0).width == pytest.approx(2.0)
+
+
+class TestBendIntoAPlainComponent:
+    """A bend drawn into a component nothing else flushes."""
+
+    def test_the_bend_is_drawn_without_a_cell_decorator(self, subtests):
+        """``add_ref_off_grid`` leaves a pending vinst, so an unwrapped target must be flushed.
+
+        Only the ``@gf.cell`` decorator, ``write``, ``flatten`` and ``KCLayout.write`` insert
+        vinsts, so a bare component would otherwise carry the bend as a gap while the port
+        still reported the full arc.
+        """
+        import klayout.db as kdb
+
+        def area(c):
+            li = c.kdb_cell.layout().layer(Layers.wg.layer, Layers.wg.datatype)
+            return kdb.Region(c.kdb_cell.begin_shapes_rec(li)).merged().area() * 1e-6
+
+        def draw(c):
+            p = Port((0, 0), 0, width=0.8, layer=Layers.wg)
+            return p.bend_by(90, bend=50, add_to_component=c)
+
+        bare = gf.Component()
+        end = draw(bare)
+
+        @gf.cell
+        def celled():
+            c = gf.Component()
+            draw(c)
+            return c
+
+        with subtests.test("the bare component carries the same metal as a celled one"):
+            assert area(bare) == pytest.approx(area(celled()), rel=1e-9)
+
+        with subtests.test("and it is not empty, so the comparison means something"):
+            assert area(bare) > 0
+
+        with subtests.test("the reported pathlength matches the drawn arc"):
+            assert end.pathlength == pytest.approx(area(bare) / 0.8, rel=1e-3)

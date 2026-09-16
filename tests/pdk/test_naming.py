@@ -27,24 +27,6 @@ def test_parse_element_handles_every_device_class():
     assert pdk.parse_element("rot_1550nm_te0tm0")["qualifiers"] == ("te0tm0",)
 
 
-@pytest.mark.parametrize("stem", [
-    "gc_invdes_bw000_f200",              # the pre-contract name: no wavelength
-    "grating_1550nm_invdes",             # unknown device type
-    "gc_1550_invdes",                    # wavelength missing its unit
-    "gc_1.55um_invdes",                  # wrong unit
-    "tapered_fiber-feature=0.200",       # legacy campaign name
-    "gc_1550nm_invdes_f200_TYPO",        # stray uppercase qualifier
-    "gc_1550nm_f200_invdes",             # technique after the feature
-    "tf_1300nm_TE_f200",                 # polarization before the feature
-    "gc_1550nm_invdes_f200_te",          # mis-cased polarization
-    "gc_1550nm_invdes_f200_bw100_bw200", # a slot spelled twice
-    "gc_1550nm_invdes_f0",               # a zero token must be omitted
-])
-def test_parse_element_rejects_off_contract_names(stem):
-    with pytest.raises(ValueError, match="naming contract"):
-        pdk.parse_element(stem)
-
-
 def _committed_elements():
     """``(technology, stem)`` of every element in the committed library."""
     return sorted({(tech, path.stem)

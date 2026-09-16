@@ -6,8 +6,8 @@ are written inside backtick-delimited LaTeX regions (see ``text``); outside them
 ``_ ^ { }`` are literal. Supports a-z, A-Z, 0-9, and common punctuation/symbols:
   + - = * / \ ^ ~ _ . , : ; ' " ! ? | ( ) [ ] { } < > @ # $ %
 The @ # $ % characters are rendered as directional arrows (right, left, up,
-down triangles). The backtick is reserved as the LaTeX-region toggle and is not
-drawable as a literal glyph.
+down triangles). The backtick toggles the LaTeX region and is consumed there,
+so it draws only where it lands inside a sub/superscript target.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def _add_geom(component: Component, geom, x_off: float, y_off: float, layer_idx:
 def _char_polys(
     c: str, thick: float, height: float, width: float, cut: float | bool = True,
 ) -> list[Polygon]:
-    """Return polygon point-lists for a single character at unit position."""
+    """Shapely polygons for a single character at unit position."""
     bot = thick / 2
     mid = height / 2
     top = height - thick / 2
@@ -477,7 +477,7 @@ def _char_polys(
         geoms.append(_rect(width / 2 - thick / 2, 0, width / 2 + thick / 2, thick))
 
     elif c == "?":
-        # Top hook curving into a centred stem, with a dot beneath.
+        # Top hook curving into a centered stem, with a dot beneath.
         p = [
             (left, top - 2 * chamfer), (left, top - chamfer), (left + chamfer, top),
             (right - chamfer, top), (right, top - chamfer), (right, mid + chamfer),
@@ -529,16 +529,6 @@ def _char_polys(
         ]
         geoms.append(_thicken(p, thick))
 
-    # elif c == "&":
-    #     # Ampersand: upper loop with a tail sweeping to the lower right.
-    #     p = [
-    #         (right, bot), (left + chamfer, mid + chamfer), (left, top - 2 * chamfer),
-    #         (left + chamfer, top), (width / 2 - chamfer, top), (width / 2, top - chamfer),
-    #         (width / 2 - chamfer, mid + chamfer), (left + chamfer, bot + chamfer),
-    #         (left + 2 * chamfer, bot), (right - chamfer, mid),
-    #     ]
-    #     geoms.append(_thicken(p, thick))
-
     elif c == "_":
         # Underscore: a low horizontal bar on the baseline.
         geoms.append(_rect(0, 0, width, thick))
@@ -546,23 +536,23 @@ def _char_polys(
     return [g for g in geoms if not g.is_empty]
 
 
-def _emit_char(line_c, ch, x, metrics, layer_idx, dbu, scale=1.0, y_off=0.0):
-    """Draw one glyph at (x, y_off), scaled by *scale*; return the advanced x cursor.
+def _emit_char(glyphs, ch, x, metrics, scale=1.0, y_off=0.0):
+    """Collect one glyph at (x, y_off), scaled by *scale*; return the advanced x cursor.
 
-    *metrics* is the ``(thick, height, width, space)`` tuple for the full-size
-    font. Letters/most punctuation are built tall then squished vertically by
-    *stretch*; the arrow/symbol set keeps its natural height.
+    Each glyph is appended as a ``(geometry, x, y, y_scale)`` tuple for `_add_geom`,
+    so a whole line can be placed once its width is known. *metrics* is the
+    ``(thick, height, width, space)`` tuple for the full-size font. Letters/most
+    punctuation are built tall then squished vertically by *stretch*; the
+    arrow/symbol set keeps its natural height.
     """
     thick, height, width, space = metrics
     stretch = .6
     if ch not in "@#$%^&*_+-=~<>":
         geoms = _char_polys(ch, thick * scale, height * scale / stretch, width * scale)
-        for geom in geoms:
-            _add_geom(line_c, geom, x, y_off, layer_idx, dbu, y_scale=stretch)
+        glyphs += [(geom, x, y_off, stretch) for geom in geoms]
     else:
         geoms = _char_polys(ch, thick * scale, height * scale, width * scale)
-        for geom in geoms:
-            _add_geom(line_c, geom, x, y_off, layer_idx, dbu)
+        glyphs += [(geom, x, y_off, 1.0) for geom in geoms]
     if not geoms and not ch.isspace():
         warnings.warn(f"text: no glyph for {ch!r}; it is drawn as blank space")
     return x + width * scale + space
@@ -582,7 +572,7 @@ def text(
     multiline text.
 
     Subscript / superscript use a LaTeX region delimited by backticks. Outside
-    backticks every character — including ``_ ^ { }`` — is literal, so names and
+    backticks every character -- including ``_ ^ { }`` -- is literal, so names and
     dates like ``"2022_11_30"`` render verbatim. Inside a ``` `...` ``` region,
     ``_`` and ``^`` mark subscript / superscript: ``_x`` / ``^x`` for a single
     character and ``_{...}`` / ``^{...}`` for a multi-character span. Examples::
@@ -591,8 +581,9 @@ def text(
         "`n_{eff}` = 2.1"  -> n + eff(subscript) + " = 2.1"
         "`10^{-3}, C_2`"   -> 10 + -3(super), C + 2(sub)
 
-    A backtick is purely the toggle and is never drawn; a region left open at a
-    line break is closed implicitly. Sub/superscripts are scaled by
+    A backtick is consumed as the toggle rather than drawn, except inside a
+    sub/superscript target, where it is an ordinary glyph (``` `_` ```); a region
+    left open at a line break is closed implicitly. Sub/superscripts are scaled by
     ``_SCRIPT_SCALE`` (subscript on the baseline, superscript at the top).
 
     Parameters
@@ -600,7 +591,7 @@ def text(
     text : str
         String to render.
     size : float
-        Character height in um.
+        Character height in microns.
     position : (float, float)
         (x, y) anchor position.
     justify : str
@@ -615,14 +606,17 @@ def text(
     line_height = height + 2 * thick
     metrics = (thick, height, width, space)
 
+    justify = justify.lower()
+    if justify not in ("left", "center", "right"):
+        raise ValueError(f"text: justify must be 'left', 'center' or 'right', got {justify!r}")
+
     c = gf.Component()
     layer_idx = gf.get_layer(layer)
     dbu = c.kcl.dbu
     lines = text.split("\n")
-    refs = []
 
     for line_idx, line in enumerate(lines):
-        line_c = gf.Component()
+        glyphs = []
         x = 0.0
         i = 0
         n = len(line)
@@ -655,27 +649,20 @@ def text(
                     if t == " ":
                         x += (width + space) * _SCRIPT_SCALE
                     else:
-                        x = _emit_char(line_c, t, x, metrics, layer_idx, dbu,
+                        x = _emit_char(glyphs, t, x, metrics,
                                        scale=_SCRIPT_SCALE, y_off=y_off)
                 continue
             # full-size glyph (literal mode, or a non-script char inside a region)
-            x = _emit_char(line_c, ch, x, metrics, layer_idx, dbu)
+            x = _emit_char(glyphs, ch, x, metrics)
             i += 1
 
         line_width = x - space if x > 0 else 0.0
-        ref = c.add_ref(line_c)
-        ref.move((0, -line_idx * line_height))
-        refs.append((ref, line_width))
+        dx = {"left": 0.0, "center": -line_width / 2, "right": -line_width}[justify]
+        dy = -line_idx * line_height
+        for geom, gx, gy, y_scale in glyphs:
+            _add_geom(c, geom, gx + dx, gy + dy, layer_idx, dbu, y_scale=y_scale)
 
-    justify = justify.lower()
-    if justify not in ("left", "center", "right"):
-        raise ValueError(f"text: justify must be 'left', 'center' or 'right', got {justify!r}")
-    for ref, line_width in refs:
-        if justify == "center":
-            ref.move((-line_width / 2, 0))
-        elif justify == "right":
-            ref.move((-line_width, 0))
-
-    c.move(position)
-    c.flatten()
+    # Snap the anchor once, so the whole string shifts by a whole number of dbu.
+    c.transform(kdb.DTrans(float(position[0]), float(position[1])).to_itype(dbu))
+    c.flatten()  # Merges the overlapping strokes of each glyph into one polygon.
     return c

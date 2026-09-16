@@ -7,7 +7,7 @@ gaps, so the RF port naming carries over unchanged: ``rf1``/``rf2`` terminate
 an electrode and ``wg1``..``wg4`` (with the ``ll``/``ul``/``lr``/``ur``
 aliases) only mark where a waveguide attaches.  Composite pieces take
 ``coupler_spec``/``crossing_spec``/``coplanar_spec`` factories in the
-package's ``*_spec`` convention, customised with :func:`functools.partial`.
+package's ``*_spec`` convention, customized with :func:`functools.partial`.
 
 Woven assemblies built on these live in :mod:`layout.electrooptics.weaving`.
 """
@@ -18,11 +18,10 @@ import gdsfactory as gf
 from gdsfactory import logger
 
 from layout.devices.couplers import crossing, directional_coupler
-from layout.electrooptics.rf import coplanar
+from layout.electrooptics.rf import coplanar, get_electrode_length
 from layout.core.routing import connect_intersection
 
-# Port helpers (extend, bend_*, flipped, copy, translated, ...) are methods on
-# every gf.Port — installed by importing layout.core; see layout.core.ports.
+# Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
 
 
 @gf.cell(check_instances="ignore")
@@ -31,15 +30,15 @@ def am_bent(
     coupler_spec2=directional_coupler,
     coplanar_spec=coplanar,
 ):
-    """Folded amplitude modulator: two arm pairs sharing one coplanar electrode.
+    """Folded amplitude modulator: a driven arm pair and the return pair above it.
 
-    Light runs east through the lower arm pair, folds back at the far end of
-    the electrode and returns west through the upper pair, so both passes see
-    the same drive.  A directional coupler closes each pair at the west face,
-    where all four optical ports sit, numbered ``o1``..``o4`` up the west face:
-    ``o3``/``o4`` on the upper (``coupler_spec``) coupler and ``o1``/``o2`` on the
-    lower (``coupler_spec2``) one, alongside
-    the electrode's ``rf1``/``rf2``.  Passing
+    Light runs east through the lower arm pair, down the electrode's two
+    signal-ground gaps, then folds back and returns west through the upper pair,
+    which sits clear of the ground planes and is undriven.  A directional coupler
+    closes each pair at the west face, where all four optical ports sit, numbered
+    ``o1``..``o4`` up that face: ``o3``/``o4`` on the upper (``coupler_spec``)
+    coupler and ``o1``/``o2`` on the lower (``coupler_spec2``) one, alongside the
+    electrode's ``rf1``/``rf2``.  Passing
     :func:`layout.electrooptics.weaving.recycler` as ``coupler_spec2`` swaps a
     recycling loop in for the lower coupler.
     """
@@ -120,7 +119,11 @@ def pm_pm(**kwargs):
 
 
 def _draw_recycling_delay(component, dc1, dc2, recycling_length, width, layer):
-    """Fold a delay arm of *recycling_length* between two couplers, returning its length."""
+    """Fold a delay arm between two couplers, returning its drawn length.
+
+    ``recycling_length`` sets how far out the fold reaches; the arm that comes
+    back is that much less the fixed overhead of the entry and return bends.
+    """
     delay_bend = partial(gf.components.bend_circular, radius=100)
     delay1 = dc1.ports["o3"].bend_north(add_to_component=component, bend=delay_bend)
     delay2 = dc2.ports["o2"].bend_north(add_to_component=component, bend=delay_bend)
@@ -158,8 +161,6 @@ def am_pm_pm(
     am_unbalance=216-40,
     pad_pitch=1.35e3,
     recycling_length=2.8e3,
-    reverse=False,
-    time_trap=False,
 ):
     r"""Time-lens modulator: an amplitude section feeding two phase modulators.
 
@@ -168,37 +169,35 @@ def am_pm_pm(
     together so light traverses both electrodes.  ``am_length`` prepends an
     amplitude section on the upper electrode, with ``am_unbalance`` of extra
     path woven into its upper arm; ``am_length=0`` degenerates to the plain
-    two-modulator device (:func:`pm_pm`) and forces ``recycling_length=0``.  A
-    non-zero ``recycling_length`` builds the delay loop that returns unused
-    amplitude-section light, adding the loop's ``o0``/``o1`` free ports and its
-    ``o3`` dump.
+    two-modulator device (:func:`pm_pm`) and forces ``recycling_length=0``.  The
+    couplers that close the amplitude section belong to the delay loop, so a
+    non-zero ``recycling_length`` is what builds both: the loop returns unused
+    amplitude-section light and adds its ``o5``/``o6`` free ports and ``o3``
+    dump, while ``recycling_length=0`` beside an amplitude section leaves that
+    section's arms open-ended.
 
-    ``IN``/``o1`` and ``o2`` are the through path and ``o4`` is a second input
-    on the upper electrode.  ``reverse`` swaps the ``sides`` lists
-    handed to the two electrodes, of which :func:`layout.electrooptics.rf.coplanar`
-    reads only the signs; ``time_trap`` is unused.
+    ``o2`` is the through output; with the loop, ``o5``/``o6`` are its free ends
+    and ``o3`` its dump.  ``o4`` sits on drawn waveguide, exported for the scripts
+    that route to it, as does ``o1`` where there is an amplitude section --
+    ``am_length=0`` leaves that arm looped back and publishes no ``o1``.
+    ``rf1``/``rf2`` drive the upper electrode and ``rf3``/``rf4`` the lower.
     """
     if am_length == 0:
         recycling_length = 0
 
     c = gf.Component()
 
-    # Electrode span the crossing and recycling couplers are placed against.
-    length = 3e4
+    cpw = coplanar_spec()
 
-    if reverse:
-        cpw1 = coplanar_spec(sides=[-1, 2])
-        cpw2 = coplanar_spec(sides=[-2, 1])
-    else:
-        cpw1 = coplanar_spec(sides=[-2, 1])
-        cpw2 = coplanar_spec(sides=[-1, 2])
+    # Electrode span the crossing and recycling couplers are placed against.
+    length = get_electrode_length(cpw)
 
     # Start the euler bend towards the crossing sooner for compactness
     X_inset = 0
 
-    pm1 = c.add_ref(cpw1).move((0, pad_pitch/2))
+    pm1 = c.add_ref(cpw).move((0, pad_pitch/2))
     X =   c.add_ref(crossing_spec()).move((length/2 + 280 + X_inset - 20, 0))
-    pm2 = c.add_ref(cpw2).move((0, -pad_pitch/2))
+    pm2 = c.add_ref(cpw).move((0, -pad_pitch/2))
 
     arm_layer = pm1.ports["wg4"].layer
 
@@ -210,14 +209,10 @@ def am_pm_pm(
     connect_intersection(c, pm2.ports["wg2"].flipped(), c2wg4.flipped(), routing_width=2)
     connect_intersection(c, pm2.ports["wg1"].flipped(), pm2.ports["wg3"].flipped(), routing_width=2)
 
-    x_pl = [332.4395357865089,]
-
-    x_pl.append(connect_intersection(c, pm1.ports["wg4"], X.ports["o1"].flipped()))
+    connect_intersection(c, pm1.ports["wg4"], X.ports["o1"].flipped())
     connect_intersection(c, X.ports["o3"], c2wg4)
-    x_pl.append(connect_intersection(c, X.ports["o2"], c1wg3))
+    connect_intersection(c, X.ports["o2"], c1wg3)
     connect_intersection(c, X.ports["o4"], pm2.ports["wg3"])
-
-    logger.debug("crossing pl={} sum={}", x_pl, np.sum(x_pl))
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
@@ -226,6 +221,10 @@ def am_pm_pm(
     # Main output
     p2 = pm2.ports["wg1"]
     c.add_port("o2", port=p2)
+
+    for i, pm in enumerate((pm1, pm2)):
+        for j in (1, 2):
+            c.add_port(f"rf{2*i + j}", port=pm.ports[f"rf{j}"])
 
     if am_length == 0:
         # Top PM arms
@@ -295,8 +294,8 @@ def am_pm_pm(
             connect_intersection(c, p3, dc0.ports["o2"], bend=connect_bend)
             connect_intersection(c, p1, dc0.ports["o1"], bend=connect_bend)
 
-            c.add_port("o1", port=dc0.ports["o4"])
-            c.add_port("o0", port=dc0.ports["o3"])
+            c.add_port("o5", port=dc0.ports["o4"])
+            c.add_port("o6", port=dc0.ports["o3"])
 
             # AM connections 2
             connect_intersection(c, am_lr.flipped(), dc1.ports["o2"], bend=connect_bend)
@@ -346,9 +345,7 @@ def am_pm_pm(
             connect_intersection(c, bypass.flipped(), dump_out)
             dump_out = dump_out.flipped()
             c.add_port("o3", port=dump_out)
-            c.add_port("IN", port=pm1.ports["wg1"])
-        else:
-            c.add_port("o1", port=pm1.ports["wg1"])
-            c.add_port("IN", port=pm1.ports["wg1"])
+
+        c.add_port("o1", port=pm1.ports["wg1"])
 
     return c

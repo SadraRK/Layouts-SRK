@@ -34,6 +34,8 @@ Supports the following 'methods' of connection (which sometimes fall back to eac
 import gdsfactory as gf
 from layout.core.routing import connect
 
+gf.gpdk.PDK.activate()   # gdsfactory resolves layers through the active PDK
+
 c = gf.Component()
 
 # Add device references, these contain port information.
@@ -49,6 +51,8 @@ Bend radius and other customizations can be specified by passing additional keyw
 ```python
 import gdsfactory as gf
 from layout.core.ports import Port
+
+gf.gpdk.PDK.activate()
 
 p = Port(name="o1", center=(0, 0), width=0.5, orientation=0, layer=(1, 0))
 
@@ -97,7 +101,7 @@ wafer.place("YFA", sites)                     # many positions
 for site, focus in zip(sites, focuses):
     wafer.place("WG", site, focus=focus)      # ... which is a focus-exposure matrix
 
-wafer.plot()                                  # coloured by layer, faded by dose within it
+wafer.plot()                                  # colored by layer, faded by dose within it
 wafer.plot(layer="wg")                        # ... or one layer at a time; drawn like the
                                               #     reticle, so the two read side by side
 wafer.write_gds("gds/2608_harq_wafer.gds")    # a subcell per layer, plus wafer and clearance

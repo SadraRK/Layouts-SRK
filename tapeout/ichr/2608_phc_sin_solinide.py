@@ -17,7 +17,7 @@ from layout.coupling.grating import grating, grating_loopback
 from layout.core.text import text
 from layout.core.logos import get_harq
 
-from layout.resonators.phc import cavity_bank, edge_cavity, get_modified_cavity
+from layout.resonators.phc import cavity_bank, edge_cavity, get_modified_cavity, cavity_resolution_test
 
 from cavitypipeline.cavity import Cavity #, Cavity_Tidy
 
@@ -129,63 +129,9 @@ if __name__ == "__main__":
             )
         ).rotate(90).move((50 + i*100, 140))
 
-    # X
-    I = np.arange(6)
-    X = I * 10 + 10
-    W = [.3, .4, .5, .6, .7, .8]
-
-    # Y
-    J = np.arange(18)
-    Y = J * 10 + 15
-    G = J * .02
-
-    # Test 45 um long?
-    dh = .02
-    H = np.arange(dh, .4+dh, dh)
-
-    layer = (2, 1)
-    z = 100
-
-    for i, x, w in zip(I, X, W):
-        # for j, y, g in zip(J, Y, G):
-            j = 0
-            jj = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[j % 26]
-            code = f"w={w:.2f}"
-
-            cav, xx = get_cavity_res_test(
-                H, w, G, name=code, layer=layer # {name}
-            )
-            tg = 3.
-            tl = .5
-            tw = 0.2
-            iii = 0
-            jjj = 0
-            for xxx in xx:
-                for s in [-1,]:
-                    cav.add_polygon(
-                        [
-                            [xxx-tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg+tl)],
-                            [xxx-tw/2, s*(tg+tl)]
-                        ],
-                        layer=layer
-                    )
-                    if iii % 2 == 0:
-                        cav.add_ref(
-                            text(str(jjj), size=2, layer=layer, justify="center")
-                        ).move((xxx, -6))
-                        jjj += 1
-                    iii += 1
-
-            fin.add_ref(cav).move((float(z), float(x)))
-
-            # convert to alpha labels for readability
-
-            fin.add_ref(
-                text(code, size=2, layer=layer, justify="center")
-            # ).move((float(x + xx[-1])+1, float(y)-4))
-            ).move((z-10, float(x)-1))
+    fin.add_ref(
+        cavity_resolution_test()
+    )
 
     # Chip outline
     fin.add_ref(
