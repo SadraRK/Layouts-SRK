@@ -1,8 +1,22 @@
 r"""
-Racetrack resonators and the pulley coupler they are side-coupled through.
+Ring and racetrack resonators, plus the pulley coupler and strip primitives they
+are built from.
 
 `racetrack` is the entry point: an Euler-bend racetrack (`nonuniform_ring_racetrack_v4`)
 cut to a target round-trip length and side-coupled through a `coupler_pulley` bend.
+`ring_point` is a plain circular ring with a straight bus, and `spiral_ring` closes two
+spirals into one long loop.
+
+**Length bookkeeping.**  A ring has no through path, so the two channels of
+:mod:`layout.core.ports` split cleanly here.  The drawn round-trip length of a ring
+lives on ``component.info["length"]``; ``port.info["pathlength"]`` carries accumulated
+drawn length along a *chain* of ports and is stamped only by the strip-like primitives
+(`path`, `coupler_pulley`, the bus of `ring_point`) and by `test_multiple`.
+
+**Port naming.**  The bus ports of a resonator are the package's routable ``o1``/``o2``.
+Every other port here — ``l``/``r``/``u``/``d``, ``center_up``/``center_down``,
+``base``, ``gap_center`` — is a *placement helper*: nothing is drawn at it, it is there
+to hang a coupler, an electrode or a mask off, and it stays at pathlength 0.
 `cascade` links several copies of a device end to end along the arm.
 
 **Length bookkeeping.**  A racetrack has no through path, so the two channels of
@@ -27,15 +41,60 @@ from gdsfactory.typings import ComponentFactory, LayerSpec
 
 from layout.core.constants import c0, n_group_ln
 from layout.core.layers import Layers
-from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
+from layout.core.routing import connect, connect_intersection  # extend/bend_* are gf.Port methods
 
 
-# Euler bend ``p``: fraction of the bend spent on the clothoid.
-Euler_ratio = 0.5
+# Racetrack defaults, in microns.
+RT_radius = 150       # Euler bend radius of the ring and of its pulley coupler.
+RT_wg_ring3 = 1.2     # Waveguide width through the bends.
+RT_wg_ring4 = 2.0     # Waveguide width along the straight arms.
+Euler_ratio = 0.5     # Euler bend ``p``: fraction of the bend spent on the clothoid.
+wg_pulley_bus = 0.8   # Bus waveguide width of the pulley coupler.
 
 # Ring whose optical FSR matches the RF drive FSR, from FSR = c0 / (n_g L).
 NL_RFFSR0 = 30.7 * 1.01     # Target FSR, GHz.
 NL_Matchpath = c0 / n_group_ln / ((NL_RFFSR0) * 1e9) * 1e6  # Matched round-trip length, um.
+
+
+# Helper functions converted from PHIDL to gdsfactory
+
+@gf.cell
+def path(width: float = 1, length: float = 10, layer=Layers.wg, orientation: int = 0):
+    """Rectangular waveguide strip of *length* along *orientation* (0 or 90 deg).
+
+    The two end ports (``l``/``r`` horizontal, ``d``/``u`` vertical) terminate the strip
+    and report its length as their pathlength. The transverse pair face across the strip
+    and are given ``width=length`` so they span its whole side — placement helpers for
+    butting something up against the strip, not waveguide ports.
+    """
+    if orientation not in (0, 90):
+        raise ValueError(f"path: orientation must be 0 or 90, got {orientation!r}")
+
+    c = gf.Component()
+
+    # Create rectangle
+    c.add_polygon([(0, 0), (length, 0), (length, width), (0, width)], layer=layer)
+
+    if orientation == 90:
+        c.add_port(name='d', center=[0, width/2], width=width, orientation=180, layer=layer)
+        c.add_port(name='u', center=[length, width/2], width=width, orientation=0, layer=layer)
+        c.add_port(name='l', center=[length/2, width], width=length, orientation=90, layer=layer)
+        c.add_port(name='r', center=[length/2, 0], width=length, orientation=-90, layer=layer)
+        c.rotate(angle=90, center=[0, 0])
+        ends = ('d', 'u')
+    else:
+        c.add_port(name='l', center=[0, width/2], width=width, orientation=180, layer=layer)
+        c.add_port(name='r', center=[length, width/2], width=width, orientation=0, layer=layer)
+        c.add_port(name='u', center=[length/2, width], width=length, orientation=90, layer=layer)
+        c.add_port(name='d', center=[length/2, 0], width=length, orientation=-90, layer=layer)
+        ends = ('l', 'r')
+
+    # The two end ports terminate the strip; the transverse ports are
+    # placement helpers and stay at pathlength 0.
+    for name in ends:
+        c.ports[name].info["pathlength"] = float(length)
+
+    return c
 
 
 @gf.cell
@@ -363,28 +422,30 @@ def racetrack(
 
     c = gf.Component()
 
+    RT_radius = radius
+
     if length is None:
         length = NL_Matchpath
 
     # AsymAM
-    coupler_angle=coupler_length/radius/pi*180 #Coupling angle is defined by half
+    coupler_angle=coupler_length/RT_radius/pi*180 #Coupling angle is defined by half
     ring_y_len1=0
-    init_ring_x_len1=(length-ring_y_len1*2-radius*2*pi)/2
+    init_ring_x_len1=(length-ring_y_len1*2-RT_radius*2*pi)/2
 
     # Each 180 deg euler bend runs long by this much versus the pi*R assumed above.
     euler_excess = float(
         gf.components.bend_euler_all_angle(
-            angle=180, radius=radius, p=Euler_ratio
+            angle=180, radius=RT_radius, p=Euler_ratio
         ).info["length"]
-    ) - pi * radius
-    init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * radius + 4 * taper_length
+    ) - pi * RT_radius
+    init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taper_length
     path_diff = length - init_ring_path_length
     ring_x_len1 = init_ring_x_len1 + path_diff / 2 - euler_excess
 
     if ring_x_len1 < 0:
         raise ValueError(
             f"racetrack: ring_x_len1={ring_x_len1:.4f} < 0, length={length:.4f}, "
-            f"taper_length={taper_length:.4f}, radius={radius:.4f}"
+            f"taper_length={taper_length:.4f}, radius={RT_radius:.4f}"
         )
 
     logger.debug(
@@ -397,7 +458,7 @@ def racetrack(
         arm_width=arm_width,
         ring_x_len=ring_x_len1,
         taper_length=taper_length,
-        radius=radius,
+        radius=RT_radius,
         layer=layer,
         p=Euler_ratio,
         device_spec=device_spec,
@@ -408,7 +469,7 @@ def racetrack(
     # Create pulley coupler
     coupler = coupler_pulley(
         width=bus_width,
-        radius=radius,
+        radius=RT_radius,
         angle=coupler_angle,
         gap=0,
         layer=layer,
@@ -442,5 +503,291 @@ def racetrack(
                     layer=etch_layer
                 )
             ).move((ring1_ref.center[0] + shift, ring1_ref.center[1]))
+
+    return c
+
+
+@gf.cell
+def ring_point(
+    width: float = 1.5,
+    radius: float = 150,
+    gap: float = 0.7,
+    bus_width: float = 0.8,
+    bus_length: float = 150,
+    bus_x_offset: float = 0,
+    metal: float = 0,
+    metal_angle: float = 360,
+    metal_width: float = 0.5,
+):
+    r"""Circular ring of *radius* point-coupled across *gap* to a straight bus running
+    north-south down its west side, with bus ports ``o1`` (north) and ``o2`` (south).
+    ``bus_x_offset`` translates only the bus waveguide in x; components routed
+    to its ports follow the shift while the circular ring remains fixed.
+
+    *metal* optionally adds an electrode over *metal_angle* degrees of the ring: a
+    positive value draws a single track of that width centered on the guide, a negative
+    one a pair of *metal_width* tracks straddling it with ``abs(metal)`` of clear gap
+    between their inner edges.
+    """
+    c = gf.Component()
+
+    # ring = c.add_ref(gf.components.ring_single(
+    #     radius=radius,
+    #     width=width_ring,
+    #     gap=gap,
+    #     layer=Layers.ring,
+    # ))
+
+    c.add_ref(gf.components.ring(
+        radius=radius,
+        width=width,
+        angle_resolution=.25,
+        # gap=gap,
+        layer=Layers.wg,
+    ))
+
+    if metal != 0:
+        if metal > 0:
+            c.add_ref_off_grid(gf.components.ring(
+                radius=radius,
+                width=metal,
+                angle_resolution=1,
+                angle=metal_angle,
+                layer=Layers.metal1,
+            )).rotate((metal_angle - 360)/2.)
+        else:
+            c.add_ref_off_grid(gf.components.ring(
+                radius=radius+(metal-metal_width)/2,
+                width=metal_width,
+                angle_resolution=1,
+                angle=metal_angle,
+                layer=Layers.metal1,
+            )).rotate((metal_angle - 360)/2.)
+            c.add_ref_off_grid(gf.components.ring(
+                radius=radius-(metal-metal_width)/2,
+                width=metal_width,
+                angle_resolution=1,
+                angle=metal_angle,
+                layer=Layers.metal1,
+            )).rotate((metal_angle - 360)/2.)
+
+        # The electrode arc lands off the 90 deg grid; flatten realizes it as polygons.
+        c.flatten()
+
+
+    # ring.move((0, radius + gap + (width_bus + width_ring)/2))
+
+    cs = gf.CrossSection(sections=[
+        gf.Section(width=bus_width, offset=0, layer=Layers.wg),
+    ])
+
+    # ``cs`` already contains ``bus_width``; passing width again is redundant
+    # and newer gdsfactory versions warn that it is ignored.
+    bus = c.add_ref(gf.components.straight(length=bus_length, cross_section=cs))
+    # bus.movex(-bus_length/2)
+    bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
+    bus.movex(bus_x_offset)
+
+    # c.add_ports(bus.ports)
+    for i, y in enumerate([bus.ymax, bus.ymin]):
+        port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=bus_width, orientation=-90*(i*2-1), layer=Layers.wg)
+        # o1/o2 terminate the bus straight.
+        port.info["pathlength"] = float(bus_length)
+
+    return c
+
+@gf.cell
+def spiral_ring(
+    width_ring: float = 1.5,
+    length_ring: float = 1000000,
+    spiral_spacing: float = 10,
+    length_contct_spiral: float = 50,
+    n_loops: int = 10,
+):
+    r"""Closed ring made from two identical spirals facing each other.
+
+    A spiral's drawn length is affine in the straight length it is asked for, so two
+    trial spirals fix that line and *length_ring* is inverted through it.  The
+    extensions and the two routes that close the loop are not counted, so the drawn
+    round trip runs long; ``info["actual_two_spiral_length"]`` and
+    ``info["length_error"]`` report what the spirals alone came to.
+
+    Parameters
+    ----------
+    length_ring : float
+        Desired combined length of the two spirals, in µm.
+    length_contct_spiral : float
+        Vertical clearance left between the two spirals.
+    """
+
+    c = gf.Component()
+
+    cs = gf.CrossSection(
+        sections=[
+            gf.Section(
+                width=width_ring,
+                offset=0,
+                layer=Layers.wg,
+                port_names=("o1", "o2"),
+            ),
+        ],
+        radius=80,
+    )
+
+    # ---------------------------------------------------------
+    # 1. Generate two trial spirals
+    # ---------------------------------------------------------
+    trial_straight_1 = 100.0
+    trial_straight_2 = 200.0
+
+    trial_spiral_1 = gf.components.spiral(
+        length=trial_straight_1,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    trial_spiral_2 = gf.components.spiral(
+        length=trial_straight_2,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    # Actual optical path lengths of the trial spirals
+    trial_total_1 = float(trial_spiral_1.info["length"])
+    trial_total_2 = float(trial_spiral_2.info["length"])
+    # trial_total_1 = _measure_component_reference_length(trial_spiral_1)
+    # trial_total_2 = _measure_component_reference_length(trial_spiral_2)
+
+    # ---------------------------------------------------------
+    # 2. Find the linear relation:
+    #
+    # total_spiral_length = slope * straight_length + intercept
+    # ---------------------------------------------------------
+    slope = (
+        trial_total_2 - trial_total_1
+    ) / (
+        trial_straight_2 - trial_straight_1
+    )
+
+    intercept = trial_total_1 - slope * trial_straight_1
+
+    # Since there are two identical spirals
+    target_spiral_length = length_ring / 2
+
+    # Solve for the required straight-length input
+    required_straight_length = (
+        target_spiral_length - intercept
+    ) / slope
+
+    if required_straight_length <= 0:
+        raise ValueError(
+            f"Requested ring length {length_ring:.3f} µm is too short "
+            f"for n_loops={n_loops} and spacing={spiral_spacing} µm."
+        )
+
+    # ---------------------------------------------------------
+    # 3. Generate the final spiral
+    # ---------------------------------------------------------
+    spiral = gf.components.spiral(
+        length=required_straight_length,
+        spacing=spiral_spacing,
+        cross_section=cs,
+        n_loops=n_loops,
+    )
+
+    actual_spiral_length = float(spiral.info["length"])
+    actual_two_spiral_length = 2 * actual_spiral_length
+
+    # ---------------------------------------------------------
+    # 4. Add the two spiral references
+    # ---------------------------------------------------------
+    upper_ref = c << spiral
+    lower_ref = c << spiral
+
+    lower_ref.movey(
+        upper_ref.ymin
+        - length_contct_spiral
+        - lower_ref.ymax
+    )
+
+    up1 = upper_ref.ports["o1"]
+    up2 = upper_ref.ports["o2"]
+    lo1 = lower_ref.ports["o1"]
+    lo2 = lower_ref.ports["o2"]
+
+    dx = abs(
+        spiral.ports["o2"].center[0]
+        - spiral.ports["o1"].center[0]
+    )
+
+    # ---------------------------------------------------------
+    # 5. Add extensions and close the ring
+    #
+    # These lengths are intentionally ignored in length_ring.
+    # ---------------------------------------------------------
+    up1 = up1.extend(
+        dx + spiral_spacing,
+        add_to_component=c,
+    )
+
+    lo1 = lo1.extend(
+        dx,
+        add_to_component=c,
+    )
+
+    lo2 = lo2.extend(
+        spiral_spacing,
+        add_to_component=c,
+    )
+
+    connect(
+        up2,
+        lo1,
+        method="ata",
+        add_to_component=c,
+    )
+
+    connect(
+        up1,
+        lo2,
+        method="ata",
+        add_to_component=c,
+    )
+
+    # ---------------------------------------------------------
+    # 6. Add placement port
+    # ---------------------------------------------------------
+    ring_midpoint = (
+        c.xmax,
+        (up1.center[1] + lo2.center[1]) / 2,
+    )
+
+    c.add_port(
+        name="ring_coupler_center",
+        center=ring_midpoint,
+        width=width_ring,
+        orientation=180,
+        layer=Layers.wg,
+        port_type="placement",
+    )
+
+    # ---------------------------------------------------------
+    # 7. Save length information
+    # ---------------------------------------------------------
+    c.info["target_two_spiral_length"] = length_ring
+    c.info["actual_two_spiral_length"] = actual_two_spiral_length
+    c.info["single_spiral_length"] = actual_spiral_length
+    c.info["straight_length_input"] = required_straight_length
+    c.info["length_error"] = actual_two_spiral_length - length_ring
+
+    logger.debug(
+        "spiral_ring fit slope={:.6f} intercept={:.3f} straight_input={:.3f}",
+        slope, intercept, required_straight_length)
+    logger.debug(
+        "spiral_ring target={:.3f} per_spiral={:.3f} actual={:.3f} error={:.3f}",
+        length_ring, actual_spiral_length, actual_two_spiral_length,
+        actual_two_spiral_length - length_ring)
 
     return c

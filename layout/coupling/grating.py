@@ -21,11 +21,26 @@ from layout.core.layers import Layers
 from layout.core.layers import layer as get_layer
 
 @gf.cell
-def grating(period=.8, bias_tooth=0, bias_gap=0, width=0.8, layer=Layers.wg):
+def grating(
+    period=.8,
+    bias_tooth=0,
+    bias_gap=0,
+    width=0.8,
+    layer=Layers.wg,
+    n_periods=12,
+    taper_length=20,
+    taper_angle=20,
+    wavelength=1.55,
+    layer_slab=None,
+):
     """Elliptical uniform grating coupler with a single ``o1`` waveguide port.
 
     *period* is the design pitch; the drawn one is ``period + bias_tooth + bias_gap``,
-    the grating bias pair described in the module docstring.
+    the grating bias pair described in the module docstring. ``n_periods``
+    controls the tooth count, while ``taper_length`` and ``taper_angle``
+    control the size of the input flare. ``layer_slab=None`` suppresses the
+    generic-PDK slab rectangle; provide a layer explicitly only when the
+    fabrication process requires a slab around the grating.
     """
     c = gf.Component()
 
