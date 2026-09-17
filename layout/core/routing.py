@@ -1159,6 +1159,24 @@ def _arcs_to_segments(arcs: "list[_Arc]", straight_len: float) -> list:
     return segments
 
 
+def _arc_chord(radius: float, angle_deg: float) -> float:
+    """Straight-line distance between the ends of an arc."""
+    return 2.0 * radius * abs(np.sin(np.deg2rad(angle_deg) / 2.0))
+
+
+def _arc_path(radius: float, angle_deg: float, euler: bool) -> gf.Path:
+    """One centerline arc, circular when the euler profile would degenerate.
+
+    An euler arc shorter than the PDK's bend sampling collapses to zero length, which would
+    drop the chord from the route entirely; the two profiles are indistinguishable there.
+    """
+    arc = gf.path.arc(radius=radius, angle=angle_deg)
+    if not euler:
+        return arc
+    path = gf.path.euler(radius=radius, angle=angle_deg, use_eff=True)
+    return path if path.length() > 0.5 * arc.length() else arc
+
+
 def _segments_to_path(segments, *, euler: bool = True) -> gf.Path:
     """Concatenate arc/straight *segments* into one centerline Path.
 
@@ -1174,9 +1192,7 @@ def _segments_to_path(segments, *, euler: bool = True) -> gf.Path:
             if abs(angle_deg) > _ZERO_ANGLE_DEG:
                 n_sub, sub_angle = _split_angle(angle_deg)
                 for _ in range(n_sub):
-                    segs.append(gf.path.euler(radius=radius, angle=sub_angle,
-                                              use_eff=True) if euler
-                                else gf.path.arc(radius=radius, angle=sub_angle))
+                    segs.append(_arc_path(radius, sub_angle, euler))
         elif seg[1] > 1e-9:
             segs.append(gf.path.straight(seg[1]))
     if not segs:
@@ -1186,6 +1202,12 @@ def _segments_to_path(segments, *, euler: bool = True) -> gf.Path:
     for s in segs[1:]:
         path = path + s
     return path
+
+
+def _port_span(comp) -> float:
+    """Distance between a two-port component's ``o1`` and ``o2``."""
+    a, b = comp.ports["o1"], comp.ports["o2"]
+    return float(np.hypot(*(np.asarray(b.dcenter, float) - np.asarray(a.dcenter, float))))
 
 
 def _path_at_port(path: gf.Path, port) -> gf.Path:
@@ -1288,6 +1310,10 @@ def _route_body(
             n_sub, sub_angle = _split_angle(angle_deg)
             comp = gf.get_component(bend, angle=sub_angle, radius=radius,
                                     cross_section=make_cs(wb))
+            # An euler bend below the PDK's sampling collapses to an empty cell.
+            if _port_span(comp) < 0.5 * _arc_chord(radius, sub_angle):
+                comp = gf.get_component(bend_circular, angle=sub_angle, radius=radius,
+                                        cross_section=make_cs(wb))
             for _ in range(n_sub):
                 chain(comp, off_grid=True)
             total += n_sub * _component_length(
@@ -1749,6 +1775,28 @@ def _taper_to_common_width(port1, port2, taper_length, component, cross_section=
             _taper_to_width(port2, w, taper_length, component, cross_section))
 
 
+def _inner_ports(port1, port2, taper_length):
+    """The ports a width taper hands the router, computed rather than drawn.
+
+    `_taper_to_common_width` draws through `extend`, which falls back to a bound port's own
+    component, so a path-only query would leave a taper behind in it.
+    """
+    if taper_length is None or np.isclose(port1.width, port2.width):
+        return port1, port2
+    width = min(port1.width, port2.width)
+    inner = []
+    for port in (port1, port2):
+        if np.isclose(port.width, width):
+            inner.append(port)
+            continue
+        heading = np.deg2rad(float(port.orientation))
+        inner.append(port.copy(
+            center=(float(port.center[0]) + taper_length * np.cos(heading),
+                    float(port.center[1]) + taper_length * np.sin(heading)),
+            width=width))
+    return tuple(inner)
+
+
 def _centerline(method, port1, port2, *, radius, bend=bend_default,
                 lead=None, smoothing=gf.path.smooth, min_radius=0.0) -> gf.Path:
     """Route centerline as a `gf.Path` (width/layer-free).
@@ -1891,9 +1939,17 @@ def connect(
                 f"connect: {', '.join(ignored)} ignored for a path return "
                 "(add_to_component=False yields a width-free centerline)",
                 stacklevel=2)
-        return _centerline(method, port1, port2,
+        # The drawn route tapers unequal ports inward, so the centerline starts there too.
+        p1, p2 = _inner_ports(port1, port2, taper_length)
+        path = _centerline(method, p1, p2,
                            radius=100.0 if radius is None else radius, bend=bend,
                            **kwargs)
+        pts = np.asarray(path.points, float)
+        if not np.allclose(pts[0], port1.center):
+            pts = np.vstack([np.asarray(port1.center, float), pts])
+        if not np.allclose(pts[-1], port2.center):
+            pts = np.vstack([pts, np.asarray(port2.center, float)])
+        return path if len(pts) == len(path.points) else gf.Path(pts)
     if taper_length is None and (bend_width is not None or routing_width is not None):
         raise ValueError(
             "connect: taper_length=None (taper along the curve) cannot be "

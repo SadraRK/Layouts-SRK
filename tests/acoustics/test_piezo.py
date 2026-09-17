@@ -257,3 +257,22 @@ class TestSpudtIdt:
         with subtests.test("the extent port is as wide as the aperture and its bus gaps"):
             assert c.ports["a1"].width == pytest.approx(length + 2 * bus_gap, abs=1e-3)
             assert_orientations(c, {"a1": 180, "e1": 270, "e2": 90})
+
+
+class TestTheDrawnLayerIsContained:
+    """Everything an IDT draws must land on the layer it was handed; stray geometry on a
+    neighbouring mask level is invisible in a bbox check and fatal on a real reticle."""
+
+    def test_the_requested_layer_is_the_only_one_drawn(self, subtests):
+        component = idt_standard(length=50, pitch=4, n_cell=5, layer=Layers.metal2)
+        drawn = [
+            component.kcl.layout.get_info(index)
+            for index in component.kcl.layout.layer_indexes()
+            if not kdb.Region(component.kdb_cell.begin_shapes_rec(index)).is_empty()
+        ]
+        with subtests.test("nothing lands beside the requested layer"):
+            assert len(drawn) == 1
+        with subtests.test("and that layer carries the two combs"):
+            region = kdb.Region(
+                component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.metal2))).merged()
+            assert region.count() == 2

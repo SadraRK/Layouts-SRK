@@ -68,8 +68,16 @@ class Layers(LayerMap):
     fiber:          Layer = (51, 0)
 
 
+#: Generic-PDK layer names that share a GDS number with one of ours, so resolve to the same
+#: layer: drawing with a stock gdsfactory cross-section lands on the mapped layer here.
+GENERIC_ALIASES: dict = {}
+
 # PDK activation prunes kcl layers the PDK does not own, so join the generic layer map.
+_generic_by_number = {(_m.layer, _m.datatype): _m.name for _m in gf.gpdk.PDK.layers}
 for _member in Layers:
+    _shared = _generic_by_number.get((_member.layer, _member.datatype))
+    if _shared is not None and _shared != _member.name:
+        GENERIC_ALIASES[_member.name] = _shared
     if _member.name not in gf.gpdk.PDK.layers.__members__:
         extend_enum(gf.gpdk.PDK.layers, _member.name, _member.layer, _member.datatype)
 

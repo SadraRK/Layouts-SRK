@@ -703,6 +703,14 @@ def bend_by(port, angle: float = 90, **kwargs) -> _GfPort:
 
     Keyword arguments are forwarded to `bend_towards`.
     """
+    if abs(angle) >= 360:
+        raise ValueError(
+            f"bend_by: angle must be under a full turn, got {angle!r}; a whole circle "
+            "returns to the same orientation and has no bend to draw")
+    # A target orientation cannot express a half turn or more, so name the winding as well.
+    turn = np.mod(180 - angle, 360) - 180
+    if not kwargs.get("direction_override") and not np.isclose(turn, -angle):
+        kwargs["direction_override"] = int(np.sign(turn))
     return bend_towards(port, orientation=port.orientation + angle, **kwargs)
 
 
