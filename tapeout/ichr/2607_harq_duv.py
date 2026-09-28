@@ -23,7 +23,7 @@ from layout.core.sweep import sweep
 
 from layout.superconducting.transducers import transducer
 from layout.superconducting.resonators import stub, resonator, resonator_coupled, resonator_pair
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_cap
+from layout.acoustics.phononics import phononic_test, phononic_shield, phononic_cap
 
 gf.gpdk.PDK.activate()
 
@@ -32,8 +32,8 @@ def import_gds(path, prefix=None):
     """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with.
 
     gdsfactory names its own anonymous cells ``Unnamed_<cell index>``, and a GDS
-    written by an earlier run brings thousands of those along — 2603_phc_sin_250
-    alone carries 2207 — so eventually a cell generated here lands on one of them
+    written by an earlier run brings thousands of those along -- 2603_phc_sin_250
+    alone carries 2207 -- so eventually a cell generated here lands on one of them
     and klayout refuses to write the layout.
     """
     c = gf.import_gds(path)
@@ -299,7 +299,7 @@ def resonator_pair_chip(
 
     return c
 
-from layout.superconducting.phononics import phononic_test, phononic_shield, phononic_tether
+from layout.acoustics.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
 def pnc_tests():

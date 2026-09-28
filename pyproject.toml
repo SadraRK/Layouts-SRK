@@ -36,3 +36,4 @@ include = ["layout*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: full angle/strategy sweeps; deselect with -m 'not slow'"]

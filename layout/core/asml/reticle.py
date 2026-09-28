@@ -18,7 +18,7 @@ mask shop writes. They are also rotated 90 degrees with respect to each other,
 which is why the reticle-frame constants below cross the shape's two axes.
 
 Sizes and positions are microns, as everywhere else in the package. The plot is
-labelled in millimetres, which is what the ASML job speaks, and needs matplotlib.
+labeled in millimeters, which is what the ASML job speaks, and needs matplotlib.
 """
 import itertools
 import re
@@ -66,7 +66,7 @@ METADATA_LAYERS = (Layers.outline, (Layers.outline[0], 1))
 #: Margin a patch declares around its geometry by default, um.
 MARGIN = 100.0
 
-#: Colour per layer, so a plate and the wafer it prints read as the same picture.
+#: Color per layer, so a plate and the wafer it prints read as the same picture.
 LAYER_COLORS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
                 "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf")
 
@@ -77,18 +77,18 @@ _METADATA = re.compile(
 # KLayout numbers cells whose name is already taken, which reading a mask twice makes it do.
 _TAKEN = re.compile(r"\$\d+$")
 
-#: The nanometre write grid; anything below it is a rounding artefact.
+#: The nanometer write grid; anything below it is a rounding artifact.
 GRID = 1e-3
 
 
 def _overlaps(one, at_one, other, at_other):
-    """Whether two images of size *one* and *other*, centred at their *at*, cover each other."""
+    """Whether two images of size *one* and *other*, centered at their *at*, cover each other."""
     return all(min(at_one[i] + one[i] / 2, at_other[i] + other[i] / 2)
                - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2) > GRID for i in (0, 1))
 
 
 def _finish(ax, colors, title):
-    """Finish a plate or wafer plot: a swatch per layer, square axes, millimetres."""
+    """Finish a plate or wafer plot: a swatch per layer, square axes, millimeters."""
     for name, color in colors.items():
         ax.plot([], [], "s", color=color, label=name)
     ax.legend(fontsize="x-small", loc="upper left", bbox_to_anchor=(1.01, 1), title="Layers")
@@ -106,15 +106,14 @@ class Patch:
     name: str
     layer: str
     size: tuple           # declared (width, height) um, what the blades open to
-    shift: tuple          # centre in the pattern frame, um
+    shift: tuple          # center in the pattern frame, um
     cell: kf.DKCell | None = None
     angle: float = 0.0    # orientation on the plate, degrees CCW
     mirror: bool = False
 
 
 class Reticle:
-    """
-    The patches of one assembled ASML reticle.
+    """The patches of one assembled ASML reticle.
 
     Iterating yields :class:`Patch`es; ``[]`` and ``in`` take a patch name.
 
@@ -127,7 +126,7 @@ class Reticle:
     Attributes
     ----------
     field : tuple(float, float)
-        Largest image the blades open to, um, which is the stepping grid a
+        Largest image the blades open to, in microns, which is the stepping grid a
         :class:`.Wafer` gives its job.
     """
 
@@ -149,13 +148,12 @@ class Reticle:
         if crowded:
             listed = ", ".join(crowded[:2]) + (", ..." if len(crowded) > 2 else "")
             warnings.warn(f"Reticle {name!r} declares {len(crowded)} overlapping field(s) "
-                          f"({listed}); the blades open over the neighbour, taking its margin "
+                          f"({listed}); the blades open over the neighbor, taking its margin "
                           "and, past that, its geometry. Space the patterns by declared size.")
 
     @classmethod
     def from_gds(cls, filename, top=TOP_CELL):
-        """
-        Read a reticle written by :meth:`write_gds`.
+        """Read a reticle written by :meth:`write_gds`.
 
         Parameters
         ----------
@@ -203,8 +201,7 @@ class Reticle:
         return "\n".join(lines)
 
     def plot(self, ax=None):
-        """
-        Draw the patches on the exposure field, in millimetres.
+        """Draw the patches on the exposure field, in millimeters.
 
         The job's own view of the same plate, once a :class:`.Wafer` exists, is
         ``wafer.job.Plot.plot_reticles()``. The dashed rectangle is the exposure
@@ -230,10 +227,9 @@ class Reticle:
         return _finish(ax, colors, f"reticle {self.name}")
 
     def colors(self, extra=()):
-        """
-        A colour per layer, in the order the plate lays them down.
+        """A color per layer, in the order the plate lays them down.
 
-        :class:`.Wafer` draws with the same mapping, so a layer keeps its colour
+        :class:`.Wafer` draws with the same mapping, so a layer keeps its color
         from the plate to the wafer; *extra* appends layers it exposes that the
         plate does not carry.
         """
@@ -242,8 +238,7 @@ class Reticle:
 
     @staticmethod
     def metadata(component, name, layer=Layers.wg, shrink=(0, 0), margin=MARGIN):
-        """
-        Extract a pattern's layers into a cell whose *name* carries its metadata.
+        """Extract a pattern's layers into a cell whose *name* carries its metadata.
 
         The returned cell holds the extracted geometry, its labels, an outline
         rectangle on ``(0, 0)`` and a ``(0, 1)`` label, all named
@@ -262,10 +257,10 @@ class Reticle:
             several as a list, which keeps the order written and leaves a bare
             ``(4, 0)`` reading as one layer.
         shrink : tuple(float, float)
-            Amount to shrink the bounding box by in x and y, um. The blades open
+            Amount to shrink the bounding box by in x and y, in microns. The blades open
             to what is declared, so this states an image smaller than the geometry.
         margin : float or tuple(float, float)
-            Room declared on every side of the geometry, um, one figure or one
+            Room declared on every side of the geometry, in microns, one figure or one
             per axis. The blades land where the image says only to their own
             tolerance, so an image declared at the geometry's size can come back
             clipped. What will not fit the exposure field is given up.
@@ -321,17 +316,27 @@ class Reticle:
                           f"{FIELD_SHAPE} um the blades open to; the machine turns an oversized "
                           "image away when the job is imported.")
 
-        # The field is centred on the cell, so geometry drawn off centre spends its margin.
-        printed = component.extract(layers=layer).dbbox() if real else None
-        off = [abs(printed.center().x), abs(printed.center().y)] if printed else [0.0, 0.0]
-        if any(off[i] >= margin[i] > 0 for i in (0, 1)):
-            warnings.warn(f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the centre "
-                          f"of the cell it is wrapped in, which is its whole {margin} um margin "
-                          "on one side; centre the geometry, or widen that axis.")
+        # The image is centered on the cell, so geometry drawn off center spends its margin.
+        printed = component.extract(layers=layer) if real else None
+        box = printed.dbbox() if real else None
+        if box is not None and not box.empty():
+            off = [abs(box.center().x), abs(box.center().y)]
+            if any(off[i] >= margin[i] > 0 for i in (0, 1)):
+                warnings.warn(f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the center "
+                              f"of the cell it is wrapped in, which is its whole {margin} um margin "
+                              "on one side; center the geometry, or widen that axis.")
 
         # The name is the contract with from_gds; keep it parseable.
         string = f"{name}\nlayer={step}\nwidth={width}\nheight={height}"
-        c = gf.Component(string.replace(" ", "_").replace("\n", "__"))
+        cell_name = string.replace(" ", "_").replace("\n", "__")
+        try:
+            c = gf.Component(cell_name)
+        except ValueError:
+            raise ValueError(
+                f"Patch {name!r} at layer {step!r} and {width}x{height} um is already "
+                "wrapped in this session; the cell name is the from_gds contract, so "
+                "wrap each patch once."
+            ) from None
         if "__layer=" in name:
             warnings.warn(f"Patch {name!r} carries the separator from_gds parses on, so it "
                           "will read back under a different name and layer.")
@@ -340,7 +345,7 @@ class Reticle:
                           "name carries no spaces.")
 
         if real:
-            c.add_ref(component.extract(layers=layer))
+            c.add_ref(printed)
             for lay in layer:
                 for option in (1, 2):
                     for label in component.get_labels(layer=(lay[0], option)):
@@ -355,30 +360,26 @@ class Reticle:
     @staticmethod
     def write_gds(component, filename, name="ASML", compiled=False, rotate=False,
                   ignore_layers=METADATA_LAYERS, top=TOP_CELL):
-        """
-        Write *component* to *filename* as a reticle, framed by the ASML fiducials.
+        """Write *component* to *filename* as a reticle, framed by the ASML fiducials.
 
         The fiducials -- Code-39 barcode, the name split across two lines of large
         text opposite it, a ring marking the crescent defect, and the nanolab's
-        template GDS -- are drawn once at reticle scale. ``compiled`` then chooses
-        which of the two frames the file lands in:
-
-        ``compiled=False``
-            The design view. The pattern keeps its 1x size, every layer and every
-            label; the fiducials are shrunk 4x to sit around it.
-        ``compiled=True``
-            What the mask shop is sent. The pattern is flattened, stripped to
-            purpose-0 geometry, remapped onto a single layer and blown up 4x to
-            meet the fiducials.
-
-        ``rotate`` puts a quarter turn between pattern and fiducials, applied to
-        whichever of the two is being rescaled. It turns the plate's own frame --
-        its barcode and fiducials -- away from the pattern, which :meth:`from_gds`
-        reads without, so a turned plate cannot be stepped by :class:`.Wafer`
-        and is for the mask shop only.
+        template GDS -- are drawn once at reticle scale.
 
         Parameters
         ----------
+        compiled : bool
+            Which of the two frames the file lands in. ``False`` is the design view:
+            the pattern keeps its 1x size, every layer and every label, and the
+            fiducials are shrunk 4x to sit around it. ``True`` is what the mask shop
+            is sent: the pattern is flattened, stripped to purpose-0 geometry,
+            remapped onto a single layer and blown up 4x to meet the fiducials.
+        rotate : bool
+            Put a quarter turn between pattern and fiducials, applied to whichever of
+            the two is being rescaled. It turns the plate's own frame -- its barcode
+            and fiducials -- away from the pattern, which :meth:`from_gds` reads
+            without, so a turned plate cannot be stepped by :class:`.Wafer` and is for
+            the mask shop only.
         name : str
             Reticle name; barcoded, and split on its first ``-``/``_`` into the two
             lines of large text. Also renames *component* in place.
@@ -392,6 +393,11 @@ class Reticle:
         if isinstance(component, (str, Path)):
             raise TypeError("Reticle.write_gds(component, filename) takes the component to "
                             f"draw first; {str(component)!r} looks like the filename.")
+        if not TEMPLATE.exists():
+            raise FileNotFoundError(
+                f"Reticle.write_gds: nanolab template GDS not found at {TEMPLATE}; *.gds files "
+                "are git-ignored, so it must be placed there by hand (see the .gitignore "
+                "exception)")
 
         layer = Layers.aligncheck
 
@@ -459,12 +465,7 @@ class Reticle:
             fid.add_label("Crescent Defect", position=CRESCENT_POSITION_RETICLE,
                           layer=(Layers.aligncheck[0], 1))
 
-        if not TEMPLATE.exists():
-            raise FileNotFoundError(
-                f"Reticle.write_gds: nanolab template GDS not found at {TEMPLATE}; *.gds files "
-                "are git-ignored, so it must be placed there by hand (see the .gitignore "
-                "exception)")
-        fid.add_ref(gf.import_gds(TEMPLATE)).move((0, 0))
+        fid.add_ref(gf.import_gds(TEMPLATE))
 
         # Rotate and scale fiducials if not compiling, to match pattern dimensions.
         if not compiled:

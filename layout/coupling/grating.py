@@ -1,7 +1,7 @@
 """
 Grating couplers and the loopback test structures built from them.
 
-Composites take their grating as a ``grating_spec`` callable (customise with
+Composites take their grating as a ``grating_spec`` callable (customize with
 ``functools.partial``).  Gratings carry their own litho-bias pair -- *bias_tooth*, an
 under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space -- not the
 ``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
@@ -47,12 +47,12 @@ def grating(
     grating = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
             period=period+bias_tooth+bias_gap,
-            n_periods=n_periods,
-            taper_length=taper_length,
-            taper_angle=taper_angle,
-            wavelength=wavelength,
-            bias_gap=bias_gap-bias_tooth,
-            layer_slab=layer_slab,
+            n_periods=12,
+            taper_length=20,
+            taper_angle=20,
+            wavelength=1.55,
+            bias_gap=(bias_gap-bias_tooth)/2,
+            layer_slab=None,
             cross_section=gf.cross_section.strip(width=width, layer=layer),
         )
     ).move((-24, 0))
@@ -69,16 +69,21 @@ def grating_loopback(
     separation = (-50, 50),
     label: "str | None" = None,
 ):
-    """Grating-to-grating loopback test structure, optionally through *device_spec*.
+    """Grating-to-grating loopback test structure, optionally through ``device_spec``.
 
-    *separation* is the ``(dx, dy)`` the output grating is pulled back by once the
-    input grating has been placed, so the pair can be probed at a fiber-array pitch.
-    It is *subtracted* from the output grating's offset from the input one -- the
-    opposite sign to :func:`layout.coupling.testing.connect_grating_couplers`, which adds it,
-    so ``separation=(0, 100)`` moves the output grating *down*.
-    With *reduce_etaloning* a short tap coupler with radiating tapers is inserted so
-    reflections do not etalon between the gratings.  *label* defaults to the grating
-    and device cell names.
+    Parameters
+    ----------
+    reduce_etaloning : bool
+        Insert a short tap coupler with radiating tapers, so reflections do not etalon
+        between the gratings.
+    separation : (float, float)
+        The ``(dx, dy)`` the output grating is pulled back by once the input grating
+        has been placed, so the pair can be probed at a fiber-array pitch. It is
+        *subtracted* from the output grating's offset from the input one -- the
+        opposite sign to :func:`layout.coupling.testing.connect_grating_couplers`,
+        which adds it, so ``separation=(0, 100)`` moves the output grating *down*.
+    label : str, optional
+        Defaults to the grating and device cell names.
     """
     c = gf.Component()
 
@@ -133,7 +138,7 @@ def grating_loopback(
     connect_intersection(c, g2.ports["o1"], p, radius=80)
 
     if label is None:
-        label = str(g1.name) + "\n" + (str(d.name) if d else "")
+        label = g1.cell.name + "\n" + (d.cell.name if d else "")
 
     c.add_label(
         label,
@@ -157,16 +162,13 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     of the teeth rather than squaring off at :math:`W` throughout.
 
     Litho bias lands on the teeth before anything else reads them, so the fill depth and the
-    ``y = 0`` centring below follow the biased grating rather than the drawn one. pp stores
-    the pairs as ``(gap, tooth)``, so each bias goes to its own column: ``bias_gap`` is an
-    over-etch widening the space, ``bias_tooth`` an under-etch fattening the metal, and
-    either alone moves the period. gdsfactory's period-preserving ``bias_gap=b`` is
-    ``bias_gap=b, bias_tooth=-b`` here.
+    ``y = 0`` centering below follow the biased grating rather than the drawn one. pp stores
+    the pairs as ``(gap, tooth)``, so each bias goes to its own column; see the module
+    docstring for the bias-pair convention.
     """
     teeth = np.asarray(params["teeth"], dtype=float).reshape(-1, 2)
     if bias_gap or bias_tooth:
-        # A bias that would invert a gap/tooth clamps to 0 instead of raising: an
-        # over-aggressive bias just fills in that tooth rather than aborting the build.
+        # A bias that would invert a gap or tooth clamps to 0.
         teeth = np.clip(teeth + (bias_gap, bias_tooth), 0, np.inf)
     lam = float(params["wavelength"])
     Z = float(params["focus_distance"])
@@ -178,24 +180,20 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     support_inset = float(params.get("support_inset", 0.0))
     follow_taper = bool(params.get("follow_taper", True))
 
-    w = lam / (np.pi * NA)                               # Gaussian-beam optics (grating4 47-57)
+    w = lam / (np.pi * NA)                               # Gaussian-beam optics
     zr = np.pi * w * w / lam
-    # Phase-front radius a distance Z from the waist. grating4 line 48 has Z*(1+(Z/zr)^2) --
-    # the width's ratio copied into the curvature; the two agree only at Z = zr. At the waist
-    # the front is flat, so R is infinite and the beam contributes no curvature at all.
+    # Phase-front radius a distance Z from the waist, infinite at the waist itself.
     R = Z * (1 + (zr / Z) ** 2) if Z else np.inf
     W = 1.25 * w * np.sqrt(1 + (Z / zr) ** 2)
 
-    # Depth of the leading fill, and the offset that centres the grating on x = 0. Uses the
-    # curvature at the taper base; the arcs themselves are curved per-arc further down.
+    # Depth of the leading fill, and the offset that centers the grating on x = 0.
     aback = W * W * (1 / (2 * R * neff) + 1 / (2 * adiabat))
     X0 = -float(teeth.sum()) / 2 - aback / 2
     linebase_x = X0 - aback
     port_x = linebase_x - adiabat                        # the point source
     fill_end = X0 + aback
     wg_half = wg_width / 2
-    # One cone from the source, opened so it is W wide where the fiber spot sits: the middle
-    # of the teeth. Pinning W at the taper base instead would over-widen the whole grating.
+    # One cone from the source, opened to W where the fiber spot sits: the middle of the teeth.
     flare = (W - wg_half) / (fill_end + float(teeth.sum()) / 2 - port_x)
 
     logger.debug(
@@ -217,7 +215,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
         return np.column_stack([apex - curvature(d) * ys * ys, ys])
 
     base_half = half_width(adiabat)                      # where the taper meets the fill
-    polys = [                                            # taper out to the fill base (grating6:1997)
+    polys = [                                            # taper out to the fill base
         np.array([[port_x, -wg_half], [port_x, wg_half],
                   [linebase_x, base_half], [linebase_x, -base_half]]),
         np.vstack([contour(fill_end), [linebase_x, base_half], [linebase_x, -base_half]]),
@@ -251,8 +249,9 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
 
     Taper, fill, teeth and rails all go on ``layer_name`` (the waveguide layer), the same
     layer the input port ``o1`` is declared on, so the element is one connected body that a
-    route can abut. The taper widens linearly from ``wg_width`` to the full grating width
-    over ``adiabat``. Plain function (not ``@gf.cell``): the dict argument isn't a cacheable
+    route can abut. The taper widens linearly from ``wg_width`` over ``adiabat``, out to the
+    half-width the cone has reached where the fill begins -- the full grating width only with
+    ``follow_taper`` off. Plain function (not ``@gf.cell``): the dict argument isn't a cacheable
     cell setting, and it is built once per file.
 
     A rail of width ``support_width`` at each end of the arcs ties the teeth to the
@@ -275,9 +274,9 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
         gdsfactory's period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b``.
     num_points : int
         Points sampled across each parabolic arc.
-    layer : LayerSpec OR None
+    layer : LayerSpec, optional
         Overrides the element's own ``layer_name``.
-    width : float OR None
+    width : float, optional
         Overrides the element's stored ``wg_width``, the waveguide width at the taper's
         narrow end. The cone is re-solved from it, so the taper still opens to the
         fiber-matched half-width at the middle of the teeth; the teeth themselves are set

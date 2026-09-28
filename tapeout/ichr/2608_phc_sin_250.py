@@ -89,8 +89,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25  # µm  (slab thickness)
-        width = 0.6  # µm  (nanobeam width)
+        thickness = 0.25  # um  (slab thickness)
+        width = 0.6  # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -107,7 +107,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 10
         n_mirrors_right = 40
-        n_tapered       = 40       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 40       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "3":       # Has Qs same all sides.
@@ -115,8 +115,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25           # µm  (slab thickness)
-        width = 0.7           # µm  (nanobeam width)
+        thickness = 0.25           # um  (slab thickness)
+        width = 0.7           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -133,7 +133,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 1
         n_mirrors_right = 40
-        n_tapered       = 40       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 40       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "4":       # GOOD
@@ -141,8 +141,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25           # µm  (slab thickness)
-        width     = 0.7           # µm  (nanobeam width)
+        thickness = 0.25           # um  (slab thickness)
+        width     = 0.7           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -159,7 +159,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 1
         n_mirrors_right = 50
-        n_tapered       = 30       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 30       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "5":       # GOOD
@@ -167,8 +167,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25           # µm  (slab thickness)
-        width     = 0.6           # µm  (nanobeam width)
+        thickness = 0.25           # um  (slab thickness)
+        width     = 0.6           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -185,7 +185,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 5
         n_mirrors_right = 50
-        n_tapered       = 25       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 25       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "8":       # (not high Q, but very outcoupled)
@@ -193,8 +193,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25 # µm  (slab thickness)
-        width     = 1           # µm  (nanobeam width)
+        thickness = 0.25 # um  (slab thickness)
+        width     = 1           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -211,7 +211,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left = 10
         n_mirrors_right = 60
-        n_tapered       = 20       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 20       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "9":       # GOOD
@@ -219,8 +219,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25 # µm  (slab thickness)
-        width = 0.75 # µm  (nanobeam width)
+        thickness = 0.25 # um  (slab thickness)
+        width = 0.75 # um  (nanobeam width)
         n_beam = 2 # refractive index of the nanobeam material
 
         # Mirror region
@@ -237,7 +237,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left = 10
         n_mirrors_right = 50
-        n_tapered       = 30       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 30       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "A":       # Modification of 3
@@ -245,8 +245,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25           # µm  (slab thickness)
-        width = 0.7           # µm  (nanobeam width)
+        thickness = 0.25           # um  (slab thickness)
+        width = 0.7           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -263,7 +263,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 1
         n_mirrors_right = 30
-        n_tapered       = 50       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 50       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
     if class_name == "B":       # Modification of 3
@@ -271,8 +271,8 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         freq0 = c0 / wavelength
         fwidth = freq0 * 0.01
 
-        thickness = 0.25           # µm  (slab thickness)
-        width = 0.7           # µm  (nanobeam width)
+        thickness = 0.25           # um  (slab thickness)
+        width = 0.7           # um  (nanobeam width)
         n_beam    = 2            # refractive index of the nanobeam material
 
         # Mirror region
@@ -289,7 +289,7 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
         # Counts
         n_mirrors_left  = 1
         n_mirrors_right = 20
-        n_tapered       = 60       # defect taper holes (odd → includes centre hole)
+        n_tapered       = 60       # defect taper holes (odd -> includes center hole)
         n_lin_taper_l   = 5
         n_lin_taper_r   = 0
 
@@ -297,13 +297,13 @@ def get_modified_cavity(class_name="6", coupling_perturb=0, dilation_perturb=0, 
     #     # Counts
     #     n_mirrors_left  = 5
     #     n_mirrors_right = 5
-    #     n_tapered       = 5       # defect taper holes (odd → includes centre hole)
+    #     n_tapered       = 5       # defect taper holes (odd -> includes center hole)
     #     n_lin_taper_l   = 3
     #     n_lin_taper_r   = 3
 
     dp = 1 + period_perturb * period_perturb_norm
     dd = dilation_perturb * dilation_perturb_um
-    # print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} → dp={dp}, dd={dd}")
+    # print(f"Class {class_name} with coupling perturbation {coupling_perturb}, dilation perturbation {dilation_perturb}, period perturbation {period_perturb} -> dp={dp}, dd={dd}")
 
     # Apply coupling perturbation by changing the number of holes on the left mirror
     n_mirrors_left += coupling_perturb**2

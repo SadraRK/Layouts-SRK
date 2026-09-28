@@ -4,7 +4,9 @@ import pytest
 import numpy as np
 import gdsfactory as gf
 
-from layout.resonators.racetracks import coupler_pulley, nonuniform_ring_racetrack_v4, racetrack
+from layout.resonators.racetracks import (
+    cascade, coupler_pulley, nonuniform_ring_racetrack_v4, racetrack)
+from layout.devices.bragg import bragg
 from layout.core.layers import Layers
 from tests.helpers import assert_has_ports, assert_valid_component
 
@@ -17,6 +19,27 @@ def _area(bb):
 
 class TestRacetracks:
     """layout.resonators.racetracks"""
+
+    def test_cascade(self, subtests):
+        with subtests.test("one copy is the device itself"):
+            one = cascade(device_spec=bragg, num_devices=1)
+            assert_valid_component(one)
+            assert_has_ports(one, "o1", "o2")
+
+        with subtests.test("length scales with the count"):
+            lengths = [cascade(device_spec=bragg, num_devices=n).info.get("length")
+                       for n in (1, 2, 3)]
+            if lengths[0] is not None:
+                assert lengths[1] == pytest.approx(2 * lengths[0])
+                assert lengths[2] == pytest.approx(3 * lengths[0])
+
+        with subtests.test("the free ends stay o1 and o2 however many copies"):
+            for n in (1, 2, 3, 4):
+                assert_has_ports(cascade(device_spec=bragg, num_devices=n), "o1", "o2")
+
+        with subtests.test("num_devices below one is refused"):
+            with pytest.raises(ValueError, match="num_devices must be"):
+                cascade(device_spec=bragg, num_devices=0)
 
     def test_coupler_pulley(self, subtests):
         with subtests.test("returns component with geometry"):

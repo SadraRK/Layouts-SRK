@@ -306,7 +306,7 @@ def test_xing():
                         device_spec=partial(
                             racetrack,
                             length=2000,
-                            test_device_spec=partial(
+                            device_spec=partial(
                                 crossing,
                                 width=width,
                             ),

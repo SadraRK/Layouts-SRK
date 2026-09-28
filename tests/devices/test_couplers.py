@@ -184,3 +184,9 @@ class TestCouplers:
             assert c.ports["lr"].pathlength == pytest.approx(c.ports["ll"].pathlength)
             assert c.ports["ur"].pathlength == pytest.approx(c.ports["ul"].pathlength)
             assert c.ports["lr"].pathlength > directional_coupler().ports["ll"].pathlength
+
+        with subtests.test("a positive angle_out fans the ports away from the axis"):
+            straight = directional_coupler_straight(angle_out=0)
+            fanned = directional_coupler_straight(angle_out=10)
+            for name in ("lr", "ll", "ur", "ul"):
+                assert abs(fanned.ports[name].center[1]) > abs(straight.ports[name].center[1])

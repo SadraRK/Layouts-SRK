@@ -24,7 +24,7 @@ def _label_texts(component):
     import klayout.db as kdb
     cell = component.kdb_cell
     return [t.text.string
-            for li in range(cell.layout().layers())
+            for li in cell.layout().layer_indexes()
             for t in cell.shapes(li).each(kdb.Shapes.STexts)]
 
 

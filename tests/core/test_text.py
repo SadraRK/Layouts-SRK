@@ -64,7 +64,7 @@ class TestText:
                 assert isinstance(text("x{y}z", size=8, justify=justify), gf.Component)
 
     def test_text_scripts(self, subtests):
-        """Subscript/superscript via backtick LaTeX regions — a feature of text()."""
+        """Subscript/superscript via backtick LaTeX regions -- a feature of text()."""
         with subtests.test("bare underscore is literal"):
             c = text("a_b", size=10)
             assert poly_count(c) == poly_count(text("a", size=10)) + poly_count(text("_", size=10)) \

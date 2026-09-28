@@ -41,8 +41,8 @@ class TestBragg:
 
         with subtests.test("larger perturbation makes taller grating fins"):
             # Fin height = width + 2*perturbation. The component bbox is
-            # swamped by alignment markers at y=±30 (same layer as the grating),
-            # so measure the single widest polygon — the grating itself.
+            # swamped by alignment markers at y=+/-30 (same layer as the grating),
+            # so measure the single widest polygon -- the grating itself.
             def fin_height(pert):
                 c = bragg_ramped_chirped(perturbation=pert, length=300, length_padding=1, width=0.8)
                 polys = c.get_polygons(by="tuple")[tuple(Layers.wg)]

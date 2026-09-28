@@ -117,12 +117,12 @@ def test_ports_translate_with_their_arm():
         assert moved[name][1] == pytest.approx(y + np.sign(y) * 0.05)   # across it: half of it
     # A width bias moves nothing.
     widened = {p.name: p.center for p in pdk.render_device(COUPLER, bias_width=0.05).ports}
-    for name, centre in plain.items():
-        assert widened[name] == pytest.approx(centre)
+    for name, center in plain.items():
+        assert widened[name] == pytest.approx(center)
 
 
 def _with_corner_aliases(payload):
-    """pp files a 2x2 coupler's corner names as ports of their own, at the same centres."""
+    """pp files a 2x2 coupler's corner names as ports of their own, at the same centers."""
     ports = dict(payload["ports"])
     for alias, name in (("ll", "o1"), ("lr", "o2"), ("ul", "o3"), ("ur", "o4")):
         ports[alias] = dict(ports[name])
@@ -134,7 +134,7 @@ ALIASED = _with_corner_aliases(COUPLER)
 
 
 def test_corner_aliases_are_one_arm_end_not_two():
-    """Two names at one centre are still one end of one waveguide, and both travel with it."""
+    """Two names at one center are still one end of one waveguide, and both travel with it."""
     pytest.importorskip("gdsfactory")
     widths, gap, pitch = _measure(pdk.render_device(ALIASED, bias_spacing=0.10))
     assert widths == pytest.approx([0.7, 0.7])
@@ -144,12 +144,12 @@ def test_corner_aliases_are_one_arm_end_not_two():
     assert len(moved) == 8
     assert moved["o1"][1] == pytest.approx(-0.675 - 0.05)
     for alias, name in (("ll", "o1"), ("lr", "o2"), ("ul", "o3"), ("ur", "o4")):
-        # An alias left behind at its stored centre would put the arm's two names 0.05 apart.
+        # An alias left behind at its stored center would put the arm's two names 0.05 apart.
         assert moved[alias] == pytest.approx(moved[name])
 
 
 def test_a_rounded_port_width_still_resolves():
-    """pp rounds a stored port width to about a nanometre while drawing the full-precision
+    """pp rounds a stored port width to about a nanometer while drawing the full-precision
     cross-section; the guard against mis-paired edges must not read that as a mis-pairing."""
     pytest.importorskip("gdsfactory")
     payload = _payload([-0.675, 0.675], width=0.7003063784360822)
@@ -241,13 +241,13 @@ def test_the_stored_offset_direction_is_preserved():
     width, tilt = 0.7, np.deg2rad(20.0)
     half = np.array([np.sin(tilt), np.cos(tilt)]) * width / 2   # rotated, so |half| is width/2
     x = np.linspace(-10.0, 10.0, 9)
-    centres = np.column_stack([x, np.zeros_like(x)])
-    poly = np.vstack([centres + half, (centres - half)[::-1]])
+    centers = np.column_stack([x, np.zeros_like(x)])
+    poly = np.vstack([centers + half, (centers - half)[::-1]])
     payload = {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
                "polygons": {"wg": {"vertices": poly.tolist(), "offsets": [0, len(poly)]}},
-               "ports": {"o1": {"center": centres[0].tolist(), "width": width,
+               "ports": {"o1": {"center": centers[0].tolist(), "width": width,
                                 "orientation": 180.0, "layer": "wg"},
-                         "o2": {"center": centres[-1].tolist(), "width": width,
+                         "o2": {"center": centers[-1].tolist(), "width": width,
                                 "orientation": 0.0, "layer": "wg"}}}
 
     biased = pdk.render_device(payload, bias_width=0.10)
@@ -256,7 +256,7 @@ def test_the_stored_offset_direction_is_preserved():
     drawn = drawn * __import__("gdsfactory").kcl.dbu
     # The widened edge still lies along the stored tilt, not along the vertical. klayout
     # normalizes the winding, so compare the direction without caring which edge came first.
-    offset = drawn[0] - centres[0]
+    offset = drawn[0] - centers[0]
     assert np.hypot(*offset) == pytest.approx((width + 0.10) / 2, abs=2e-3)
     parallel = abs(np.dot(offset / np.hypot(*offset), half / np.hypot(*half)))
     assert parallel == pytest.approx(1.0, abs=1e-3)

@@ -22,7 +22,7 @@ from layout.core.text import text
 from layout.electrooptics.rf import coplanar_pads
 
 from layout.superconducting.microwave import feed_crosssection
-from layout.superconducting.phononics import phononic_shield, phononic_cap
+from layout.acoustics.phononics import phononic_shield, phononic_cap
 
 
 @gf.cell
@@ -38,32 +38,39 @@ def stub(
 ):
     """Feedline stub coupling into the resonator, with the ground return wires.
 
-    ``stub_length`` is the whole run from the feedline out to the resonator, so
-    ``r1`` — and with it everything the resonator hangs off — stays put across a
-    sweep; ``coupler_length`` only sets how far back down that run the coupler
-    reaches.
+    Parameters
+    ----------
+    ground_gap : float
+        Inner-edge-to-inner-edge opening between the two ground wires, in microns,
+        so a center conductor of width ``w`` sees a coplanar gap of
+        ``(ground_gap - w) / 2`` on each side.
+    stub_length : float
+        The whole run from the feedline out to the resonator, in microns, so ``r1``
+        -- and with it everything the resonator hangs off -- stays put across a sweep.
+    coupler_gap : float
+        Stub-to-coupler gap, in microns; unused when the tap is galvanic.
+    coupler_length : float
+        How far back down the stub the coupler reaches, in microns. A negative value
+        makes the tap galvanic instead: a pair of arms runs from the base of the stub
+        out to the two ground pads, their straight runs twice ``-coupler_length`` less
+        the diagonals that jog them onto the pads.
 
-    ``ground_gap`` is the inner-edge-to-inner-edge opening between the two
-    ground wires, so a centre conductor of width ``w`` sees a coplanar gap of
-    ``(ground_gap - w) / 2`` on each side.
-
-    A negative ``coupler_length`` makes the tap galvanic instead: a pair of arms
-    of that length runs from the base of the stub out to the two ground pads, and
-    ``coupler_gap`` goes unused.
-
-    Ports are ``e1``/``e2`` along the feedline, ``g1``/``g2`` on the ground wires,
-    ``p1`` on the phononic slab and ``r1`` at the far end of the stub.
+    Returns
+    -------
+    gf.Component
+        Ports ``e1``/``e2`` along the feedline, ``g1``/``g2`` on the ground wires,
+        ``p1`` on the phononic slab and ``r1`` at the far end of the stub.
     """
-    if coupler_length > stub_length:
+    if coupler_length >= stub_length - stub_width / 2:
         raise ValueError(
-            f"stub: coupler_length={coupler_length:g} um cannot outrun the "
-            f"stub_length={stub_length:g} um it couples to"
+            f"stub: coupler_length={coupler_length:g} um runs the coupler back onto the "
+            f"feedline; at stub_length={stub_length:g} um it must stay under "
+            f"{stub_length - stub_width / 2:g} um"
         )
 
-    if coupler_length < 0:
-        is_galvanic: bool = True
-    else:
-        is_galvanic: bool = False
+    cross_section = gf.get_cross_section(cross_section)
+
+    is_galvanic = coupler_length < 0
 
     c = gf.Component()
 
@@ -203,7 +210,6 @@ def stub(
 # Alp group standard
 ALP_PAD_PITCH = 2000
 
-
 @gf.cell
 def resonator(
     wire_width=.2,
@@ -230,12 +236,36 @@ def resonator(
     and the phononic shield on ``wg_doubleetch``, extruded along one continuous
     centerline, with ground pads and wires laid over the turns and cut clear of it.
 
-    The four ``phononic_*_spec`` factories are one shield called four ways -- along a
-    straight, around a turn, along the coupler and capping the far end -- so a partial
-    fixing ``pitch`` or ``slab_width`` has to reach all four.
+    ``phononic_shield_spec``, ``phononic_shield_bend_spec`` and
+    ``phononic_shield_coupler_spec`` are one shield called three ways -- along a straight,
+    around a turn and along the coupler -- and ``phononic_cap_spec`` closes the far end,
+    so a partial fixing ``slab_width`` has to reach all four.
 
-    Ports ``e1``/``e2`` are the stub's feedline ends; ``label`` and the drawn geometry
-    are written out beside the part, each on the layer it describes.
+    Parameters
+    ----------
+    wire_width : float
+        Nanowire width, in microns, after the transition down from the stub.
+    transition_length : float
+        Length of the taper from the stub down to ``wire_width``, in microns.
+    length : float
+        Total drawn length, in microns, landing in ``info["length"]``.
+    n_segments : int, optional
+        Number of meander straights, counting the offset first and the leftover last;
+        ``None`` sizes it from ``length``.
+    meander_length : float
+        Length of each meander straight, in microns.
+    first_length : float
+        Added to the first straight, in microns; negative shortens it.
+    radius : float
+        Meander turn radius, in microns.
+    label : str
+        Text written beside the part; empty skips it.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``e1``/``e2`` are the stub's feedline ends; the drawn geometry is written
+        out beside the part, each on the layer it describes.
     """
     c = gf.Component()
 
@@ -318,8 +348,8 @@ def resonator(
         side = 1 if i % 2 == 0 else -1
 
         M = (n_segments-1+i) // 2
-        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
-        path.append((x, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, 4 * radius - 3*radius - 2*radius*i))
+        path.append((x, 4 * radius - 3*radius - 2*radius*i))
 
         for j in range(M):
             y = (j+1) * 4 * radius - radius - 2*radius*i
@@ -327,7 +357,7 @@ def resonator(
             path.append((x, y+2*radius))
 
         path.append((x - side*3*radius, M * 4 * radius + radius - 2*radius*i))
-        path.append((x - side*3*radius, 1 * 4 * radius - 3*radius - 2*radius*i))
+        path.append((x - side*3*radius, 4 * radius - 3*radius - 2*radius*i))
 
         smoothed = gf.path.smooth(
             path,
@@ -403,8 +433,8 @@ def resonator(
 
     tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
 
-    str_tether = f"p={int(tether_pitch)}um"
-    str_wg = "a=1000nm"
+    str_tether = f"p={tether_pitch:g}um"
+    str_wg = f"a={1000*wg_width:.0f}nm"
     str_wire = f"w={1000*wire_width:.0f}nm"
     str_length = f"l={int(np.round(drawn_length/1000)):.0f}mm"
     str_coupler = f"c={stub_component.info['coupler_length']:.0f}um"
@@ -428,7 +458,6 @@ def resonator(
     c.add_ref(get_cal(.5*logo_width)).move((logo_x, -logo_y))
 
     return c
-
 
 @gf.cell
 def resonator_coupled(

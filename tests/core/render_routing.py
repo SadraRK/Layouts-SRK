@@ -43,7 +43,7 @@ RENDER_DIR = RESULT / "renders"
 
 FINE_ANGLES = tuple(np.arange(0.0, 360.0, 30.0))
 
-# (name, array kwargs) — each exercises a different policy/regime.
+# (name, array kwargs) -- each exercises a different policy/regime.
 CONFIGS = [
     ("default", dict(separation=200.0)),
     ("fine30", dict(separation=200.0, angles1=FINE_ANGLES, angles2=FINE_ANGLES,
