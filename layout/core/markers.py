@@ -102,7 +102,14 @@ def caliperarm(angle=0, num_notches=10, notch_width=1, layer1=Layers.label, laye
     return c
 
 @gf.cell
-def calipermarker(arm_length=100, arm_width=2, num_notches=None, layer1=Layers.label, layer2=Layers.globalmarker):
+def calipermarker(
+    arm_length=100,
+    arm_width=2,
+    num_notches=None,
+    layer1=Layers.label,
+    layer2=Layers.globalmarker,
+    center_square_size=3,
+):
     """
     Creates a caliper marker
     It has lithography calipers and a few other markers
@@ -148,11 +155,23 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=None, layer1=Layers.l
     r = c << gf.components.rectangle(size=(arm_width, arm_length - 5), centered=True, layer=layer1)
     r.move([0, -5-(arm_length - 5)/2])
 
-    r = c << gf.components.rectangle(size=(3,3), centered=True, layer=layer1)
-    r.move([1.5, 1.5])
+    # Preserve the original square centers at (+/-1.5, +/-1.5). Increasing
+    # center_square_size expands each square about its own fixed center rather
+    # than moving the two squares farther away from the marker origin.
+    square_offset = 1.5
+    r = c << gf.components.rectangle(
+        size=(center_square_size, center_square_size),
+        centered=True,
+        layer=layer1,
+    )
+    r.move([square_offset, square_offset])
 
-    r = c << gf.components.rectangle(size=(3,3), centered=True, layer=layer1)
-    r.move([-1.5, -1.5])
+    r = c << gf.components.rectangle(
+        size=(center_square_size, center_square_size),
+        centered=True,
+        layer=layer1,
+    )
+    r.move([-square_offset, -square_offset])
 
     # idk the layer
     c.add_port(name = 'center_down', center = [0.0, 0.0], width = 1, orientation = -90, layer=layer1)
@@ -160,12 +179,28 @@ def calipermarker(arm_length=100, arm_width=2, num_notches=None, layer1=Layers.l
     return c
 
 @gf.cell
-def calipermarker_array(chip_shape=(4500, 3300), arm_length=150, arm_width=2, num_notches=None, layer1=Layers.label, layer2=Layers.globalmarker):
+def calipermarker_array(
+    chip_shape=(4500, 3300),
+    arm_length=150,
+    arm_width=2,
+    num_notches=None,
+    layer1=Layers.label,
+    layer2=Layers.globalmarker,
+    center_square_size=3,
+):
     """Four `calipermarker` copies at the chip corners (+-chip_shape/2)."""
     c = gf.Component()
 
     _place_at_corners(
-        c, calipermarker(arm_length=arm_length, arm_width=arm_width, num_notches=num_notches, layer1=layer1, layer2=layer2),
+        c,
+        calipermarker(
+            arm_length=arm_length,
+            arm_width=arm_width,
+            num_notches=num_notches,
+            layer1=layer1,
+            layer2=layer2,
+            center_square_size=center_square_size,
+        ),
         chip_shape[0]/2, chip_shape[1]/2)
 
     # idk the layer

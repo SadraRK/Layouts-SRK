@@ -29,29 +29,34 @@ from layout.core.markers import calipermarker_array
 STRUCTURE_LAYER = Layers.wg             # GDS 10/0
 OPEN_WINDOW_LAYER = Layers.grating      # GDS 12/0, positive-resist opening
 LABEL_LAYER = Layers.wg_doubleetch      # GDS 11/0
+CENTER_PROTECTION_LAYER = Layers.ring   # GDS 13/0
 
 # Full 360-degree sweep; 360 itself is omitted because it duplicates 0 degrees.
 DIRECTION_STEP_DEG = 10
 DIRECTIONS_DEG = tuple(range(0, 360, DIRECTION_STEP_DEG))
 
-HOLDING_SPOT_RADIUS = 10.0
+HOLDING_SPOT_RADIUS = 30.0
+# Additional radius of the Layer-13 protection disk beyond the holding spot.
+# Set to 0.0 for an exact duplicate of the support circle.
+CENTER_PROTECTION_MARGIN = 10.0
 BEAM_LENGTH = 80.0                     # measured from circle edge
 BEAM_INNER_WIDTH = 0.8
-BEAM_OUTER_WIDTHS = (0.2, 0.3)
+FREE_BEAM_OUTER_WIDTH = 0.2
+CLAMPED_BEAM_OUTER_WIDTHS = (0.2, 0.25, 0.3)
 BEAM_CIRCLE_OVERLAP = 0.5
 
 CLAMP_SLAB_SIZE = (30.0, 30.0)          # radial length, transverse width
 BEAM_SLAB_OVERLAP = 0.5
 
-OPEN_WINDOW_MARGIN = 3.0
+OPEN_WINDOW_MARGIN = 0.8
 PATTERN_X_PITCH = 300.0
 PATTERN_Y_PITCH = 300.0
-LABEL_RADIUS = 100.0
+LABEL_RADIUS = 120.0
 LABEL_SIZE = 3.0
 # FREE_W... and CLAMPED_W... title settings. Offsets are measured from
 # the center of each corresponding star pattern.
 TITLE_OFFSET_X = -20.0
-TITLE_OFFSET_Y = -120.0
+TITLE_OFFSET_Y = -150.0
 TITLE_SIZE = 8.0
 CHIP_MARGIN = 150.0
 
@@ -166,6 +171,12 @@ def radial_stress_pattern(
     if not clamped:
         pattern.add_ref(structure)
     pattern.add_ref(window)
+    pattern.add_ref(
+        gf.components.circle(
+            radius=HOLDING_SPOT_RADIUS + CENTER_PROTECTION_MARGIN,
+            layer=CENTER_PROTECTION_LAYER,
+        )
+    )
     for angle in DIRECTIONS_DEG:
         theta = radians(angle)
         label = pattern.add_ref(
@@ -193,39 +204,47 @@ def radial_stress_pattern(
     pattern.info["beam_length"] = BEAM_LENGTH
     pattern.info["beam_widths"] = [BEAM_INNER_WIDTH, beam_outer_width]
     pattern.info["open_window_margin"] = OPEN_WINDOW_MARGIN
+    pattern.info["center_protection_layer"] = tuple(
+        CENTER_PROTECTION_LAYER
+    )
+    pattern.info["center_protection_margin"] = CENTER_PROTECTION_MARGIN
     return pattern
 
 
 def build_layout() -> gf.Component:
-    """Place 0.2 and 0.3 um free/clamped tests in a 2 x 2 array."""
+    """Place one free-end and three doubly clamped tests in a 2 x 2 array."""
     gf.gpdk.PDK.activate()
     top = gf.Component(Path(__file__).stem)
 
-    for row, beam_outer_width in enumerate(BEAM_OUTER_WIDTHS):
-        y_position = (0.5 - row) * PATTERN_Y_PITCH
-        for clamped, x_position, name in (
-            (False, -PATTERN_X_PITCH / 2, "FREE"),
-            (True, PATTERN_X_PITCH / 2, "CLAMPED"),
-        ):
-            top.add_ref(
-                radial_stress_pattern(
-                    clamped=clamped,
-                    beam_outer_width=beam_outer_width,
-                )
-            ).move((x_position, y_position))
-            title = top.add_ref(
-                gf.components.text(
-                    text=f"{name}_W{beam_outer_width:g}",
-                    size=TITLE_SIZE,
-                    layer=LABEL_LAYER,
-                )
+    half_x_pitch = PATTERN_X_PITCH / 2
+    half_y_pitch = PATTERN_Y_PITCH / 2
+    pattern_configs = (
+        (False, FREE_BEAM_OUTER_WIDTH, -half_x_pitch, half_y_pitch, "FREE"),
+        (True, CLAMPED_BEAM_OUTER_WIDTHS[0], half_x_pitch, half_y_pitch, "CLAMPED"),
+        (True, CLAMPED_BEAM_OUTER_WIDTHS[1], -half_x_pitch, -half_y_pitch, "CLAMPED"),
+        (True, CLAMPED_BEAM_OUTER_WIDTHS[2], half_x_pitch, -half_y_pitch, "CLAMPED"),
+    )
+
+    for clamped, beam_outer_width, x_position, y_position, name in pattern_configs:
+        top.add_ref(
+            radial_stress_pattern(
+                clamped=clamped,
+                beam_outer_width=beam_outer_width,
             )
-            title.move(
-                (
-                    x_position + TITLE_OFFSET_X,
-                    y_position + TITLE_OFFSET_Y,
-                )
+        ).move((x_position, y_position))
+        title = top.add_ref(
+            gf.components.text(
+                text=f"{name}_W{beam_outer_width:g}",
+                size=TITLE_SIZE,
+                layer=LABEL_LAYER,
             )
+        )
+        title.move(
+            (
+                x_position + TITLE_OFFSET_X,
+                y_position + TITLE_OFFSET_Y,
+            )
+        )
 
     chip_width = 2 * PATTERN_X_PITCH + 2 * CHIP_MARGIN
     chip_height = PATTERN_Y_PITCH + 2 * (LABEL_RADIUS + 40) + 2 * CHIP_MARGIN
@@ -248,10 +267,13 @@ def build_layout() -> gf.Component:
     top.info["directions_deg"] = list(DIRECTIONS_DEG)
     top.info["beam_length"] = BEAM_LENGTH
     top.info["beam_inner_width"] = BEAM_INNER_WIDTH
-    top.info["beam_outer_widths"] = list(BEAM_OUTER_WIDTHS)
+    top.info["free_beam_outer_width"] = FREE_BEAM_OUTER_WIDTH
+    top.info["clamped_beam_outer_widths"] = list(
+        CLAMPED_BEAM_OUTER_WIDTHS
+    )
     top.info["holding_spot_radius"] = HOLDING_SPOT_RADIUS
     top.info["open_window_margin"] = OPEN_WINDOW_MARGIN
-    top.info["variants"] = ["free", "clamped"]
+    top.info["variants"] = ["free", "clamped", "clamped", "clamped"]
     return top
 
 
