@@ -361,7 +361,8 @@ class TestInstalledMethods:
                 p.bend_towards(orientation=90, radius=0)
 
         with subtests.test("cardinal and relative bends take radius="):
-            for turn in (p.bend_west, p.bend_east, p.bend_north, p.bend_south):
+            for turn in (p.bend_west, p.bend_east, p.bend_north, p.bend_south,
+                         p.bend_left, p.bend_right):
                 small = turn(radius=50)
                 big = turn(radius=200)
                 assert np.mod(small.orientation, 360) == pytest.approx(

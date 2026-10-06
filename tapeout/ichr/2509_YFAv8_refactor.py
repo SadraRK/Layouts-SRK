@@ -83,7 +83,7 @@ def YFAv8(version="qswitch", multi=False):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, recycling_length=0))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec, coupler_spec2=None))
         # timelens.move((0, pad_pitch))
     elif version == "recycling":
         timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coplanar_spec=pm_coplanar_spec))

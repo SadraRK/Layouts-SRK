@@ -1,5 +1,5 @@
 """
-Woven modulator assemblies: Q-switches, recycling loops, and composite
+Woven modulator assemblies: Q-switches and composite
 test/trap structures built from the coplanar modulators in
 :mod:`layout.electrooptics.modulators`.
 
@@ -17,7 +17,7 @@ import gdsfactory as gf
 from gdsfactory import logger
 
 from layout.devices.couplers import directional_coupler
-from layout.electrooptics.modulators import am_bent, am_pm_pm, _draw_recycling_delay
+from layout.electrooptics.modulators import am_bent, am_pm_pm, recycler
 from layout.electrooptics.rf import coplanar, coplanar_pads, get_electrode_length, rf_default
 from layout.core.layers import Layers
 from layout.core.ports import _component_length
@@ -146,59 +146,12 @@ def q_switch(
 
     return c
 
-@gf.cell(check_instances="ignore")
-def recycler(
-    coupler_spec=directional_coupler,
-    recycling_length=2.8e3,
-):
-    """Unbalanced two-coupler loop that recirculates light through a delay arm.
-
-    Two angled directional couplers are joined by a short arm and by a delay
-    arm folded out to ``recycling_length``, less the bend overhead
-    :func:`layout.electrooptics.modulators._draw_recycling_delay` carries;
-    ``arm1``/``arm2`` accumulate the two arms so the imbalance can be logged.
-    Drops in wherever a 2x2 coupler is expected -- ``o1``..``o4`` and the
-    ``ll``/``ul``/``ur``/``lr`` aliases keep the package's corner convention --
-    which is how :func:`layout.electrooptics.modulators.am_bent` takes it as
-    ``coupler_spec2``.
-    """
-    c = gf.Component()
-
-    arm1 = []
-    arm2 = []
-
-    coupler_spec_angled = partial(coupler_spec, bend_angle=12)
-    dc = coupler_spec_angled()
-
-    dc1 = c.add_ref(dc).move((0, 0))
-    dc2 = c.add_ref(dc).move((300, 0))
-
-    # Delay line: both entry bends sit on the long arm.
-    arm1.append(_draw_recycling_delay(c, dc1, dc2, recycling_length,
-                                      dc1.ports["o1"].width, dc1.ports["o1"].layer))
-
-    # Delay line short
-    connect_bend = partial(gf.components.bend_euler, radius=400)
-    arm2.append(connect_intersection(c, dc1.ports["o4"], dc2.ports["o1"], bend=connect_bend))
-
-    logger.debug("recycler dl={}", np.sum(arm1) - np.sum(arm2))
-
-    # add_ports, not add_port: see the note in q_switch.
-    c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
-                 dc2.ports["ur"].copy(name="ur"), dc2.ports["lr"].copy(name="lr"),
-                 dc1.ports["ll"].copy(name="o1"), dc1.ports["ul"].copy(name="o2"),
-                 dc2.ports["ur"].copy(name="o3"), dc2.ports["lr"].copy(name="o4")])
-
-    return c
-
-
 # Coplanar electrode lengths, trimming each section's round-trip length to its design target.
 q_switch_length_full = 1326.38
 am_bent_length = 2.25e3
 
 @gf.cell(check_instances="ignore")
 def am_bent_qswitch_test(
-    # This assembly wants the recycling loop on am_bent's second coupler.
     am_bent_spec=partial(am_bent, coupler_spec2=recycler),
     q_switch_spec=partial(q_switch, length=q_switch_length_full),
     coplanar_spec=coplanar,
@@ -209,7 +162,7 @@ def am_bent_qswitch_test(
     :func:`layout.electrooptics.modulators.am_bent` (mirrored so its ports face
     east) routes its ``o1`` port down and west into ``o1`` on a :func:`q_switch`
     one ``pad_pitch`` below.  ``o3`` is the input, on the AM's upper
-    coupler; ``o1`` sits on its lower one -- the :func:`recycler` that
+    coupler; ``o1`` sits on its lower one -- the recycling loop that
     ``am_bent_spec`` defaults to -- and ``o2`` is the switched output.
     """
     c = gf.Component()

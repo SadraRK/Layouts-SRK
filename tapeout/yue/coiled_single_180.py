@@ -25,7 +25,6 @@ def coiled(
     width: "float | Callable",
     length: float,
     arm_length: float = 16e3,
-    n_loops: "int | None" = None,
     arm_gap: float = 300,
     arm_spacing: float = 20.0,
     same_side: bool = False,
@@ -33,12 +32,11 @@ def coiled(
     bend=bend_euler,
     layer=Layers.wg,
 ) -> gf.Component:
-    """Build the shared exact-length coil with continuous 180-degree turns."""
+    """Exact-length coil; see :func:`layout.devices.coiled.coiled`."""
     return _shared_coiled(
         width=width,
         length=length,
         arm_length=arm_length,
-        n_loops=n_loops,
         arm_gap=arm_gap,
         arm_spacing=arm_spacing,
         same_side=same_side,

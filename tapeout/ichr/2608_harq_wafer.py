@@ -19,7 +19,7 @@ name = __file__.split(os.sep)[-1].split(".")[0]
 reticle = Reticle.from_gds(os.path.join(GDS, "2608_harq_duv.gds"))
 print(reticle)
 
-wafer = Wafer(reticle, edge_clearance=2e3, name=name, energy=21.0, focus=-0.1)
+wafer = Wafer(reticle, edge_clearance=15e3, name=name, energy=21.0, focus=-0.1)
 
 # Sites on a grid that holds the widest and tallest patch, out to the edge clearance.
 step = tuple(max(patch.size[i] for patch in reticle) for i in (0, 1))

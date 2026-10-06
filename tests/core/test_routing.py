@@ -31,8 +31,8 @@ from layout.core.layers import Layers
 from layout.core import routing
 from layout.core.routing import (
     connect_intersection, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
-    get_intersection, get_direction, connect_spline, connect, connect_circular, connect_ata, connect_aaa,
-    connect_manhattan,
+    bend_by, bend_left, bend_right, get_intersection, get_direction, 
+    connect_spline, connect, connect_circular, connect_ata, connect_aaa, connect_manhattan,
     _perp_ccw, _solve_circular, _solve_ata, _solve_aaa, _simulate_segments, _segments_length,
     _cardinal, _solve_manhattan_waypoints, _waypoints_to_segments, _max_fillet_radius,
 )
@@ -771,6 +771,23 @@ class TestRouting:
 
     def test_bend_south(self):
         np.testing.assert_allclose(np.mod(bend_south(make_port(orientation=0, width=0.5)).orientation, 360), 270, atol=0.5)
+
+    def test_bend_by(self, subtests):
+        with subtests.test("positive turns left"):
+            np.testing.assert_allclose(np.mod(bend_by(make_port(orientation=45, width=0.5), angle=90).orientation, 360), 135, atol=0.5)
+        with subtests.test("negative turns right"):
+            np.testing.assert_allclose(np.mod(bend_by(make_port(orientation=90, width=0.5), angle=-90).orientation, 360), 0, atol=0.5)
+        with subtests.test("zero is noop"):
+            p = make_port(orientation=30)
+            r = bend_by(p, angle=0)
+            np.testing.assert_allclose(r.center, p.center)
+            assert r.orientation == pytest.approx(30)
+
+    def test_bend_left(self):
+        np.testing.assert_allclose(np.mod(bend_left(make_port(orientation=45, width=0.5)).orientation, 360), 135, atol=0.5)
+
+    def test_bend_right(self):
+        np.testing.assert_allclose(np.mod(bend_right(make_port(orientation=45, width=0.5)).orientation, 360), 315, atol=0.5)
 
     def test_connect_spline(self, subtests):
         def opposing():

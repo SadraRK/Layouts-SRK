@@ -234,7 +234,7 @@ def DLalignmarker_array(marker_x = 4500, marker_y = 3300, arm_length = 150, laye
     return D
 
 @gf.cell
-def marker_square_array(marker_x, marker_y, size, layer):
+def marker_square_array(marker_x, marker_y, size=1000, layer=Layers.wg):
     """Four centered squares at the (+-marker_x, +-marker_y) corners."""
     c = gf.Component()
     _place_at_corners(

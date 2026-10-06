@@ -96,7 +96,7 @@ couplers = {
     for key, spec in tapers.items()
 }
 if True:
-    fsr_nm = 20
+    fsr_nm = 20     # This value is incorrect, it should be 40 nm
     wl_nm = 1550
     wl_m = 1550e-9
     fsr = (3e8 / wl_m) * (fsr_nm / wl_nm)

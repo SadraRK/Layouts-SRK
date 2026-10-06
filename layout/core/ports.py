@@ -720,6 +720,16 @@ def bend_by(port, angle: float = 90, **kwargs) -> _GfPort:
     return bend_towards(port, orientation=port.orientation + angle, **kwargs)
 
 
+def bend_left(port, **kwargs) -> _GfPort:
+    """Bend *port* 90 deg left (CCW). See `bend_towards` for keyword args."""
+    return bend_by(port, 90, **kwargs)
+
+
+def bend_right(port, **kwargs) -> _GfPort:
+    """Bend *port* 90 deg right (CW). See `bend_towards` for keyword args."""
+    return bend_by(port, -90, **kwargs)
+
+
 
 def route_to(port, other, method: str = "intersection", add_to_component=None, **kwargs) -> _GfPort:
     """Route from *port* to *other* via :func:`layout.core.routing.connect`.
@@ -892,6 +902,8 @@ _METHODS = {
     "bend_north": bend_north,
     "bend_south": bend_south,
     "bend_by": bend_by,
+    "bend_left": bend_left,
+    "bend_right": bend_right,
     "flipped": flipped,
     "rotated": rotated,
     "mirrored": mirrored,
