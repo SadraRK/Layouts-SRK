@@ -21,8 +21,9 @@ def _coiled(
     arm_length: float,
     arm_gap: float,
     arm_spacing: float,
-    same_side: bool,
+    same_side: int,
     turn_side: str,
+    deep_etch: bool,
     bend,
     layer,
     _width_key: str = "",
@@ -62,24 +63,29 @@ def _coiled(
     ex = float(np.asarray(turn.points)[-1][0])  # turnback end, west of the chord
     coil_length = turn.length() + bend180.length()
 
+    # Uneven strand counts put both ports on one end; the parity picks which.
+    far = bool(same_side) and (same_side > 0) != (turn_side == "right")
+    pair = lambda n: ((n, n) if not same_side
+                      else ((n, n + 1) if (n % 2 == 0) != far else (n + 1, n)))
+
+    # Ports at +-arm_length/2, or at the arm ends for same_side.
+    lead, m = (0.0, 3) if same_side else (arm_length, 2)
+
     # Estimate the arm count: the coil count whose solved arm length lands closest.
     rho = bend180.length() / (np.pi * g / 2)  # bend length per unit arc length
     n, Ls, prev = 0, np.inf, np.inf
     while Ls > arm_length:
         n += 1
-        # Uneven strand counts put both ports on the east side.
-        k1, k2 = ((n, n) if not same_side
-                  else ((n, n + 1) if n % 2 == 0 else (n + 1, n)))
+        k1, k2 = pair(n)
         strand_est = rho * np.pi * ((k1 + k2) * g / 2
                                     + s * (k1 * (k1 + 1) + k2 * (k2 + 1)) / 2)
         prev = Ls
-        Ls = (length - arm_length - ex
-              - coil_length - strand_est) / (k1 + k2 + 2)
+        Ls = (length - lead - ex
+              - coil_length - strand_est) / (k1 + k2 + m)
     if n > 1 and prev - arm_length <= arm_length - Ls:
-        # Longer-than-target arms fit closer; ports stay at +-arm_length/2.
+        # Longer-than-target arms fit closer.
         n -= 1
-        k1, k2 = ((n, n) if not same_side
-                  else ((n, n + 1) if n % 2 == 0 else (n + 1, n)))
+        k1, k2 = pair(n)
 
     # The strand bends: entry strand inward, exit strand outward, alternating ends.
     entry_bends = [to_path([("arc", -90, g / 2 + k * s)] * 2)
@@ -89,20 +95,24 @@ def _coiled(
 
     # Subtract the bends for the true arm length, then chain bends and arms into one path.
     bend_length = coil_length + sum(p.length() for p in entry_bends + exit_bends)
-    Ls = (length - arm_length - ex - bend_length) / (k1 + k2 + 2)
+    Ls = (length - lead - ex - bend_length) / (k1 + k2 + m)
     C = Ls + ex                                       # innermost, along the edge
     if C <= 0:
         raise ValueError(
             f"coiled: length={length:g} is too short for arm_length="
             f"{arm_length:g} and arm_gap={g:g} (solved arm length {Ls:.1f}); "
             "reduce arm_length or arm_gap")
-    Sp = (Ls + arm_length) / 2
+    span = Ls if same_side else arm_length
+    Sp = (Ls + span) / 2
     pieces: list = [Sp]
     for k, b in zip(range(k2, 0, -1), entry_bends):
         pieces += [b, Ls] if k > 1 else [b]
     pieces += [Ls, turn, C, bend180, Ls]
     for k, b in zip(range(1, k1 + 1), exit_bends):
         pieces += [b, Ls if k < k1 else Sp]
+    # The curves' reach past the arm ends (read before chaining moves the bends).
+    out = max(float(np.asarray(b.points)[:, 0].max())
+              for b in entry_bends + exit_bends + [turn, bend180])
     path = None
     for piece in pieces:
         if not isinstance(piece, gf.Path):
@@ -115,9 +125,9 @@ def _coiled(
     r = g / 2 + s
     if k2 % 2:
         path.rotate(180)
-        start = (Ls / 2 + arm_length / 2, -2 * r - (k2 - 1) * s)
+        start = (Ls / 2 + span / 2, -2 * r - (k2 - 1) * s)
     else:
-        start = (Ls / 2 - arm_length / 2, k2 * s)
+        start = (Ls / 2 - span / 2, k2 * s)
     path.move(tuple(path.points[0]), start)
     if turn_side == "left":
         pts = np.asarray(path.points).copy()
@@ -150,6 +160,16 @@ def _coiled(
     yl, yr = (-r, s - r) if turn_side == "right" else (s - r, -r)
     c.add_ref(cal).move((-Ls / 2, yl - yo))
     c.add_ref(cal).move((Ls / 2, yr - yo))
+
+    # Air cladded version
+    if deep_etch:
+        y0, y1 = (float(v) for v in (np.asarray(path.points)[:, 1].min(),
+                                     np.asarray(path.points)[:, 1].max()))
+        for etch_layer, pad in ((Layers.wg_doubleetch, 80), (Layers.via, 60)):
+            c.add_ref(gf.components.rectangle(
+                size=(Ls + 2 * out + pad, y1 - y0 + pad), centered=True,
+                layer=etch_layer,
+            )).move((0, (y0 + y1) / 2))
     c.info["length"] = float(length)
     c.info["arm_length0"] = float(Ls)
     c.info["n_arms"] = k1 + k2 + 3
@@ -162,8 +182,9 @@ def coiled(
     arm_length: float = 16e3,   # Target
     arm_gap: float = 300,
     arm_spacing: float = 20.0,
-    same_side: bool = False,
+    same_side: int = False,
     turn_side: str = "right",
+    deep_etch: bool = False,
     bend=bend_euler,
     layer=Layers.wg,
 ) -> gf.Component:
@@ -190,18 +211,22 @@ def coiled(
     length : float
         Total path length (microns); stored in ``info["length"]``.
     arm_length : float
-        Target arm length (microns); the ports sit at ``x = +-arm_length/2``,
-        with ``o2`` at ``y = 0``.
+        Target arm length (microns); the ports sit at ``x = +-arm_length/2``
+        (at the arm ends for *same_side*), with ``o2`` at ``y = 0``.
     arm_gap : float
         Distance (microns) between the two arms of the innermost coil.
     arm_spacing : float
         Distance (microns) between all other adjacent arms.
-    same_side : bool
-        Exit both ports on the turn-side end, on the two outermost bottom
-        arms (``o1`` the upper one), instead of ``o1`` west / ``o2`` east.
+    same_side : bool or int
+        Exit both ports on one end, on the two outermost arms (``o1`` the
+        upper one), instead of ``o1`` west / ``o2`` east: the ``+x`` end
+        for ``True`` or ``1``, the ``-x`` end for ``-1``.
     turn_side : str
         End hosting the 270 - 90 turnback: ``"right"`` (default) or
         ``"left"``.
+    deep_etch : bool
+        Adds air-cladding double-etch and via windows over the coil, as in
+        :func:`layout.resonators.racetracks.racetrack`.
     bend : Callable
         :data:`layout.core.routing.bend_euler` (default) or
         ``bend_circular`` -- the bend flavor of the shared ``connect`` path
@@ -217,7 +242,7 @@ def coiled(
     """
     if not callable(width):
         return _coiled(width, length, arm_length, arm_gap, arm_spacing,
-                       same_side, turn_side, bend, layer)
+                       same_side, turn_side, deep_etch, bend, layer)
 
     fn = width
 
@@ -235,7 +260,8 @@ def coiled(
         profile(np.linspace(0.0, 1.0, 65)).tobytes()
     ).hexdigest()[:10]
     return _coiled(profile, length, arm_length, arm_gap, arm_spacing,
-                   same_side, turn_side, bend, layer, _width_key=key)
+                   same_side, turn_side, deep_etch, bend, layer,
+                   _width_key=key)
 
 
 def width_profile(points) -> Callable:

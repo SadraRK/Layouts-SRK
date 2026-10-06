@@ -53,7 +53,7 @@ from gdsfactory.typings import CrossSectionSpec
 
 from layout.core.ports import (  # noqa: F401  (re-exported public API)
     extend, extend_to, bend_towards, bend_west, bend_east,
-    bend_north, bend_south, bend_by, get_direction, get_intersection, flipped,
+    bend_north, bend_south, bend_by, bend_left, bend_right, get_direction, get_intersection, flipped,
     translated, mirrored, measure,
 )
 from layout.core.ports import (

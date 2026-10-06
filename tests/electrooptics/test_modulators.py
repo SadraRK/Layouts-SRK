@@ -5,9 +5,9 @@ from functools import partial
 import pytest
 import gdsfactory as gf
 
-from layout.electrooptics.modulators import am_bent, am_pm_pm, pm_pm
+from layout.core.constants import c0
+from layout.electrooptics.modulators import am_bent, am_pm_pm, delay_length, pm_pm, recycler
 from layout.electrooptics.rf import coplanar
-from layout.electrooptics.weaving import recycler
 from tests.helpers import assert_has_ports, assert_valid_component
 
 
@@ -68,20 +68,41 @@ class TestModulators:
             # (3e4), silently pulling the recycling couplers ~14 mm to the
             # right while every existence-style test kept passing.
             c = am_pm_pm()
-            xs = [float(ref.dcenter[0]) for ref in c.insts
-                  if "directional_coupler" in ref.cell.name]
-            assert sum(x < -1e4 for x in xs) >= 2, f"recycling couplers misplaced: {xs}"
+            xs = [float(ref.dcenter[0]) for ref in c.insts if ref.cell.name.startswith("recycler")]
+            assert len(xs) == 1 and xs[0] < -1e4, f"recycler misplaced: {xs}"
 
         with subtests.test("through path, loop free ends and drive ports"):
             assert_has_ports(am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6",
                              "rf1", "rf2", "rf3", "rf4")
 
         with subtests.test("without the loop, only the through path and drives"):
-            assert_has_ports(am_pm_pm(recycling_length=0), "o1", "o2", "o4",
+            assert_has_ports(am_pm_pm(coupler_spec2=None), "o1", "o2", "o4",
                              "rf1", "rf2", "rf3", "rf4")
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
+
+        with subtests.test("coupler_spec2 is the recycler, drawn at the device's pitch and arm width"):
+            spec = partial(recycler, recycling_length=3.5e3, direction=1)
+            recs = [i.cell for i in am_pm_pm(coupler_spec2=spec).insts if i.cell.name.startswith("recycler")]
+            assert len(recs) == 1
+            assert recs[0].info["length"] == pytest.approx(3.5e3)
+            assert recs[0].name == spec(pitch=280, width=2.0).name
+
+        with subtests.test("without coupler_spec2 or an AM section, no recycler"):
+            for kw in ({"coupler_spec2": None}, {"am_length": 0}):
+                assert not any(i.cell.name.startswith("recycler") for i in am_pm_pm(**kw).insts)
+
+    def test_delay_length(self, subtests):
+        with subtests.test("one RF period of group delay at the defaults"):
+            assert delay_length() == pytest.approx(c0 / (2.52 * 30.7e9) * 1e6)
+
+        with subtests.test("halving the frequency doubles the length"):
+            assert delay_length(5e9) == pytest.approx(2 * delay_length(10e9))
+
+        with subtests.test("a recycler built on it draws that length"):
+            assert recycler(recycling_length=delay_length(10e9), direction=1).info["length"] \
+                == pytest.approx(delay_length(10e9))
 
     def test_electrode_span(self, subtests):
         with subtests.test("the crossing follows the coplanar_spec's own length"):

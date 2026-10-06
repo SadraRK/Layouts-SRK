@@ -34,7 +34,7 @@ def YFAv8(version="recycling"):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, recycling_length=0))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coupler_spec2=None))
     elif version == "recycling":
         timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
     elif version == "storage" or version == "q-switch":

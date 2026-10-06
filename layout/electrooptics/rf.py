@@ -179,7 +179,7 @@ def coplanar_pads(
     width=150,
     length=280,
     cross_section: CrossSectionSpec = rf_default,
-    style: str = "square_backconnect",
+    style: str = "round",
 ):
     r"""GSG bond pads west of the origin, fanning in to meet a coplanar trace at the
     ``rf1`` port.
