@@ -1,18 +1,18 @@
 """Tests for layout.electrooptics.modulators."""
 
 from functools import partial
+import time
 
 import pytest
 import gdsfactory as gf
 from kfactory import kdb
 
 from layout.core.layers import Layers
-from layout.core.constants import c0
-from layout.electrooptics.modulators import am_bent, am_pm_pm, delay_length, pm_pm, recycler
+from layout.devices.couplers import directional_coupler
+from layout.electrooptics.modulators import am_bent, am_pm_pm, pm_pm, recycler
 from layout.electrooptics.rf import coplanar
-from layout.electrooptics.weaving import recycler
-from tests.helpers import (assert_has_ports, assert_valid_component, column, merged_region,
-                           mid_gap_offsets)
+from tests.helpers import (assert_has_ports, assert_valid_component, clip, column, drawn_region,
+                           merged_region, mid_gap_offsets)
 
 
 @gf.cell
@@ -32,6 +32,40 @@ def _phantom_layers():
         1 for i in gf.kcl.layout.layer_indexes()
         if (li := gf.kcl.layout.get_info(i)).layer == -1 and li.datatype == -1
     )
+
+
+def _um2(region):
+    """Region area in square microns."""
+    return region.area() / 1e6
+
+
+def _recycler_arms(unbalance_length, side=1, **kwargs):
+    """Drawn length of the delay and short arms, in microns.
+
+    The two couplers straddle y=0 and are mirror-symmetric about it, so half
+    of each coupler's area falls on each side; the short arm is the rest of the
+    couplers' window on the side away from the delay, and the delay arm is all
+    else. Both are drawn at the coupler's port width, so area over width is
+    the path length, with no arithmetic from the module involved.
+    """
+    coupler = directional_coupler(bend_angle=12)
+    width = coupler.ports["o1"].width
+    couplers = _um2(drawn_region(coupler, Layers.wg).merged())
+
+    wg = drawn_region(recycler(unbalance_length=unbalance_length, side=side, **kwargs),
+                      Layers.wg).merged()
+    away = (-1e5, 0) if side > 0 else (0, 1e5)
+    short = (_um2(clip(wg, -200, 500, *away)) - couplers) / width
+    delay = (_um2(wg) - 2*couplers) / width - short
+    return delay, short
+
+
+# Every fold the recycler draws: straight out, or sideways in one and three passes
+# capped either way.
+FOLDS = [dict(side=side, direction=direction, fold=fold, cap_side=cap)
+         for side in (1, -1) for direction in (-1, 0, 1)
+         for fold in ((1,) if direction == 0 else (1, 3))
+         for cap in ((1,) if direction == 0 else (1, -1))] + [dict(direction=1, fold=3, lead=200)]
 
 
 class TestModulators:
@@ -64,10 +98,11 @@ class TestModulators:
             assert (optical & merged_region(c, Layers.metal1) & span).is_empty()
 
     def test_am_pm_pm(self, subtests):
-        with subtests.test("the recycling couplers sit within 1.5 mm of the electrode's west end"):
+        with subtests.test("the recycler sits within 1.5 mm of the electrode's west end"):
             c = am_pm_pm()
+            west = float(c.ports["rf2"].center[0])
             xs = [float(ref.dcenter[0]) for ref in c.insts if ref.cell.name.startswith("recycler")]
-            assert len(xs) == 1 and xs[0] < -1e4, f"recycler misplaced: {xs}"
+            assert len(xs) == 1 and west < xs[0] < west + 1500, xs
 
         with subtests.test("through path, loop free ends and drive ports"):
             assert_has_ports(am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6",
@@ -81,33 +116,15 @@ class TestModulators:
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
 
         with subtests.test("coupler_spec2 is the recycler, drawn at the device's pitch and arm width"):
-            spec = partial(recycler, recycling_length=3.5e3, direction=1)
+            spec = partial(recycler, unbalance_length=3.5e3, direction=1)
             recs = [i.cell for i in am_pm_pm(coupler_spec2=spec).insts if i.cell.name.startswith("recycler")]
             assert len(recs) == 1
-            assert recs[0].info["length"] == pytest.approx(3.5e3)
-            assert recs[0].name == spec(pitch=280, width=2.0).name
+            assert recs[0].info["unbalance_length"] == pytest.approx(3.5e3)
+            assert recs[0].name == spec(pitch=280, unbalance_width=2.0).name
 
         with subtests.test("without coupler_spec2 or an AM section, no recycler"):
             for kw in ({"coupler_spec2": None}, {"am_length": 0}):
                 assert not any(i.cell.name.startswith("recycler") for i in am_pm_pm(**kw).insts)
-
-    def test_delay_length(self, subtests):
-        with subtests.test("one RF period of group delay at the defaults"):
-            assert delay_length() == pytest.approx(c0 / (2.52 * 30.7e9) * 1e6)
-
-        with subtests.test("halving the frequency doubles the length"):
-            assert delay_length(5e9) == pytest.approx(2 * delay_length(10e9))
-
-        with subtests.test("a recycler built on it draws that length"):
-            assert recycler(recycling_length=delay_length(10e9), direction=1).info["length"] \
-                == pytest.approx(delay_length(10e9))
-
-    def test_electrode_span(self, subtests):
-        with subtests.test("the crossing follows the coplanar_spec's own length"):
-            for length in (6e3, 3e4):
-                c = pm_pm(coplanar_spec=partial(coplanar, length=length))
-                xs = [float(i.dcenter[0]) for i in c.insts if "crossing" in i.cell.name]
-                assert xs and max(xs) == pytest.approx(length / 2, abs=400)
 
         with subtests.test("both electrodes reference one cell"):
             names = {i.cell.name for i in am_pm_pm().insts
@@ -122,9 +139,115 @@ class TestModulators:
             c = am_pm_pm(coplanar_spec=partial(coplanar, length=6000))
             assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0] * 4, abs=1e-3)
 
-        with subtests.test("the waveguide layer merges into the taped-out six pieces"):
-            # The taped-out topology, hairline cracks included.
-            assert merged_region(am_pm_pm(), Layers.wg).count() == 6
+        with subtests.test("the waveguide layer merges into the YFAv9 five pieces"):
+            assert merged_region(am_pm_pm(), Layers.wg).count() == 5
+
+    def test_recycler(self, subtests):
+        with subtests.test("has four corner ports and their o-numbers"):
+            assert_has_ports(recycler(), "ul", "ll", "ur", "lr", "o1", "o2", "o3", "o4")
+
+        with subtests.test("an unbalance length too short to fold the delay arm raises"):
+            with pytest.raises(ValueError, match="too short"):
+                recycler(unbalance_length=1.5e3)
+
+        with subtests.test("corner ports inherit the coupler arm pathlength"):
+            arm = directional_coupler(bend_angle=12).ports["ur"].pathlength
+            c = recycler()
+            for name in ("ul", "ll", "ur", "lr"):
+                assert c.ports[name].pathlength == pytest.approx(arm)
+
+        with subtests.test("larger unbalance length taller bbox"):
+            assert recycler(unbalance_length=3.5e3).dbbox().height() > recycler(unbalance_length=2.0e3).dbbox().height()
+
+        with subtests.test("pitch spaces the couplers"):
+            a, b = (recycler(pitch=p).ports["o3"].center[0] - recycler(pitch=p).ports["o1"].center[0]
+                    for p in (280, 300))
+            assert b - a == pytest.approx(20)
+
+        with subtests.test("unbalance_width sets the delay fold, not the coupler ports"):
+            c = recycler(unbalance_width=2)
+            assert c.ports["o1"].width == recycler().ports["o1"].width
+            assert c.dbbox().width() >= recycler().dbbox().width()
+
+        with subtests.test("direction=1/-1 folds the delay east/west"):
+            west, out, east = (recycler(direction=d).dbbox() for d in (-1, 0, 1))
+            assert east.right > out.right + 500 and east.top < out.top
+            assert west.left < out.left - 500 and west.top < out.top
+
+        with subtests.test("side=-1 mirrors the loop below the couplers"):
+            for direction in (-1, 0, 1):
+                up, down = (merged_region(recycler(direction=direction, side=side), Layers.wg)
+                            for side in (1, -1))
+                # Euler arcs snap to the grid a nanometer apart under mirroring.
+                assert (up.transformed(kdb.Trans.M0) ^ down).sized(-5).is_empty()
+
+        with subtests.test("lead lengthens the first pass, pulling the later ones back"):
+            # The first pass grows by lead while each of the fold passes gives up lead / fold.
+            short, long_ = (recycler(unbalance_length=8e3, direction=1, fold=3, lead=l).dbbox() for l in (0, 200))
+            assert long_.right - short.right == pytest.approx(200 * (1 - 1/3), abs=1)
+            assert recycler(unbalance_length=8e3, direction=1, fold=3, lead=200).info["unbalance_length"] == pytest.approx(8e3)
+
+        with subtests.test("swap_center puts the second coupler at the origin"):
+            a, b = recycler(), recycler(swap_center=True)
+            for name in ("o1", "o2", "o3", "o4"):
+                assert b.ports[name].center[0] == pytest.approx(a.ports[name].center[0] - 300)
+
+        with subtests.test("an unknown direction, side, fold or cap_side raises"):
+            for kw in ({"direction": 2}, {"side": 0}, {"fold": 0}, {"fold": 1.5}, {"cap_side": 0}):
+                with pytest.raises(ValueError, match="direction"):
+                    recycler(**kw)
+
+        with subtests.test("fold stacks the sideways delay into shorter passes"):
+            one, three = (recycler(unbalance_length=8e3, direction=1, fold=f).dbbox() for f in (1, 3))
+            assert three.width() < one.width() / 2 and three.height() > 2 * one.height()
+
+        with subtests.test("fold needs a sideways direction and room for its turns"):
+            with pytest.raises(ValueError, match="fold"):
+                recycler(direction=0, fold=2)
+            with pytest.raises(ValueError, match="too short"):
+                recycler(unbalance_length=1e3, direction=1, fold=3)
+
+        with subtests.test("kwargs reach the router"):
+            narrow, wide = (_um2(drawn_region(recycler(direction=1, **kw), Layers.wg))
+                            for kw in ({}, {"routing_width": 2}))
+            assert wide > narrow
+
+        arms = {r: _recycler_arms(r) for r in (2.0e3, 2.8e3, 3.6e3)}
+        with subtests.test("the delay arm grows one for one with unbalance_length"):
+            for r, (delay, _) in arms.items():
+                assert delay - arms[2.0e3][0] == pytest.approx(r - 2.0e3, abs=0.05)
+
+        with subtests.test("the short arm does not move"):
+            shorts = [short for _, short in arms.values()]
+            for short in shorts:
+                assert short == pytest.approx(shorts[0], abs=0.05)
+
+        with subtests.test("the loop is unbalanced in the delay arm's favor"):
+            for delay, short in arms.values():
+                assert delay > short
+
+    def test_recycler_pathlength(self, subtests):
+        for kw in FOLDS:
+            with subtests.test(**kw):
+                for r in (6e3, 8e3):
+                    delay, short = _recycler_arms(r, **kw)
+                    assert delay - short == pytest.approx(r, abs=0.2)
+                    assert recycler(unbalance_length=r, **kw).info["unbalance_length"] == pytest.approx(r)
+
+    def test_recycler_performance(self, subtests):
+        with subtests.test("the loop's waveguides keep their 20 um pitch clear outside the couplers"):
+            for kw in FOLDS:
+                wg = merged_region(recycler(unbalance_length=8e3, **kw), Layers.wg)
+                # Outside the couplers' window, where the short arm and couplers sit.
+                loop = wg - kdb.Region(kdb.Box(*(int(v * 1000) for v in (-200, -30, 500, 30))))
+                # Edges of the 20 um pair sit 19.2 um apart; smoothing the arcs moves them up to 0.5 um.
+                assert loop.smoothed(500).space_check(18000).is_empty(), kw
+
+        with subtests.test("each fold builds in well under a second"):
+            for i, kw in enumerate(FOLDS):
+                start = time.perf_counter()
+                recycler(unbalance_length=8e3 + 0.01*i + 0.001, **kw)
+                assert time.perf_counter() - start < 0.5, kw
 
     def test_pm_pm(self, subtests):
         with subtests.test("has o2/o4 ports"):

@@ -60,6 +60,12 @@ def overlap_area(c, layer):
     return (sum(p.area() for p in region.each()) - region.merged().area()) * c.kcl.dbu ** 2
 
 
+def clip(region, x0, x1, y0, y1, dbu=1e-3):
+    """``region`` inside the (x0, y0)-(x1, y1) window, in microns."""
+    box = kdb.Box(*(int(round(v / dbu)) for v in (x0, y0, x1, y1)))
+    return region & kdb.Region(box)
+
+
 def column(region, x, dbu=1e-3):
     """Sorted ``(bottom, top)`` of the material a vertical line at ``x`` crosses."""
     col = region & kdb.Region(kdb.Box(round(x / dbu), -10**9, round(x / dbu) + 1, 10**9))

@@ -18,7 +18,7 @@ from layout.core.layers import Layers
 import kfactory as kf
 
 from layout.core.ports import (
-    Port, install, extend, extend_to, bend_towards, bend_by, flipped, rotated,
+    Port, install, extend, extend_to, bend_towards, bend_by, bend_left, bend_right, flipped, rotated,
     mirrored, copy, translated, measure, get_direction, get_intersection,
     route_to, bind,
 )
@@ -246,6 +246,10 @@ class TestPortHelpers:
                 pytest.approx(135))
             assert bend_by(Port((0, 0), 90, width=0.5), angle=-90).orientation % 360 == (
                 pytest.approx(0))
+
+        with subtests.test("bend_left and bend_right are quarter turns either way"):
+            assert bend_left(Port((0, 0), 45, width=0.5)).orientation % 360 == pytest.approx(135)
+            assert bend_right(Port((0, 0), 45, width=0.5)).orientation % 360 == pytest.approx(315)
 
         with subtests.test("zero is a no-op"):
             p = Port((3.0, 4.0), 30, width=0.5)

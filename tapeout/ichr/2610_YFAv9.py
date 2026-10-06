@@ -15,8 +15,9 @@ from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
 from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
 from layout.devices.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent, recycler, delay_length
-from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test, recycler
+from layout.devices.interferometers import unbalance_fsr
+from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent, recycler
+from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 from layout.coupling.grating import grating, grating_loopback
@@ -115,7 +116,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9):
     timelens = c.add_ref(am_pm_pm(
         crossing_spec=crossing_tapered,
         coplanar_spec=pm_coplanar_spec,
-        coupler_spec2=partial(recycler, recycling_length=delay_length(f0), direction=1, routing_width=routing_width, side=1),
+        coupler_spec2=partial(recycler, unbalance_length=unbalance_fsr(f0/1e12, is_thz=True, group_index=2.52), direction=1, routing_width=routing_width, side=1),
     )) #, reverse=False))
 
     # Pre-compression
@@ -126,7 +127,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9):
         b = c.add_ref(
             am_bent(
                 coplanar_spec=coplanar_spec,
-                coupler_spec=partial(recycler, recycling_length=delay_length(f), direction=-1, routing_width=routing_width,
+                coupler_spec=partial(recycler, unbalance_length=unbalance_fsr(f/1e12, is_thz=True, group_index=2.52), direction=-1, routing_width=routing_width,
                                     side=-1, fold=fold, lead=400*(fold > 1), cap_side=-1, swap_center=True),
             )
         ).mirror_y(y=0).move((10000, y))
@@ -239,11 +240,9 @@ def YFAv9(scg="300mW_24cm", f0=10e9):
         taper_length=taper_length
     )
 
-    mid = timelens.ports["bypass"].copy(center=(0, -pad_pitch-200), orientation=0)
-    route0(c, timelens.ports["bypass"], mid, taper_length=taper_length)
+    mid = timelens.ports["o3"].copy(center=(0, -pad_pitch-200), orientation=0)
+    route0(c, timelens.ports["o3"], mid, taper_length=taper_length)
     route0(c, ec_bottom.ports["o5"].extend(taper_length, sm_width, add_to_component=c), mid.flipped(), taper_length=taper_length)
-
-    print(timelens.ports)
 
     route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
     # route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)

@@ -42,9 +42,9 @@ def _coiled(
     # The bends come from connect()'s segments-to-path machinery; *bend* selects the flavor.
     fn = bend.func if isinstance(bend, partial) else bend
     if fn is gf.components.bend_circular_all_angle:
-        to_path = partial(_segments_to_path, euler=False)
+        to_path = partial(_segments_to_path, p=None)
     elif fn is gf.components.bend_euler_all_angle:
-        to_path = partial(_segments_to_path, euler=True)
+        to_path = _segments_to_path
     else:
         raise ValueError(
             "coiled: bend must be bend_euler or bend_circular from "

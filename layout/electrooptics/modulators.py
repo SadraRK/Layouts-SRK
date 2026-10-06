@@ -17,10 +17,10 @@ import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
 
-from layout.core.constants import c0
 from layout.devices.couplers import crossing, directional_coupler
 from layout.electrooptics.rf import coplanar, get_electrode_length
-from layout.core.routing import connect_intersection, connect
+from layout.core.routing import (bend_euler, connect_intersection, connect,
+                                 _connect_intersection_strict, _FallbackToAta)
 
 # Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
 
@@ -30,7 +30,7 @@ def am_bent(
     coupler_spec=directional_coupler,
     coupler_spec2=directional_coupler,
     coplanar_spec=coplanar,
-    gap=400,
+    arm_gap=400,
 ):
     """Folded amplitude modulator: a driven arm pair and the return pair above it.
 
@@ -56,7 +56,7 @@ def am_bent(
 
     dy = np.abs(p1.center[1] - p2.center[1])
     offset = -250
-    offsety = gap+dy
+    offsety = arm_gap+dy
 
     p_inside1 = pm1.ports["wg4"].copy()
     p_outside1 = pm1.ports["wg3"].copy()
@@ -66,8 +66,8 @@ def am_bent(
     p_outside2 = pm1.ports["wg4"].copy()
     p_outside2.center = (p_outside2.center[0], offsety+dy/2)
 
-    p_inside1 = p_inside1.bend_north(add_to_component=c, radius=gap/2)
-    connect(p_inside1, p_inside2, radius=gap/2, add_to_component=c)
+    p_inside1 = p_inside1.bend_north(add_to_component=c, radius=arm_gap/2)
+    connect(p_inside1, p_inside2, radius=arm_gap/2, add_to_component=c)
 
     p_outside1 = p_outside1.extend(20, add_to_component=c).bend_north(add_to_component=c)
     connect_intersection(c, p_outside1, p_outside2)
@@ -119,13 +119,6 @@ def pm_pm(**kwargs):
     return am_pm_pm(am_length=0, **kwargs)
 
 
-def delay_length(f=30.7e9, group_index=2.52):
-    """Waveguide length (microns) whose group delay is one period of an RF drive at ``f`` (Hz)."""
-    delay = c0 / (group_index * f) * 1e6
-    print(f/1e9, delay)
-    return delay
-
-
 def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
                           direction=0, side=1, fold=1, radius=150, cap_side=1, lead=0, **kwargs):
     """Draw a delay arm of ``length`` between two couplers, returning its drawn length.
@@ -135,6 +128,7 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
     over to run east/west 20 um apart, turn the pair back on itself ``fold - 1``
     times, the first pass ``lead`` longer than the rest, and close it with a turnback
     bulging outward (``cap_side=1``) or back toward the couplers (``-1``).  ``kwargs`` go to each :func:`connect_intersection`.
+    Raises ``ValueError`` when ``length`` is too short for the fold to close.
     """
     if direction not in (-1, 0, 1) or side not in (-1, 1) or cap_side not in (-1, 1) or int(fold) != fold or fold < 1:
         raise ValueError(f"direction must be -1, 0 or 1, side -1 or 1 and fold a positive integer, "
@@ -162,14 +156,17 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
                 .bend_towards(-out, add_to_component=target))
             near = near.flipped().bend_by(45*side, add_to_component=target)
             far = far.bend_by(-45*side, add_to_component=target)
-            return float(
-                entry + near.pathlength + far.pathlength
-                + connect_intersection(target, delay1, near, **kwargs)
-                + connect_intersection(target, delay2, far, **kwargs))
+            try:
+                returns = (_connect_intersection_strict(target, delay1, near, **kwargs)
+                           + _connect_intersection_strict(target, delay2, far, **kwargs))
+            except _FallbackToAta as e:
+                raise ValueError(f"a delay arm of {length:g} um is too short to fold: {e}") from None
+            return float(entry + near.pathlength + far.pathlength + returns)
 
         # Both arms grow one for one with the reach, so a scratch fold fixes it.
         scratch = gf.Component()
-        reach = length/2 - 600
+        # A seed past the final reach, so the scratch fold closes whenever the final one does.
+        reach = length/2
         reach += (length - draw_out(scratch, reach)) / 2
         scratch.delete()
         return draw_out(component, reach)
@@ -245,9 +242,9 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
 @gf.cell(check_instances="ignore")
 def recycler(
     coupler_spec=directional_coupler,
-    recycling_length=2.8e3,
+    unbalance_length=2.8e3,
     pitch=300,
-    width=None,
+    unbalance_width=None,
     direction=0,
     side=1,
     fold=1,
@@ -261,24 +258,21 @@ def recycler(
 
     Two angled directional couplers ``pitch`` apart, the first at the origin (the
     second with ``swap_center``), are joined by a short arm and by a delay arm
-    ``recycling_length`` longer, drawn by :func:`_draw_recycling_delay`: on
+    ``unbalance_length`` longer, drawn by :func:`_draw_recycling_delay`: on
     ``side`` (``1`` above, ``-1`` below), straight out (``direction=0``) or turned
     east/west (``1``/``-1``) in ``fold`` passes, the first ``lead`` longer, closed
-    by an end cap on ``cap_side``.  The fold is ``width`` wide (default: the coupler's port width),
-    with euler bends of ``radius`` past 100 um circular bends off the couplers;
+    by an end cap on ``cap_side``.  The fold is ``unbalance_width`` wide (default: the coupler's
+    port width), with euler bends of ``radius`` on the sideways folds past 100 um circular bends
+    off the couplers;
     ``kwargs`` (e.g. ``routing_width``) go to every :func:`connect_intersection`.
-    The arms' drawn difference lands on ``c.info["length"]``.
+    The arms' drawn difference lands on ``c.info["unbalance_length"]``.
     Drops in wherever a 2x2 coupler is expected -- ``o1``..``o4`` and the
     ``ll``/``ul``/``ur``/``lr`` aliases keep the package's corner convention --
     which is how :func:`am_bent` takes it as ``coupler_spec2``.
     """
     c = gf.Component()
 
-    arm1 = []
-    arm2 = []
-
-    coupler_spec_angled = partial(coupler_spec, bend_angle=12)
-    dc = coupler_spec_angled()
+    dc = coupler_spec(bend_angle=12)
 
     x0 = -pitch if swap_center else 0
     dc1 = c.add_ref(dc).move((x0, 0))
@@ -287,15 +281,15 @@ def recycler(
     # Delay line short, on the side opposite the delay
     short1, short2 = (dc1.ports["o4"], dc2.ports["o1"]) if side > 0 else (dc1.ports["o3"], dc2.ports["o2"])
     connect_bend = partial(gf.components.bend_euler, radius=400)
-    arm2.append(connect_intersection(c, short1, short2, **{"bend": connect_bend, **kwargs}))
+    arm2 = connect_intersection(c, short1, short2, **{"bend": connect_bend, **kwargs})
 
     # Delay line: both entry bends sit on the long arm.
-    arm1.append(_draw_recycling_delay(c, dc1, dc2, recycling_length + np.sum(arm2),
-                                      width or dc1.ports["o1"].width, dc1.ports["o1"].layer,
-                                      direction, side, fold, radius, cap_side, lead, **kwargs))
+    arm1 = _draw_recycling_delay(c, dc1, dc2, unbalance_length + arm2,
+                                 unbalance_width or dc1.ports["o1"].width, dc1.ports["o1"].layer,
+                                 direction, side, fold, radius, cap_side, lead, **kwargs)
 
-    c.info["length"] = float(np.sum(arm1) - np.sum(arm2))
-    logger.debug("recycler dl={}", c.info["length"])
+    c.info["unbalance_length"] = float(arm1 - arm2)
+    logger.debug("recycler dl={}", c.info["unbalance_length"])
 
     # add_ports, not add_port: the latter drops each port's pathlength.
     c.add_ports([dc1.ports["ul"].copy(name="ul"), dc1.ports["ll"].copy(name="ll"),
@@ -315,7 +309,6 @@ def am_pm_pm(
     am_unbalance=216-40,
     pad_pitch=1.35e3,
     coupler_spec2=recycler,
-    # am_coupler_shift=250,
 ):
     r"""Time-lens modulator: an amplitude section feeding two phase modulators.
 
@@ -327,7 +320,7 @@ def am_pm_pm(
     two-modulator device (:func:`pm_pm`) and ignores ``coupler_spec2``.  The
     amplitude section opens on a coupler 250 um east of its arms, which climb
     200 um to meet it, and closes on ``coupler_spec2``, a :func:`recycler` called with this
-    device's coupler ``pitch`` and arm ``width``: the loop returns unused
+    device's coupler ``pitch`` and arm width as ``unbalance_width``: the loop returns unused
     amplitude-section light and adds the ``o5``/``o6`` free ports and ``o3``
     dump, while ``coupler_spec2=None`` leaves that section's arms open-ended.
 
@@ -347,18 +340,13 @@ def am_pm_pm(
     # Electrode span the crossing and recycling couplers are placed against.
     length = get_electrode_length(cpw)
 
-    # Start the euler bend towards the crossing sooner for compactness
-    X_inset = 0
-
     pm1 = c.add_ref(cpw).move((0, pad_pitch/2))
-    X =   c.add_ref(crossing_spec()).move((length/2 + 280 + X_inset - 20, 0))
+    X = c.add_ref(crossing_spec()).move((length/2 + 260, 0))
     pm2 = c.add_ref(cpw).move((0, -pad_pitch/2))
 
     arm_layer = pm1.ports["wg4"].layer
-
-    # Shift arms back if desired
-    c1wg3 = pm1.ports["wg3"].extend(X_inset)
-    c2wg4 = pm2.ports["wg4"].extend(X_inset)
+    c1wg3 = pm1.ports["wg3"]
+    c2wg4 = pm2.ports["wg4"]
 
     # Bottom PM arms
     connect_intersection(c, pm2.ports["wg2"].flipped(), c2wg4.flipped(), routing_width=2)
@@ -437,8 +425,7 @@ def am_pm_pm(
 
         # AM connections
         if coupler_spec2:
-            coupler_spec_angled = partial(coupler_spec, bend_angle=12)
-            dc = coupler_spec_angled()
+            dc = coupler_spec(bend_angle=12)
 
             p1 = (p1
                 .bend_north(add_to_component=c)
@@ -447,7 +434,7 @@ def am_pm_pm(
             dc0 = c.add_ref(dc).move((np.array(p3.center) + np.array(p1.center)) / 2 + np.array([250, 0]))
 
             recycling_pitch = dc_positions_recycling[2] - dc_positions_recycling[1]
-            rec = c.add_ref(coupler_spec2(pitch=recycling_pitch, width=am_lr.width)).move((-length/2 + am_length + dc_positions_recycling[1], .5*pad_pitch))
+            rec = c.add_ref(coupler_spec2(pitch=recycling_pitch, unbalance_width=am_lr.width)).move((-length/2 + am_length + dc_positions_recycling[1], .5*pad_pitch))
 
             connect_bend = partial(gf.components.bend_euler, radius=300)
 
@@ -472,31 +459,17 @@ def am_pm_pm(
 
             port_dump = arm0_1.copy(width=rec.ports["o4"].width)
             port_dump.center = (port_dump.center[0] + 1000, port_dump.center[1] + 30)
-            # connect_bend2 = partial(gf.components.bend_euler, radius=4000)
+            connect_intersection(c, port_dump, rec.ports["o3"])
 
-            connect_intersection(c, port_dump, rec.ports["o3"])#, bend=connect_bend2)
-
-            bypass = gf.Port(
-                "bypass",
+            dump = gf.Port(
+                "o3",
                 center=(X.ports["o4"].center[0] + 20, pm2.ports["wg3"].center[1] + 300),
                 width=port_dump.width,
                 orientation=90,
                 layer=arm_layer
             )
-            c.add_port("bypass", port=bypass.flipped())
-
-            # dump_out = gf.Port(
-            #     "o3",
-            #     center=(X.ports["o4"].center[0] + 20 - 300, pm2.ports["wg3"].center[1] -150),
-            #     width=port_dump.width,
-            #     orientation=0,
-            #     layer=arm_layer
-            # )
-
-            connect_intersection(c, bypass, port_dump.flipped())
-            # connect_intersection(c, bypass.flipped(), dump_out)
-            # dump_out = dump_out.flipped()
-            # c.add_port("o3", port=dump_out)
+            c.add_port("o3", port=dump.flipped())
+            connect_intersection(c, dump, port_dump.flipped())
 
         c.add_port("o1", port=pm1.ports["wg1"])
 

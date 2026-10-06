@@ -103,9 +103,6 @@ def coiled_same_x_facets(
     )
     output_straight.connect("o1", output_bend.ports["o2"])
 
-    c.add_port("o1", port=input_straight.ports["o2"])
-    c.add_port("o2", port=output_straight.ports["o2"])
-
     bend90_length = float(bend90().info["length"])
     c.info["spiral_length"] = float(spiral.info["length"])
     c.info["end_extension_length"] = float(2 * end_extension_length)
@@ -124,6 +121,8 @@ def coiled_same_x_facets(
         + input_straight_length
         + output_straight_length
     )
+    for name, straight in (("o1", input_straight), ("o2", output_straight)):
+        c.add_port(name, port=straight.ports["o2"].copy(pathlength=c.info["length"]))
 
     if abs(c.ports["o1"].center[0] - c.ports["o2"].center[0]) >= 1e-3:
         raise ValueError("coiled_same_x_facets: facet x coordinates do not match")

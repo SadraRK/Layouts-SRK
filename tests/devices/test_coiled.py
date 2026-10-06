@@ -4,9 +4,10 @@ import numpy as np
 import pytest
 
 from layout.core.routing import bend_circular
-from layout.devices.coiled import coiled, coiled_same_x_facets, width_profile
+from layout.devices.coiled import coiled, width_profile
 from layout.core.layers import Layers
-from tests.helpers import assert_valid_component, assert_has_ports, drawn_length, overlap_area
+from tests.helpers import (assert_valid_component, assert_has_ports, drawn_length, merged_region,
+                           overlap_area)
 
 
 def _layer_area(component, layer):
@@ -88,8 +89,8 @@ class TestCoiled:
 
         modes = {"same_side": dict(same_side=True), "turn_side left": dict(turn_side="left"),
                  "same_side, turn_side left": dict(same_side=True, turn_side="left"),
-                 "circular bends": dict(bend=bend_circular), "n_loops=2": dict(n_loops=2),
-                 "n_loops=3, same_side": dict(n_loops=3, same_side=True)}
+                 "circular bends": dict(bend=bend_circular), "same_side=-1": dict(same_side=-1),
+                 "same_side=-1, turn_side left": dict(same_side=-1, turn_side="left")}
         for mode, extra in modes.items():
             with subtests.test("the drawn length is length and no guide overlaps another",
                                mode=mode):
@@ -97,34 +98,15 @@ class TestCoiled:
                 assert drawn_length(c, Layers.wg, 2) == pytest.approx(kw["length"], rel=1e-5)
                 assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3)
 
-        with subtests.test("n_loops puts the ports at x = +-arm_length0/2, o2 on y = 0"):
-            c = coiled(width=2, n_loops=2, **kw)
-            half = c.info["arm_length0"] / 2
-            assert c.ports["o1"].center[0] == pytest.approx(-half, abs=1e-3)
-            assert c.ports["o2"].center == pytest.approx((half, 0), abs=1e-3)
+        with subtests.test("same_side=1/-1 exits both ports on the +x/-x end"):
+            for sign in (1, -1):
+                c = coiled(width=2, same_side=sign, **kw)
+                for port in c.ports:
+                    assert np.sign(port.center[0]) == sign, (sign, port.name)
 
-    def test_coiled_same_x_facets(self, subtests):
-        c = coiled_same_x_facets(spiral_length=40e3, n_loops=2, input_straight_length=100,
-                                 output_straight_length=100, end_extension_length=50)
-
-        with subtests.test("info['length'] is the drawn centerline"):
-            assert drawn_length(c, Layers.wg, 0.5) == pytest.approx(c.info["length"], rel=1e-5)
-
-        with subtests.test("each port reports the drawn length"):
-            drawn = drawn_length(c, Layers.wg, 0.5)
-            for port in c.ports:
-                assert port.pathlength == pytest.approx(drawn, rel=1e-5), port.name
-
-        with subtests.test("the facets share x and face north and south"):
-            assert c.ports["o1"].center[0] == pytest.approx(c.ports["o2"].center[0], abs=1e-3)
-            assert (c.ports["o1"].orientation, c.ports["o2"].orientation) == (90, 270)
-
-        with subtests.test("no guide overlaps another"):
-            assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3)
-
-        with subtests.test("invalid geometry raises"):
-            for bad in (dict(radius_step=0.5), dict(min_bend_radius=0),
-                        dict(facet_bend_radius=-1), dict(input_straight_length=0),
-                        dict(end_extension_length=-1)):
-                with pytest.raises(ValueError):
-                    coiled_same_x_facets(**bad)
+        with subtests.test("deep_etch windows cover the whole coil"):
+            c = coiled(width=2, deep_etch=True, **kw)
+            wg = merged_region(c, Layers.wg)
+            for layer in (Layers.wg_doubleetch, Layers.via):
+                assert (wg - merged_region(c, layer)).is_empty(), layer
+            assert merged_region(coiled(width=2, **kw), Layers.wg_doubleetch).is_empty()
