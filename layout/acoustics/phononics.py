@@ -136,6 +136,14 @@ def phononic_shield(
             f"pitch={pitch:g} um, so not one tether fits along it"
         )
 
+    beam = float(tether.ports["a1"].width)
+    if pitch <= beam:
+        raise ValueError(
+            f"phononic_shield: pitch={pitch:g} um is not wider than the {beam:g} um tether "
+            "beam, so the cuts that bound each unit cell merge and consume it, leaving no "
+            "shield and no release etch"
+        )
+
     if path_is_linear:
         n = int(np.floor(path_length / pitch))
         pitch_ = path_length / n

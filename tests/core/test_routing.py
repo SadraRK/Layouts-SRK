@@ -28,6 +28,7 @@ from kfactory import kdb
 from gdsfactory.port import Port
 
 from layout.core.layers import Layers
+from layout.core import routing
 from layout.core.routing import (
     connect_intersection, extend, bend_towards, bend_west, bend_east, bend_north, bend_south,
     bend_by, bend_left, bend_right, get_intersection, get_direction, connect_spline, connect, connect_circular, connect_ata, connect_aaa,
@@ -2542,3 +2543,127 @@ class TestConnect:
                         make_port(center=(300, 200), orientation=90, width=2.0),
                         method="circular", cross_section=xs)
             assert_valid_component(c)
+
+
+class TestShortArcsAreDrawn:
+    """A solver's residual sub-degree arc must reach the geometry, not vanish.
+
+    ``gf.path.euler(use_eff=True)`` returns a zero-length, zero-displacement path once the
+    arc falls below the PDK's bend sampling, so a bend placed from it is an empty cell and
+    the route loses that chord entirely.  The assertions below measure where a route ends,
+    which is the only place the loss shows up.
+    """
+
+    # The solver emits two ~0.38 deg arcs for this pair, both inside the collapse band.
+    PORT1 = dict(center=(0.0, 0.0), orientation=300.6199, width=2.0)
+    PORT2 = dict(center=(203.588, -349.155), orientation=120.6274, width=2.0)
+
+    @staticmethod
+    def _port(name, spec):
+        return Port(name=name, layer=gf.get_layer(Layers.wg), port_type="optical", **spec)
+
+    def test_a_collapsing_euler_arc_is_drawn_as_its_circular_equivalent(self, subtests):
+        for angle in (0.142733, 0.374581, 0.382081):
+            with subtests.test(f"a {angle:g} deg arc keeps its length"):
+                euler = gf.path.euler(radius=100, angle=angle, use_eff=True)
+                drawn = routing._arc_path(100, angle, euler=True)
+                assert euler.length() == pytest.approx(0.0, abs=1e-9)
+                assert drawn.length() == pytest.approx(
+                    gf.path.arc(radius=100, angle=angle).length(), rel=1e-6)
+
+    def test_a_healthy_euler_arc_is_left_alone(self, subtests):
+        for angle in (0.5, 5.0, 45.0, 90.0):
+            with subtests.test(f"a {angle:g} deg arc keeps the euler profile"):
+                euler = gf.path.euler(radius=100, angle=angle, use_eff=True)
+                assert routing._arc_path(100, angle, euler=True).length() == pytest.approx(
+                    euler.length(), rel=1e-9)
+
+    def test_the_route_reaches_port2(self, subtests):
+        port1 = self._port("o1", self.PORT1)
+        port2 = self._port("o2", self.PORT2)
+        span = np.asarray(port2.center, float) - np.asarray(port1.center, float)
+        with subtests.test("the known collapsing pair lands on port2"):
+            route = routing.connect_ata(port1, port2, radius=100)
+            miss = float(np.hypot(*(np.asarray(route.ports["o2"].dcenter, float) - span)))
+            assert miss == pytest.approx(0.0, abs=5e-3)
+        with subtests.test("and draws waveguide there"):
+            c = gf.Component()
+            c.add_ref(routing.connect_ata(port1, port2, radius=100)).dmove(
+                tuple(float(v) for v in port1.center))
+            region = kdb.Region(c.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg)))
+            dbu = c.kcl.dbu
+            probe = kdb.Box(
+                int((port2.center[0] - 0.003) / dbu), int((port2.center[1] - 0.003) / dbu),
+                int((port2.center[0] + 0.003) / dbu), int((port2.center[1] + 0.003) / dbu))
+            assert (region & kdb.Region(probe)).area() > 0
+
+    def test_no_randomized_route_ends_short(self, subtests):
+        rng = np.random.default_rng(7)
+        worst, checked = 0.0, 0
+        for _ in range(200):
+            p1 = self._port("o1", dict(
+                center=(0.0, 0.0), orientation=float(rng.uniform(0, 360)), width=2.0))
+            p2 = self._port("o2", dict(
+                center=(float(rng.uniform(-400, 400)), float(rng.uniform(-400, 400))),
+                orientation=float(rng.uniform(0, 360)), width=2.0))
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    route = routing.connect_ata(p1, p2, radius=100)
+            except Exception:
+                continue
+            checked += 1
+            worst = max(worst, float(np.hypot(
+                *(np.asarray(route.ports["o2"].dcenter, float) - np.asarray(p2.center, float)))))
+        with subtests.test("every pair in the sweep routed"):
+            assert checked == 200
+        with subtests.test("every route lands on its port"):
+            assert worst == pytest.approx(0.0, abs=5e-3)
+
+
+class TestCenterlineMatchesTheDrawnRoute:
+    """``connect(add_to_component=False)`` is the length-budgeting API, so it must
+    describe the route that ``connect`` would draw -- including the entry tapers that
+    unequal port widths insert, which move both endpoints inward before routing."""
+
+    METHODS = ("intersection", "ata", "manhattan", "circular", "spline")
+
+    @staticmethod
+    def _pair(width1, width2):
+        return (Port(name="o1", center=(0.0, 0.0), orientation=0, width=width1,
+                     layer=gf.get_layer(Layers.wg), port_type="optical"),
+                Port(name="o2", center=(150.0, 150.0), orientation=270, width=width2,
+                     layer=gf.get_layer(Layers.wg), port_type="optical"))
+
+    def test_equal_widths_are_unchanged(self, subtests):
+        for method in self.METHODS:
+            with subtests.test(method):
+                port1, port2 = self._pair(2.0, 2.0)
+                route = routing.connect(port1, port2, method=method, radius=100)
+                drawn = float(route.info["length"])
+                path = routing.connect(port1, port2, method=method, radius=100,
+                                       add_to_component=False)
+                assert float(path.length()) == pytest.approx(drawn, abs=5e-3)
+
+    def test_unequal_widths_account_for_the_entry_tapers(self, subtests):
+        for method in self.METHODS:
+            with subtests.test(method):
+                port1, port2 = self._pair(2.0, 0.5)
+                route = routing.connect(port1, port2, method=method, radius=100)
+                drawn = float(route.info["length"])
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    path = routing.connect(port1, port2, method=method, radius=100,
+                                           add_to_component=False)
+                assert float(path.length()) == pytest.approx(drawn, abs=5e-3)
+
+    def test_the_path_still_spans_the_two_ports(self, subtests):
+        port1, port2 = self._pair(2.0, 0.5)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            path = routing.connect(port1, port2, method="ata", radius=100, add_to_component=False)
+        points = np.asarray(path.points, float)
+        with subtests.test("it starts on port1"):
+            assert points[0] == pytest.approx(np.asarray(port1.center, float), abs=1e-6)
+        with subtests.test("it ends on port2"):
+            assert points[-1] == pytest.approx(np.asarray(port2.center, float), abs=1e-6)

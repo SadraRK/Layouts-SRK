@@ -18,7 +18,7 @@ from layout.core.layers import Layers
 import kfactory as kf
 
 from layout.core.ports import (
-    Port, install, extend, extend_to, bend_towards, flipped, rotated,
+    Port, install, extend, extend_to, bend_towards, bend_by, flipped, rotated,
     mirrored, copy, translated, measure, get_direction, get_intersection,
     route_to, bind,
 )
@@ -606,3 +606,68 @@ class TestBendIntoAPlainComponent:
 
         with subtests.test("the reported pathlength matches the drawn arc"):
             assert end.pathlength == pytest.approx(area(bare) / 0.8, rel=1e-3)
+
+
+class TestBendByKeepsItsWinding:
+    """A relative turn carries a direction as well as a size.
+
+    ``bend_by`` reaches `bend_towards` through a target orientation, and an orientation
+    alone cannot tell a clockwise half turn from a counter-clockwise one, nor a 270 deg
+    turn from a -90 deg one.  These assertions measure where the port actually lands.
+    """
+
+    RADIUS = 200
+
+    @staticmethod
+    def _end(angle, **kwargs):
+        c = gf.Component()
+        port = gf.Port(name="p", center=(0.0, 0.0), width=1.0, orientation=0,
+                       layer=gf.get_layer(Layers.wg), port_type="optical")
+        out = bend_by(port, angle, add_to_component=c, radius=200, **kwargs)
+        return np.asarray(out.dcenter, float)
+
+    def test_opposite_half_turns_go_opposite_ways(self, subtests):
+        with subtests.test("a CCW half turn goes up"):
+            assert self._end(180) == pytest.approx(np.array([0.0, 2 * self.RADIUS]), abs=1e-3)
+        with subtests.test("a CW half turn goes down"):
+            assert self._end(-180) == pytest.approx(np.array([0.0, -2 * self.RADIUS]), abs=1e-3)
+
+    def test_a_turn_past_a_half_circle_takes_the_long_way(self, subtests):
+        with subtests.test("+270 is not -90"):
+            assert self._end(270) == pytest.approx(
+                np.array([-self.RADIUS, self.RADIUS]), abs=1e-3)
+        with subtests.test("-270 is not +90"):
+            assert self._end(-270) == pytest.approx(
+                np.array([-self.RADIUS, -self.RADIUS]), abs=1e-3)
+
+    def test_an_almost_whole_turn_draws_almost_a_whole_circle(self, subtests):
+        # One degree short of a full circle lands back beside the start, on the side the
+        # winding took it round: R*sin(359 deg), +-R*(1 - cos(359 deg)).
+        radians = np.deg2rad(359)
+        x = self.RADIUS * np.sin(radians)
+        y = self.RADIUS * (1 - np.cos(radians))
+        for angle, sign in ((359, 1), (-359, -1)):
+            with subtests.test(f"{angle} deg comes back beside the start"):
+                assert self._end(angle) == pytest.approx(np.array([x, sign * y]), abs=1e-2)
+
+    def test_turns_below_a_half_circle_are_untouched(self, subtests):
+        for angle, expected in ((90, (200.0, 200.0)), (-90, (200.0, -200.0)),
+                                (45, (141.42, 58.58))):
+            with subtests.test(f"{angle} deg is unchanged"):
+                assert self._end(angle) == pytest.approx(np.array(expected), abs=0.02)
+
+    def test_an_explicit_direction_override_still_wins(self, subtests):
+        with subtests.test("an override that agrees changes nothing"):
+            assert self._end(90, direction_override=1) == pytest.approx(
+                np.array([self.RADIUS, self.RADIUS]), abs=1e-3)
+        with subtests.test("an override that disagrees takes the long way"):
+            assert self._end(90, direction_override=-1) == pytest.approx(
+                np.array([-self.RADIUS, -self.RADIUS]), abs=1e-3)
+        with subtests.test("a caller's override survives past a half turn"):
+            # Where bend_by derives an override of its own, the caller's must still win.
+            assert self._end(270, direction_override=-1) == pytest.approx(
+                np.array([self.RADIUS, -self.RADIUS]), abs=1e-3)
+
+    def test_a_whole_turn_is_refused(self):
+        with pytest.raises(ValueError, match="full turn"):
+            self._end(360)

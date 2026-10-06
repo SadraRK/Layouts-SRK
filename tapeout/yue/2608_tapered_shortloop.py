@@ -1,6 +1,10 @@
-import sys, os
+import os
+import sys
+from pathlib import Path
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 from functools import partial
 import numpy as np
 
@@ -54,6 +58,14 @@ fin.add_ref(
     )
 ).move((0, y))
 
+fin.add_ref(
+    gf.components.rectangle(
+        size=(50, 40),
+        centered=True,
+        layer=(10, 0),
+    )
+).move((0, y))
+
 ### Tapered device setup
 tapers = {
     "100:NIR:NL" : partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"),
@@ -75,9 +87,9 @@ couplers = {
     for key, spec in tapers.items()
 }
 
-N = 8
+N = 2
 # TODO: Reshma sweep
-for y in np.arange(-N, N+1) * 500.:
+for y in np.arange(-N, N) * 500.:
     fin.add_ref(
         tapered_fiber_inout(
             chip_length=chip_shape[0],

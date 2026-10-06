@@ -283,11 +283,6 @@ class TestPmPmTrap:
             **cls.SPEC,
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="pm_pm_trap() does not build with its own defaults: the default "
-               "directional_coupler's 0.8 um ul port cannot meet am_pm_pm's 2 um o4",
-    )
     def test_builds_with_its_own_defaults(self):
         assert_valid_component(pm_pm_trap())
 
@@ -351,3 +346,35 @@ class TestPmPmTrap:
                 am_length=2e3,
                 **self.SPEC,
             )
+
+
+class TestPmPmTrapBuilds:
+    """The electrode sets its own guide width while the coupler keeps the library's, so
+    the two meet at a width step.  ``pm_pm_trap`` has to reconcile them itself: a public
+    factory that raises on its own defaults cannot be placed at all."""
+
+    def test_it_builds_at_the_electrode_widths_the_tapeouts_use(self, subtests):
+        for width in (0.8, 2.0):
+            with subtests.test(f"waveguide_width={width}"):
+                component = pm_pm_trap(coplanar_spec=partial(coplanar, waveguide_width=width))
+                assert_valid_component(component, geometry=False)
+
+    def test_the_guide_runs_into_the_coupler_without_a_width_step(self, subtests):
+        """``am_pm_pm`` publishes ``o4`` at the electrode width while the guide drawn there is
+        still the coupler's, so taking that width at face value inserts a step into the mouth.
+        Measured across the join: every sample stays at the coupler's width."""
+        coupler_width = float(directional_coupler().ports["ul"].width)
+        for width in (0.8, 2.0):
+            with subtests.test(f"waveguide_width={width} meets the mouth flat"):
+                component = pm_pm_trap(coplanar_spec=partial(coplanar, waveguide_width=width))
+                region = kdb.Region(
+                    component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
+                dbu = component.kcl.dbu
+                drawn = []
+                for x in (-15080.5, -15040.0, -15000.0, -14980.5):
+                    cut = region & kdb.Region(
+                        kdb.Box(int(x / dbu) - 1, -10**9, int(x / dbu) + 1, 10**9))
+                    spans = sorted((s.bbox().bottom * dbu, s.bbox().top * dbu) for s in cut.each())
+                    near = min(spans, key=lambda t: abs((t[0] + t[1]) / 2 - 708.85))
+                    drawn.append(near[1] - near[0])
+                assert drawn == pytest.approx([coupler_width] * len(drawn), abs=0.02)

@@ -390,8 +390,12 @@ def meander_SC(
     wg_after = c << gf.components.straight(length=length_after, cross_section=xs)
     wg_after.connect("o1", bbo.ports["o2"])
 
-    bend_MZI_seg_top1 = c << gf.components.bend_circular(
-        radius=radius0, angle=angle, cross_section=xs
+    bend_MZI_seg_top1 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0,
+            angle=angle,
+            cross_section=xs,
+        )
     )
     bend_MZI_seg_top1.connect("o1", wg_after.ports["o2"])
     
@@ -400,8 +404,12 @@ def meander_SC(
     wg_MZI_seg_top1.connect("o1",bend_MZI_seg_top1.ports["o2"])
 
 
-    bend_MZI_seg_top2 = c << gf.components.bend_circular(
-        radius=radius0, angle=-angle, cross_section=xs
+    bend_MZI_seg_top2 = c.add_ref_off_grid(
+        gf.components.bend_circular_all_angle(
+            radius=radius0,
+            angle=-angle,
+            cross_section=xs,
+        )
     )
     bend_MZI_seg_top2.connect("o1", wg_MZI_seg_top1.ports["o2"])
     
@@ -685,20 +693,11 @@ top << markers3
 top << markers4
 top << bound
 
-import gdstk
-
 print(f"\nPolygons:     {len(top.get_polygons())}")
 print(f"Bounding box: {top.bbox()}")
 for port in top.ports:
     print(f"  {port.name}: center={port.center}, angle={port.orientation}")
 top.flatten()
 top.write_gds("Kp_SC.gds")
-
-
-lib = gdstk.read_gds("Kp_SC.gds")
-context_cells = [c for c in lib.cells if c.name == "$$$CONTEXT_INFO$$$"]
-if context_cells:
-    lib.remove(*context_cells)
-    lib.write_gds("Kp_SC.gds")  # overwrite with cleaned version
 
 top.show()

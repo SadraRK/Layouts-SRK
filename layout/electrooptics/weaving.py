@@ -23,6 +23,7 @@ from layout.core.layers import Layers
 from layout.core.ports import _component_length
 from layout.core.routing import connect_intersection
 
+
 # Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
 
 
@@ -248,7 +249,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # DC 1 (lower) and connections
     dc1 = c.add_ref(coupler_spec())
-    p = PM.ports["o4"].copy()
+    # am_pm_pm publishes o4 at the electrode width; the guide drawn there is still the coupler's.
+    p = PM.ports["o4"].copy(width=dc1.ports["ul"].width)
     dc1.connect(dc1.ports["ul"], p)
 
     c.add_port("o1", port=dc1.ports["ll"])

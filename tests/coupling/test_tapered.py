@@ -481,15 +481,16 @@ class TestTaperedFiberAssemblies:
 
         with subtests.test("a device's spare ports get a facet each, one per side"):
             def facet_count(c, x):
-                """Separate guides crossing the cleave line at *x*."""
+                """Separate guides crossing the cleave line at *x*.
+
+                Counted as disjoint slivers of the cleave line itself, not as whole
+                polygons that reach it: two guides joined anywhere else in the device
+                are one polygon but still two crossings.
+                """
                 strip = kdb.Region(
                     kdb.Box(round(x / DBU) - 1, -BIG, round(x / DBU) + 1, BIG)
                 )
-                return sum(
-                    1
-                    for p in _pieces(_region(c, Layers.wg))
-                    if not (kdb.Region(p) & strip).is_empty()
-                )
+                return (_region(c, Layers.wg) & strip).merged().count()
 
             for taper_same_side in (False, True):
                 plain, with_device = (

@@ -12,6 +12,7 @@ would land on existing geometry.
 """
 import gdsfactory as gf
 from gdsfactory import logger
+from gdsfactory.name import clean_name
 
 import numpy as np
 import tqdm

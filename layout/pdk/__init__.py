@@ -320,6 +320,12 @@ def build_layer_stack(stack):
     })
 
 
+def _generic_strip_layer() -> str:
+    """Name our layer map gives the layer gdsfactory's generic ``strip`` draws on."""
+    from layout.core.layers import GENERIC_ALIASES
+    return {generic: ours for ours, generic in GENERIC_ALIASES.items()}.get("WG", "WG")
+
+
 def build_pdk(pdk_name):
     """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
     tech = load_tech(pdk_name)
@@ -348,8 +354,9 @@ def build_pdk(pdk_name):
         warnings.warn(
             "PDK {!r} binds no plain 'strip': it declares {} design wavelengths, so route with an "
             "explicit cross-section ({}) or gdsfactory's generic strip -- 0.5 um wide, R=10 um, "
-            "unfabricable here -- is what you get.".format(
-                pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none"))
+            "on {} rather than wg, unfabricable here -- is what you get.".format(
+                pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none",
+                _generic_strip_layer()))
     logger.debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
     # Register frozen components and pp elements as cells.

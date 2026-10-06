@@ -340,3 +340,37 @@ def test_phononic_cap_is_disabled_and_draws_nothing():
     c = phononic_cap()
     assert isinstance(c, gf.Component)
     assert poly_count(c) == 0
+
+
+class TestEveryAcceptedPitchDrawsAShield:
+    """A unit cell is bounded by a tether cut at each end, so a pitch no wider than the
+    beam leaves the two cuts overlapping and the cell is consumed entirely.  The
+    component then returns successfully with nothing on ``wg_doubleetch`` -- no shield
+    and, worse, no release etch, so the run it was asked to suspend stays anchored while
+    the mask still carries the pitch in its label.
+    """
+
+    LENGTH = 100.0
+
+    def test_a_pitch_no_wider_than_the_beam_is_refused(self, subtests):
+        for pitch in (0.1, 0.2, BEAM):
+            with subtests.test(f"pitch={pitch:g} cannot hold a {BEAM:g} um beam"):
+                with pytest.raises(ValueError, match="tether beam"):
+                    phononic_shield(self.LENGTH, pitch=pitch)
+
+    def test_every_accepted_pitch_draws_something(self, subtests):
+        for pitch in (BEAM + 0.01, 0.3, 0.5, 1.0, 2.5, 7.0):
+            with subtests.test(f"pitch={pitch:g} draws a band"):
+                region = _merged(phononic_shield(self.LENGTH, pitch=pitch))
+                assert region.count() > 0
+                assert region.area() > 0
+
+    def test_the_limit_follows_the_tether_it_is_given(self, subtests):
+        """The threshold is the spec's own beam width, not a constant: a wider tether
+        needs a wider pitch, and the guard has to read it off ``tether_spec``."""
+        wide = partial(phononic_tether, width=0.5)
+        with subtests.test("a pitch that suits the default beam is too tight for a wide one"):
+            with pytest.raises(ValueError, match="0.5 um tether beam"):
+                phononic_shield(self.LENGTH, tether_spec=wide, pitch=0.4)
+        with subtests.test("and a pitch wider than that beam is accepted"):
+            assert _merged(phononic_shield(self.LENGTH, tether_spec=wide, pitch=0.6)).count() > 0
