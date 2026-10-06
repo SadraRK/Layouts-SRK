@@ -4,6 +4,8 @@ Test-structure builders: grating-to-grating loopbacks and facet fan-outs.
 `connect_grating_couplers` routes a device between two gratings; `connect_edge_couplers` runs
 every port of a device out to the chip facets and caps each one with an `edge_coupler`.
 """
+import warnings
+
 import numpy as np
 import gdsfactory as gf
 
@@ -29,26 +31,26 @@ def connect_edge_couplers(
     edge_width=3,
     label_size=20,
 ):
-    """Run every port of *component* out to a chip facet and cap it with an `edge_coupler`.
+    """Run each optical port of *component* out to a chip facet, capped with an `edge_coupler`.
 
     *component* is placed at *position* and each of its ports is bent toward a facet at
     ``+-chip_length/2``, routed out with an ``ata`` route and terminated in an
-    `edge_coupler`. A port already on the *horizontal* axis runs straight out to its own
-    side; a port on the other axis takes a quarter turn, putting the two ends of that
-    axis into a Z: with *horizontal* unset the west-facing ports go north and the
-    east-facing ports go south, with it set the north-facing ports go west and the
-    south-facing ports go east. A port off the 90 deg grid raises.
+    `edge_coupler` straddling that facet. A port already on the *horizontal* axis runs
+    straight out to its own side; a port on the other axis takes a quarter turn, putting
+    the two ends of that axis into a Z: with *horizontal* unset the west-facing ports go
+    north and the east-facing ports go south, with it set the north-facing ports go west
+    and the south-facing ports go east. A port off the 90 deg grid raises.
 
     The returned component carries *component*'s own ports plus one ``ec_<name>`` facet
-    port per coupler, continuing that port's ``pathlength`` chain.
+    port per coupler, facing off the chip and continuing that port's ``pathlength`` chain.
 
     Parameters
     ----------
     position : (float, float)
         Placement of *component*, in microns.
     chip_length : float
-        Facet-to-facet span, in microns; each coupler's facet end lands at
-        ``+-chip_length/2``.
+        Facet-to-facet span, in microns. Each coupler's cell origin lands at
+        ``+-chip_length/2``, putting its facet end half an *edge_length* beyond.
     horizontal : bool
         Axis the couplers run along.
     label : str
@@ -73,7 +75,7 @@ def connect_edge_couplers(
 
     # A 2x2 device names each port twice; route each guide once, under its o-number.
     physical = {}
-    for port in ref.ports:
+    for port in (p for p in ref.ports if p.port_type == "optical"):
         key = (round(float(port.center[0]), 3), round(float(port.center[1]), 3),
                round(float(port.orientation), 3))
         numbered = port.name[:1] == "o" and port.name[1:].isdigit()
@@ -118,7 +120,7 @@ def connect_edge_couplers(
                     taper_width=routing_width,
                 )
             ).rotate((90*out + 180) % 360)
-            ec.move(tuple(float(v) for v in facet - ec.ports["o1"].position))
+            ec.move(tuple(float(v) for v in facet))
 
             q = p.route_to(
                 ec.ports["o2"],
@@ -164,8 +166,9 @@ def connect_grating_couplers(
     ports : (str, str), optional
         The two device ports the gratings attach to -- ``("o1", "o3")`` when the device
         has an ``o3``, else ``("o1", "o2")``. Only three orientation pairs are handled;
-        any other -- an east-facing port among them -- leaves the gratings and the device
-        stacked at the origin with no route drawn and no warning:
+        any other -- an east-facing port among them, as the defaults of a 2x2 or west/east
+        device give -- leaves the gratings and the device stacked at the origin with no
+        route drawn, and warns:
 
         * both facing west: the device points left, so both gratings go on its left,
           ``separation`` apart;
@@ -271,6 +274,11 @@ def connect_grating_couplers(
                     else:
                         connect(p1, g2.ports["o1"], add_to_component=c, **bend_kwargs)
                         connect(p2, g1.ports["o1"], add_to_component=c, **bend_kwargs)
+            else:
+                warnings.warn(
+                    f"connect_grating_couplers: ports {ports} face {p1.orientation:g} and "
+                    f"{p2.orientation:g} deg, a pair no branch routes, so both gratings stack on "
+                    "the device with no route. Pass ports= facing west or north/south, or shape=.")
         else:
             g1.move((-separation[0], 0))
             g2.move((0, separation[1]))

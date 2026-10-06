@@ -211,7 +211,7 @@ def tapered_fiber_coupler(
     open_width = open_length * np.tan(np.radians(tapered_fiber_angle*3))
     c.add_polygon(
         [
-            (x0+open_length, 3-open_width/2),
+            (x0+open_length, -3-open_width/2),
             (x0, -3),
             (x0, 3),
             (x0+open_length, 3+open_width/2),

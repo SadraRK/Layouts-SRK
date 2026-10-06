@@ -78,12 +78,20 @@ def test_bias_width_fattens_the_guides_and_holds_the_pitch():
     assert pitch == pytest.approx(1.35)              # ...at a fixed pitch
 
 
-def test_bias_spacing_opens_the_pitch_and_holds_the_width():
+def test_bias_spacing_opens_the_pitch_and_holds_the_width(subtests):
     pytest.importorskip("gdsfactory")
-    widths, gap, pitch = _measure(pdk.render_device(COUPLER, bias_spacing=0.10))
-    assert widths == pytest.approx([0.7, 0.7])
-    assert gap == pytest.approx(0.75)
-    assert pitch == pytest.approx(1.45)
+    with subtests.test("two arms"):
+        widths, gap, pitch = _measure(pdk.render_device(COUPLER, bias_spacing=0.10))
+        assert widths == pytest.approx([0.7, 0.7])
+        assert gap == pytest.approx(0.75)
+        assert pitch == pytest.approx(1.45)
+
+    with subtests.test("every pitch of a three- or four-arm device grows by the bias"):
+        for arms in ([-1.5, 0.0, 1.5], [-3.0, -1.5, 0.0, 1.5]):
+            c = pdk.render_device(_payload(arms), bias_spacing=0.2)
+            west = sorted(p.center[1] for p in c.ports if p.orientation == 180)
+            assert np.diff(west) == pytest.approx([1.7] * (len(arms) - 1)), arms
+            assert np.mean(west) == pytest.approx(np.mean(arms)), arms
 
 
 def test_the_biases_compose_as_the_parametric_coupler_does():
@@ -200,12 +208,22 @@ DESIGN = {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
           "ports": COUPLER["ports"]}
 
 
-def test_design_block_is_drawn_at_its_designed_cross_section():
+def test_design_block_is_drawn_at_its_designed_cross_section(subtests, monkeypatch):
     pytest.importorskip("gdsfactory")
-    widths, gap, _ = _measure(pdk.render_device(DESIGN, element_name="dc_1550nm_magic_f547_TE"))
-    # Snapped to the even-dbu grid a drawn width must sit on; the block is full precision.
-    assert widths == pytest.approx([DESIGN["design"]["a"]] * 2, abs=0.002)
-    assert gap == pytest.approx(DESIGN["design"]["gap"], abs=0.002)
+    with subtests.test("through the loader"):
+        widths, gap, _ = _measure(
+            pdk.render_device(DESIGN, element_name="dc_1550nm_magic_f547_TE"))
+        # Snapped to the even-dbu grid a drawn width must sit on; the block is full precision.
+        assert widths == pytest.approx([DESIGN["design"]["a"]] * 2, abs=0.002)
+        assert gap == pytest.approx(DESIGN["design"]["gap"], abs=0.002)
+
+    with subtests.test("render_design builds without an active PDK"):
+        import gdsfactory as gf
+
+        monkeypatch.setattr(gf.pdk, "_ACTIVE_PDK", None)
+        widths, gap, _ = _measure(pdk.render_design({"a": 0.6124, "gap": 0.8}))
+        assert widths == pytest.approx([0.6124] * 2, abs=0.002)
+        assert gap == pytest.approx(0.8, abs=0.002)
 
 
 def test_design_block_takes_the_same_biases():
@@ -222,6 +240,50 @@ def test_design_block_without_a_cross_section_raises():
     payload = dict(DESIGN, design={"L_c": 6.8, "R": 40.0})
     with pytest.raises(ValueError, match="missing a, gap"):
         pdk.render_device(payload, element_name="dc_1550nm_magic_f547_TE")
+
+
+#: A walked two-rail block: width, asymmetry and gap each change from segment to segment.
+SEGMENTS = {"a": [0.8, 0.9, 1.0], "b": 0.2, "gap": [1.0, 0.8, 0.6], "L": [10.0, 20.0, 10.0]}
+
+
+def test_render_segments(subtests, monkeypatch):
+    pytest.importorskip("gdsfactory")
+    # Segment centers sit at x = -15, 0, 15, so x = +-7.5 cuts midway between two samples.
+    with subtests.test("each rail takes its walked width and the gap its walked value"):
+        c = pdk.render_segments(SEGMENTS)
+        for x, widths, gap in ((-7.5, [0.85, 1.05], 0.9), (7.5, [0.95, 1.15], 0.7)):
+            got = _measure(c, x=x)
+            assert got[0] == pytest.approx(widths) and got[1] == pytest.approx(gap), x
+
+    with subtests.test("the biases compose as the parametric coupler's do"):
+        plain = _measure(pdk.render_segments(SEGMENTS), x=-7.5)
+        biased = _measure(pdk.render_segments(SEGMENTS, bias_width=0.05, bias_spacing=0.1),
+                          x=-7.5)
+        assert biased[0] == pytest.approx([w + 0.05 for w in plain[0]])
+        assert biased[1] == pytest.approx(plain[1] + 0.1 - 0.05)
+        assert biased[2] == pytest.approx(plain[2] + 0.1)
+
+    with subtests.test("ports follow the 2x2 corner contract at the end widths"):
+        ports = {p.name: p for p in pdk.render_segments(SEGMENTS).ports}
+        for name, (sx, sy), width in (("o1", (-1, -1), 0.8), ("o2", (-1, 1), 1.0),
+                                      ("o3", (1, 1), 1.2), ("o4", (1, -1), 1.0)):
+            assert np.sign(ports[name].center) == pytest.approx([sx, sy]), name
+            assert ports[name].width == pytest.approx(width), name
+
+    with subtests.test("a spacing block sets the pitch directly"):
+        design = {"a": 0.8, "spacing": [2.0, 2.5], "L": [10.0, 10.0]}
+        assert _measure(pdk.render_segments(design), x=0.0)[2] == pytest.approx(2.25)
+
+    with subtests.test("a block with no gap or spacing, or no positive length, raises"):
+        for design in ({"a": 0.8, "L": [1.0, 1.0]}, dict(SEGMENTS, L=[10.0, 0.0, 10.0])):
+            with pytest.raises(ValueError, match="dc_1550nm_walked"):
+                pdk.render_segments(design, element_name="dc_1550nm_walked")
+
+    with subtests.test("renders without an active PDK"):
+        import gdsfactory as gf
+
+        monkeypatch.setattr(gf.pdk, "_ACTIVE_PDK", None)
+        assert _measure(pdk.render_segments(SEGMENTS), x=-7.5)[1] == pytest.approx(0.9)
 
 
 def test_element_with_neither_polygons_nor_design_raises():

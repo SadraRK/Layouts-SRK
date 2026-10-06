@@ -73,8 +73,8 @@ def offset_coupling_waveguide(
     straight_couple_up.move((-height_coupler, length_coupler_arm + (length_main+length_couple)/2))
     straight_couple_low.move((-height_coupler, -length_coupler_arm - (length_main+length_couple)/2))
 
-    connect(straight_couple_up.ports["o1"], straight_main.ports["o2"], method="ata", add_to_component=c)
-    connect(straight_couple_low.ports["o2"], straight_main.ports["o1"], method="ata", add_to_component=c)
+    connect(straight_couple_up.ports["o1"], straight_main.ports["o2"], method="ata", radius=100, add_to_component=c)
+    connect(straight_couple_low.ports["o2"], straight_main.ports["o1"], method="ata", radius=100, add_to_component=c)
  
     p = straight_couple_up.ports["o2"]
     p = p.bend_east(add_to_component=c) 

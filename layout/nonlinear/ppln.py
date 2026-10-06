@@ -116,7 +116,9 @@ def ppln_electrode(
         Height, in microns, of the rail connecting a segment's pins to its pad.
     pad_offset : (float, float)
         Pad placement, in microns: x offsets both pads alike, y moves each one outward
-        from the poling axis, so it opens the pad separation by twice its value.
+        from the poling axis, so it opens the pad separation by twice its value. A pad
+        must stay on its rail, so a positive y, or an x that carries a pad past the end of
+        its segment's rail, raises.
     shift_label : bool
         Moves the segment's text label along with the pad.
     electrode_gap, electrode_tip_aspect : float
@@ -138,6 +140,10 @@ def ppln_electrode(
         Text for the GDS label; a dict is rendered one ``key=value`` per line. None
         falls back to *name*.
     """
+    if pad_offset[1] > 0:
+        raise ValueError(
+            f"ppln_electrode: pad_offset[1]={pad_offset[1]:g} lifts each pad {pad_offset[1]:g} um "
+            "off its rail; it must be 0 or negative")
     cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
     try:
         cc = gf.Component(name=cell_name)
@@ -192,6 +198,13 @@ def ppln_electrode(
             _layer = layer
             _window_layer = window_layer
 
+        # A pad reaches its rail only while their x spans meet.
+        if 2 * abs(pad_offset[0]) - pad_size[0] > segment_width:
+            raise ValueError(
+                f"ppln_electrode: a {segment_width:g} um segment leaves its pads off the rail at "
+                f"pad_offset[0]={pad_offset[0]:g} with {pad_size[0]:g} um pads; the segment must "
+                f"be at least {2 * abs(pad_offset[0]) - pad_size[0]:g} um long")
+
         # Handle global electrode geometry that applies to the whole segment.
         for y in [-1, 1]:
             # Add connecting electrode that runs from the start pin to the end pin.
@@ -234,6 +247,7 @@ def ppln_electrode(
 
     # x_shift for phase-shifted PPLN electrodes (2layer PPLN).
     x_shift = electrode_phase / (2 * np.pi) * data_period
+    period_range = range_x
     range_x = (range_x[0] + x_shift, range_x[1] + x_shift)
     first_period = data_period
 
@@ -257,8 +271,8 @@ def ppln_electrode(
         center_limiter = None
 
     while x < range_x[1]:
-        # Figure out the local period and pin width.
-        data_period = _local_period(period, x, range_x)
+        # Local period and pin width, read unshifted so both layers see one chirp.
+        data_period = _local_period(period, x - x_shift, period_range)
         pin_width = np.round(duty_cycle * data_period, 2)    # Round to the nearest .01 um = 10 nm
 
         # Create the geometry if it doesn't exist already.
@@ -334,7 +348,8 @@ def ppln_pins(
         Rail-to-rail span of the whole pair, in microns: the two pins, elliptical tips
         included, plus the *electrode_gap* between them.
     electrode_tip_aspect : float
-        Length of the elliptical tip, in units of *pin_width*.
+        Height of the ellipse that rounds each tip, in units of *pin_width*; half of it
+        shows past the arm.
     """
     c = gf.Component(
         name=f"pins_{pin_width:.2f}_{electrode_gap:.2f}_{outer_gap:.2f}_{electrode_tip_aspect:.2f}"
@@ -345,7 +360,7 @@ def ppln_pins(
     pin_length = (outer_gap - electrode_gap - pin_taper) / 2
     if pin_length <= 0:
         raise ValueError(
-            f"ppln_pins: a {pin_taper:g} um tip fills the {outer_gap - electrode_gap:g} um "
+            f"ppln_pins: two {pin_taper / 2:g} um tips fill the {outer_gap - electrode_gap:g} um "
             f"between electrode_gap={electrode_gap:g} and outer_gap={outer_gap:g} um, "
             "leaving no arm; widen outer_gap or lower electrode_tip_aspect"
         )

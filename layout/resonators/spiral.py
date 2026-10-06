@@ -3,6 +3,7 @@ Spiral ring resonator: two stacked spirals closed into one long loop.
 """
 
 import gdsfactory as gf
+from kfactory import kdb
 from gdsfactory import logger
 
 from layout.core.layers import Layers
@@ -22,8 +23,9 @@ def spiral_ring(
     A spiral's drawn length is affine in the straight length it is asked for, so two
     trial spirals fix that line and *length_ring* is inverted through it.  The
     extensions and the two routes that close the loop are not counted, so the drawn
-    round trip runs long; ``info["actual_two_spiral_length"]`` and
-    ``info["length_error"]`` report what the spirals alone came to.
+    round trip runs long; ``info["length"]`` is the drawn round trip, while
+    ``info["actual_two_spiral_length"]`` and ``info["length_error"]`` report what the
+    spirals alone came to.
 
     Parameters
     ----------
@@ -154,6 +156,7 @@ def spiral_ring(
         up2,
         lo1,
         method="ata",
+        radius=100,
         add_to_component=c,
     )
 
@@ -161,6 +164,7 @@ def spiral_ring(
         up1,
         lo2,
         method="ata",
+        radius=100,
         add_to_component=c,
     )
 
@@ -180,6 +184,10 @@ def spiral_ring(
     )
 
     # Length bookkeeping.
+    region = kdb.Region(c.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
+    drawn_round_trip = region.area() * c.kcl.dbu ** 2 / width_ring
+
+    c.info["length"] = float(drawn_round_trip)
     c.info["target_two_spiral_length"] = length_ring
     c.info["actual_two_spiral_length"] = actual_two_spiral_length
     c.info["single_spiral_length"] = actual_spiral_length

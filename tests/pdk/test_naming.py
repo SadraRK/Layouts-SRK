@@ -30,7 +30,7 @@ def test_parse_element_handles_every_device_class():
 def _committed_elements():
     """``(technology, stem)`` of every element in the committed library."""
     return sorted({(tech, path.stem)
-                   for tech in pdk.list_pdks() if tech != "tests"
+                   for tech in pdk.list_pdks()
                    for pattern in ("*.h5", "*.json")
                    for path in (pdk.LIBRARY / tech).glob(pattern)
                    if path.name != "tech.json"})

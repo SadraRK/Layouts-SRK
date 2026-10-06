@@ -3,7 +3,6 @@
 import gdsfactory as gf
 
 from layout.core.layers import Layers
-
 # Default values for the reusable meander factories.
 LENGTHS = (5000, 7000, 9000, 11000)
 N_MEANDERS = 8
@@ -168,6 +167,12 @@ def euler_meander(
         )
     if not 0 < euler_ratio <= 1:
         raise ValueError("euler_ratio must be in the interval (0, 1]")
+    if npoints and npoints < 3:
+        raise ValueError(
+            f"npoints={npoints} is too few to sample a bend; use at least 3, or leave it "
+            "unset to sample automatically, else the Euler solve divides by zero and "
+            "writes an overflowed polygon"
+        )
 
     turn_lengths = tuple(
         float(
@@ -412,6 +417,11 @@ def interleaved_euler_meander_bundle(
         raise ValueError(
             f"bend_radius_step={bend_radius_step:g} is too small; use at least "
             f"{required_radial_pitch:g} um for the requested widths and gap"
+        )
+    if access_x_step < required_radial_pitch:
+        raise ValueError(
+            f"access_x_step={access_x_step:g} is too small; use at least "
+            f"{required_radial_pitch:g} um, else the terminal facet straights merge"
         )
 
     radius_levels = tuple(

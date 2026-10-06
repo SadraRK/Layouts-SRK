@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests"]
+test = ["pytest", "pytest-subtests", "opencv-python"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]

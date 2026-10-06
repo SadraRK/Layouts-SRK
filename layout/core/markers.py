@@ -187,7 +187,7 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 align_x = 'origin',
                 align_y = 'origin')
 
-    D << G
+    (D << G).center = (0, 0)
 
     device_list2 = []
     for _ in [1, 2, 3, 4]:
@@ -198,7 +198,7 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 shape = (2,2),
                 align_x = 'center',
                 align_y = 'center')
-    D<<G2
+    (D << G2).center = (0, 0)
 
     device_list1 = []
     a1=0.75
@@ -210,7 +210,7 @@ def DLalignmarker(center = (0,0), arm_length = 150, layer1=Layers.label, layer2=
                 shape = (2,2),
                 align_x = 'center',
                 align_y = 'center')
-    D<<G3
+    (D << G3).center = (0, 0)
     D.center = (center[0],center[1])
     return D
 

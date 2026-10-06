@@ -87,6 +87,19 @@ def _overlaps(one, at_one, other, at_other):
                - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2) > GRID for i in (0, 1))
 
 
+def _printed(patch):
+    """The plate area *patch* prints: its geometry within its image, else the image itself."""
+    image = kf.kdb.DBox(*patch.size).moved(kf.kdb.DVector(*patch.shift))
+    drawn = kf.kdb.DBox()
+    if patch.cell is not None:
+        layout = patch.cell.kcl.layout
+        skip = {layout.find_layer(*one) for one in METADATA_LAYERS}
+        for index in set(layout.layer_indexes()) - skip:
+            drawn += patch.cell.dbbox(index)
+    drawn = drawn.transformed(kf.kdb.DCplxTrans(1.0, patch.angle, patch.mirror, *patch.shift))
+    return image & drawn if image.overlaps(drawn) else image
+
+
 def _finish(ax, colors, title):
     """Finish a plate or wafer plot: a swatch per layer, square axes, millimeters."""
     for name, color in colors.items():
@@ -140,6 +153,13 @@ class Reticle:
                               "keeping the first.")
                 continue
             self.patches[patch.name] = patch
+
+        # The geometry must fit the exposure field; a declared margin may overhang it.
+        field = kf.kdb.DBox(*self.field).enlarged(GRID, GRID)
+        outside = [patch.name for patch in self if not _printed(patch).inside(field)]
+        if outside:
+            raise ValueError(f"Reticle {name!r} places {', '.join(outside)} past the "
+                             f"{self.field} um exposure field, which the stepper cannot print.")
 
         # The blades open on the declared field, so overlapping fields print each other.
         crowded = [f"{one.name} over {other.name}"

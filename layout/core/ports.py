@@ -76,7 +76,7 @@ from gdsfactory.typings import CrossSectionSpec
 
 from layout.core.layers import Layers
 
-# Euler bend radius for bend_towards and the connect_intersection fallback.
+# Bend radius, in microns, wherever neither a bend factory nor radius= sets one.
 _DEFAULT_BEND_RADIUS = 200.0
 
 
@@ -541,6 +541,12 @@ def extend_to(port, other=None, *, x=None, y=None, allow_backwards=False, **kwar
     return extend(port, d, **kwargs)
 
 
+def _baked_radius(bend) -> "float | None":
+    """The ``radius=`` keyword baked into a bend factory, else ``None``."""
+    radius = getattr(bend, "keywords", {}).get("radius")
+    return None if radius is None else float(radius)
+
+
 def _with_radius(bend, radius: float):
     """*bend* with its ``radius=`` overridden.
 
@@ -644,7 +650,7 @@ def bend_towards(
             cross_section=gf.get_cross_section(cross_section).copy(width=port.width))
 
     # Arc length for pathlength accounting, from the factory's baked radius if needed.
-    radius_hint = getattr(bend, "keywords", {}).get("radius")
+    radius_hint = _baked_radius(bend)
     distance_ = n_sub * _component_length(
         extruded,
         abs(np.deg2rad(sub_angle)) * radius_hint if radius_hint else 0.0)
@@ -740,9 +746,7 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
         else:
             kwargs.setdefault("bend", bound_bend)
             # Honor the factory's baked radius so routed bends match the chain's bends.
-            factory_radius = getattr(bound_bend, "keywords", {}).get("radius")
-            if factory_radius is not None:
-                kwargs.setdefault("radius", float(factory_radius))
+            kwargs.setdefault("radius", _baked_radius(bound_bend))
     bound_cs = _bound_value(port, "bind_cross_section")
     if bound_cs is not None:
         kwargs.setdefault("cross_section", bound_cs)
@@ -753,9 +757,8 @@ def route_to(port, other, method: str = "intersection", add_to_component=None, *
     end.info["pathlength"] = float(port.info.get("pathlength", 0.0)) + length
     # The chain's bindings continue at the far end.
     for key in ("bind_component", "bind_bend", "bind_cross_section"):
-        v = port.info.get(key)
-        if v:
-            end.info[key] = v
+        if key in port.info or key in end.info:
+            end.info[key] = port.info.get(key, "")
     return end
 
 

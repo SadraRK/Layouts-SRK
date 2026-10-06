@@ -9,29 +9,21 @@ import pytest
 
 from layout import pdk
 from layout.pdk import photonicspipeline as ppl
-from layout.coupling import grating
+from tests.pdk.conftest import render_element
 
 
 _PAIRS = sorted(p for p in pdk.LIBRARY.rglob("*.h5") if p.with_suffix(".json").exists())
 
 
-def _render(data, stem):
-    """The dispatch :func:`layout.pdk.photonicspipeline.load_element` does, minus its cell cache."""
-    meta = data.get("__meta__", {})
-    if meta.get("kind") == "device":
-        return pdk.render_device(data, element_name=stem)
-    params = dict(data)
-    params["wavelength"] = float(meta["wavelength"])
-    return grating.render_focusing_grating(params)
-
-
 def _fingerprint(c):
-    """Per-layer polygon count and area, plus the bbox -- enough to catch any geometry change."""
+    """Per-layer polygon count and area, the bbox, and every port's place, width and heading."""
     bb = c.dbbox()
     return (
         {str(layer): (len(polys), round(sum(abs(float(p.area())) for p in polys), 9))
          for layer, polys in c.get_polygons().items()},
         tuple(round(float(v), 9) for v in (bb.left, bb.bottom, bb.right, bb.top)),
+        sorted((p.name, *(round(float(v), 6) for v in (*p.center, p.width, p.orientation)))
+               for p in c.ports),
     )
 
 
@@ -41,6 +33,6 @@ def test_json_copies_match_their_h5(subtests):
     for h5 in _PAIRS:
         with subtests.test(h5.stem):
             folder, stem = h5.parent, h5.stem
-            from_h5 = _render(ppl._read_element(folder, stem, ".h5")[1], stem)
-            from_json = _render(ppl._read_element(folder, stem, ".json")[1], stem)
+            from_h5 = render_element(ppl._read_element(folder, stem, ".h5")[1], stem)
+            from_json = render_element(ppl._read_element(folder, stem, ".json")[1], stem)
             assert _fingerprint(from_h5) == _fingerprint(from_json)

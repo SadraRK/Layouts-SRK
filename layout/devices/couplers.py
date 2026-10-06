@@ -11,27 +11,25 @@ A 2x2 device numbers its four ports and aliases each to the corner it sits in::
 junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/lower
 branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
 :func:`directional_coupler`, :func:`coupler_element`, ``mzi`` -- honors it, so the pieces
-are interchangeable.  :func:`mzi_coupler_4port` numbers its four ports this way but
-publishes no aliases, so the factories that index by corner reject it;
-:func:`crossing` is an X on its own counter-clockwise numbering.
+are interchangeable; :func:`crossing` is an X on its own counter-clockwise numbering.
 
 A coupler that draws its own guides -- :func:`crossing`, :func:`crossing_bent`,
 :func:`y_junction`, :func:`directional_coupler` and the two that wrap it -- reports in
 ``port.info["pathlength"]`` the *whole* waveguide each port terminates, including the half
 drawn at its partner across the coupler, so an arm measures the same from either end.
-:func:`coupler_element` stamps no pathlength at all, and the MZ composites report their input
-coupler's guide alone.  Litho bias follows the package algebra ``width = width + bias_width``,
-``gap = gap + bias_spacing - bias_width``; :func:`directional_coupler` is the reference
-implementation.
+:func:`coupler_element` reports the same off the element's drawn guides, and the MZ composites
+report their input coupler's guide alone.  Litho bias follows the package algebra
+``width = width + bias_width``, ``gap = gap + bias_spacing - bias_width``;
+:func:`directional_coupler` is the reference implementation.
 """
 import numpy as np
 from functools import partial
 
 import gdsfactory as gf
+from kfactory import kdb
 
 from layout.core.layers import Layers
 from layout.core.ports import Port
-from layout.core.routing import connect
 
 # Port helpers (bend_*, ...) are methods on every gf.Port; see layout.core.ports.
 
@@ -278,11 +276,19 @@ def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
                 "grid.".format(element_name, corner))
         corners[corner] = port
 
+    # A guide's drawn length: half its ribbon's perimeter, less the caps at its two ends.
+    length = {}
+    for row in "lu":
+        west, east = corners[row + "l"], corners[row + "r"]
+        guide = kdb.Region(element.kdb_cell.begin_shapes_rec(west.layer)).interacting(
+            kdb.Region(kdb.Box(2).moved(west.trans.disp)))
+        length[row] = (guide.perimeter() * c.kcl.dbu - west.width - east.width) / 2
+
     # The same o-numbering directional_coupler assigns, so either can stand in for the other.
     for alias, corner in [("o1", "ll"), ("o2", "ul"), ("o3", "ur"), ("o4", "lr")]:
-        c.add_ports([corners[corner].copy(name=alias)])
+        c.add_ports([corners[corner].copy(name=alias, pathlength=length[corner[0]])])
     for corner, port in corners.items():
-        c.add_ports([port.copy(name=corner)])
+        c.add_ports([port.copy(name=corner, pathlength=length[corner[0]])])
     return c
 
 
@@ -366,49 +372,3 @@ def directional_coupler_rotated(
         port = ref.ports[old if old in ref.ports else old_o]
         c.add_ports([port.copy(name=new), port.copy(name=o)])
     return c
-
-
-@gf.cell
-def mzi_coupler_4port(
-    coupler_spec=directional_coupler,
-    arm_length: float = 200.0,
-) -> gf.Component:
-    """Four-port Mach-Zehnder coupler: two *coupler_spec* couplers joined arm to arm.
-
-    The outer faces keep the 2x2 numbering (``o1``/``o2`` from the left coupler,
-    ``o3``/``o4`` from the right) but carry no corner aliases, so this is not itself a
-    ``coupler_spec`` for the factories that index by corner.  The upper path serves as
-    the bus waveguide, the lower one as the path to a resonator.
-
-    Parameters
-    ----------
-    arm_length : float
-        Center-to-center spacing between the two couplers, in microns.
-    """
-    c = gf.Component()
-
-    dc1 = c.add_ref(coupler_spec())
-    dc2 = c.add_ref(coupler_spec())
-
-    # Put the second directional coupler on the right.
-    dc2.dmove((arm_length, 0))
-
-    connect(dc1.ports["o4"], dc2.ports["o1"], method="ata", add_to_component=c)
-    connect(dc1.ports["o3"], dc2.ports["o2"], method="ata", add_to_component=c)
-
-    # External ports.
-    c.add_port("o1", port=dc1.ports["o1"])
-    c.add_port("o2", port=dc1.ports["o2"])
-    c.add_port("o3", port=dc2.ports["o3"])
-    c.add_port("o4", port=dc2.ports["o4"])
-
-    return c
-
-if __name__ == "__main__":
-    gf.gpdk.PDK.activate()
-
-    c = mzi_coupler_4port()
-
-    print(c.ports)      # Check ports
-
-    c.show()

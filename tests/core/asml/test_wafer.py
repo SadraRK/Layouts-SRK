@@ -400,6 +400,24 @@ class TestWafer:
             with pytest.warns(UserWarning, match="hang off the wafer"):
                 wafer.place("BETA", near)
 
+        with subtests.test("the outline keeps as far off the flat as off the round edge"):
+            dbu = wafer.component.kcl.dbu
+            whole, inside = sorted((p.bbox().to_dtype(dbu) for p in
+                                    wafer.component.get_polygons()[Layers.outline]),
+                                   key=lambda box: -box.height())
+            assert whole.top - inside.top == pytest.approx(wafer.edge_clearance, abs=dbu)
+            assert inside.bottom - whole.bottom == pytest.approx(wafer.edge_clearance, abs=dbu)
+
+        with subtests.test("an exposure warns past the flat's clearance, not short of it"):
+            # A chord of length F sits sqrt(R^2 - F^2/4) below the center.
+            half_flat = 1e3 * wafer.job.defaults.WFR_FLAT_LENGTH / 2
+            line = wafer.edge_clearance - ((wafer.diameter / 2) ** 2 - half_flat ** 2) ** 0.5
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                wafer.place("BETA", (0.0, line + wafer.reticle["BETA"].size[1] / 2 + 1.0))
+            with pytest.warns(UserWarning, match="hang off the wafer"):
+                wafer.place("GAMMA", (0.0, line + wafer.reticle["GAMMA"].size[1] / 2 - 1.0))
+
         with subtests.test("a smaller clearance lets the same exposure through"):
             close = Wafer(reticle, edge_clearance=2e3, name="clearance_small")
             with warnings.catch_warnings():

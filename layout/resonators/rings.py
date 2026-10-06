@@ -14,6 +14,7 @@ def ring_point(
     gap: float = 0.7,
     bus_width: float = 0.8,
     bus_length: float = 150,
+    bus_x_offset: float = 0,
     metal: float = 0,
     metal_angle: float = 360,
     metal_width: float = 0.5,
@@ -28,6 +29,10 @@ def ring_point(
         Ring radius, in microns.
     gap : float
         Ring-to-bus edge-to-edge gap, in microns.
+    bus_x_offset : float
+        Shift of the bus in x after it is placed, in microns, so that a guide routed back to
+        its ports lands at ``gap`` from the ring instead of the bus itself; the bus then sits
+        ``gap - bus_x_offset`` away, published as ``info["bus_separation"]``.
     bus_width : float
         Bus waveguide width, in microns.
     bus_length : float
@@ -93,6 +98,8 @@ def ring_point(
 
     bus = c.add_ref(gf.components.straight(length=bus_length, width=bus_width, cross_section=cs))
     bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
+    bus.movex(bus_x_offset)
+    c.info["bus_separation"] = float(gap - bus_x_offset)
 
     for i, y in enumerate([bus.ymax, bus.ymin]):
         port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=bus_width, orientation=-90*(i*2-1), layer=Layers.wg)

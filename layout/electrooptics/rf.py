@@ -188,8 +188,7 @@ def coplanar_pads(
     ----------
     gap : float
         Clearance between the signal pad and each ground pad, in microns, for the square
-        styles; the round style offsets its ground circles by it instead, and closes in
-        tighter than that on the signal lead.
+        styles; the round style sets its ground circles on the trace's own signal gap.
     style : str
         Any string containing ``"round"`` or ``"square"``; a ``"square"`` style also
         containing ``"back"`` bridges the two ground pads behind the signal pad.
@@ -213,16 +212,18 @@ def coplanar_pads(
     if "round" in style:
         back = -(length/2 + gap)
         back -= 60
-        g_rad_off = 10
+        g_rad = 10 + 250/2.
 
         signal = gf.components.rectangle(size=(150, 100), centered=True, layer=layer)
         s_round = gf.components.circle(radius=150/2., angle_resolution=10, layer=layer)
-        g_round = gf.components.circle(radius=g_rad_off+250/2., angle_resolution=10, layer=layer)
+        g_round = gf.components.circle(radius=g_rad, angle_resolution=10, layer=layer)
         c.add_ref(signal).move((back, 0))
         c.add_ref(s_round).move((back, 50))
         c.add_ref(s_round).move((back, -50))
-        c.add_ref(g_round).move((0, width + gap - 2.3 + g_rad_off))
-        c.add_ref(g_round).move((0, -width - gap + 2.3 - g_rad_off))
+        # Each ground circle touches the trace's ground edge, clear of the signal.
+        g_y = signal_width/2 + signal_gap + g_rad
+        c.add_ref(g_round).move((0, g_y))
+        c.add_ref(g_round).move((0, -g_y))
 
         signal_connect2 = gf.components.rectangle(size=(100, 100), centered=True, layer=layer)
         c.add_ref_off_grid(signal_connect2).drotate(45).move((back*.75+15, 0))

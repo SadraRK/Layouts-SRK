@@ -117,11 +117,13 @@ def _check_schema(got, expected):
 def list_pdks():
     """Sorted technology names: ``/``-joined paths of every subtree holding a ``tech.json``.
 
-    Technologies may nest, so a stack browses as ``ln600/etch300/cladSiO2``.
+    Technologies may nest, so a stack browses as ``ln600/etch300/cladSiO2``. The ``tests``
+    fixture technology is left out, though it still loads by name.
     """
     if not LIBRARY.is_dir():
         return []
-    return sorted(p.parent.relative_to(LIBRARY).as_posix() for p in LIBRARY.rglob("tech.json"))
+    return sorted(p.parent.relative_to(LIBRARY).as_posix() for p in LIBRARY.rglob("tech.json")
+                  if p.parent != LIBRARY / "tests")
 
 
 def load_tech(pdk_name):
@@ -307,17 +309,29 @@ def load_element(pdk_name, element_name, **kwargs):
 # Optional gf.Pdk assembly (lazy: needs gdsfactory).
 
 def build_layer_stack(stack):
-    """Build a gdsfactory ``LayerStack`` from a tech's physical ``stack`` knobs (LN film + SiO2 clad)."""
+    """Build a gdsfactory ``LayerStack`` from a tech's physical ``stack`` knobs.
+
+    In gdsfactory's generic-stack convention: the film's ``core`` under ``wg``, drawn at its top
+    width, over the wafer-wide ``slab`` a partial etch leaves, the buried-oxide ``box`` beneath,
+    and the ``clad`` reaching ``cladding_thickness`` above the film. Empty levels are left out,
+    and a missing knob raises ``KeyError``.
+    """
     if not stack:
         return None
-    wg = LogicalLayer(layer=layers.layer("wg"))
-    return LayerStack(layers={
-        "film": LayerLevel(layer=wg, thickness=float(stack.get("film_thickness", 0.6)), zmin=0.0,
-                           material=stack.get("film_material", "LN"),
-                           sidewall_angle=float(stack.get("sidewall_angle", 0.0))),
-        "clad": LayerLevel(layer=wg, thickness=float(stack.get("cladding_thickness", 2.0)), zmin=0.0,
-                           material=stack.get("cladding_material", "SiO2"), mesh_order=10),
-    })
+    h, e = float(stack["film_thickness"]), float(stack["etch_depth"])
+    box, clad = float(stack["box_thickness"]), float(stack["cladding_thickness"])
+    wafer = LogicalLayer(layer=tuple(gf.gpdk.LAYER.WAFER))
+    levels = {
+        "core": LayerLevel(layer=LogicalLayer(layer=layers.layer("wg")), thickness=h, zmin=0.0,
+                           material=stack["film_material"], mesh_order=2,
+                           sidewall_angle=float(stack["sidewall_angle"]), width_to_z=1.0),
+        "slab": LayerLevel(layer=wafer, thickness=h - e, zmin=0.0,
+                           material=stack["film_material"], mesh_order=3),
+        "box": LayerLevel(layer=wafer, thickness=box, zmin=-box, material="SiO2", mesh_order=9),
+        "clad": LayerLevel(layer=wafer, thickness=h + clad if clad else 0.0, zmin=0.0,
+                           material=stack["cladding_material"], mesh_order=10),
+    }
+    return LayerStack(layers={name: lv for name, lv in levels.items() if lv.thickness > 0})
 
 
 def _generic_strip_layer() -> str:
@@ -532,6 +546,7 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
     """
     from layout.devices import couplers  # lazy: couplers imports this module back
 
+    _ensure_active_pdk()
     missing = sorted({"a", "gap"} - set(design))
     if missing:
         raise ValueError(
@@ -584,6 +599,7 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     gf.Component
         Ports ``o1``/``o4`` at the first rail's ends, ``o2``/``o3`` at the second's.
     """
+    _ensure_active_pdk()
     lengths = np.atleast_1d(np.asarray(design[_SEGMENT_KEY], dtype=float)).ravel()
     if not lengths.size or not np.all(lengths > 0):
         raise ValueError(
@@ -668,19 +684,17 @@ def _arms(data, element_name):
 
 
 def _sides(arms):
-    """``+/-1`` per arm: which way it moves when the arms are pushed apart.
+    """Per arm, the multiple of ``bias_spacing / 2`` it moves along its own offset direction.
 
-    Measured along each arm's own offset direction against the mean of the arm centers, so it
-    is independent of polygon winding and of the device being symmetric.
+    Arms are ranked across the device, so every center-to-center pitch grows by the bias
+    (``+/-1`` for two arms), independent of polygon winding and of the device being symmetric.
     """
-    middles = np.array([centers.mean(axis=0) for _, centers, _, _ in arms])
-    axis = middles.mean(axis=0)
-    sides = []
-    for (_, centers, halves, _), middle in zip(arms, middles):
-        unit = halves.mean(axis=0)
-        unit = unit / np.hypot(*unit)
-        sides.append(np.sign(np.dot(middle - axis, unit)) or 1.0)
-    return sides
+    units = [u / np.hypot(*u) for u in (halves.mean(axis=0) for _, _, halves, _ in arms)]
+    across = units[0]
+    rank = np.argsort(np.argsort([np.dot(centers.mean(axis=0), across)
+                                  for _, centers, _, _ in arms]))
+    return [(2 * r - (len(arms) - 1)) * np.sign(np.dot(unit, across))
+            for r, unit in zip(rank, units)]
 
 
 def _add_polygons(data, component):
@@ -732,8 +746,8 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
         Added to every drawn waveguide width -- an under-etch. Holds the center-to-center
         pitch, so a coupler's gap closes by the same amount.
     bias_spacing : float
-        Added to the center-to-center pitch: each arm moves ``bias_spacing / 2`` away from
-        the others, holding the drawn width. A one-arm device has nothing to separate, so a
+        Added to every center-to-center pitch, holding the drawn width; the two arms of a
+        coupler each move ``bias_spacing / 2``. A one-arm device has nothing to separate, so a
         non-zero value there is an error rather than a silent no-op.
     element_name : str
         Named in errors, so a mis-drawn file identifies itself.

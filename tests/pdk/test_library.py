@@ -5,13 +5,14 @@ what the repository actually ships, so a technology whose elements stop renderin
 fails here rather than in a tape-out script.
 """
 
+import numpy as np
 import pytest
+from kfactory import kdb
 
 from layout import pdk
-
-
-#: Elements whose design keys sit at the payload top level, so the renderer finds nothing.
-BROKEN = 18
+from layout.pdk import photonicspipeline as ppl
+from tests.helpers import drawn_region
+from tests.pdk.conftest import render_element
 
 
 def _elements():
@@ -21,32 +22,41 @@ def _elements():
                 yield tech, path.stem
 
 
-def _is_broken(stem):
-    return stem.startswith("dc_") and "analytic" in stem and "magic" in stem
+def _axis_features(c):
+    """Lengths drawn along the grating axis past the taper and fill: gap, tooth, gap, ..."""
+    band = kdb.Region(kdb.Box(-10 ** 9, -1, 10 ** 9, 1))
+    cut = (drawn_region(c, c.ports["o1"].layer).merged() & band).merged()
+    edges = sorted(x for p in cut.each() for x in (p.bbox().left, p.bbox().right))
+    return np.diff(edges)[1:] * c.kcl.dbu
 
 
 def test_every_element_renders(subtests):
-    rendered = broken = 0
+    rendered = 0
     for tech, stem in _elements():
-        if _is_broken(stem):
-            broken += 1
-            continue
+        component = data = None
         with subtests.test(tech=tech, element=stem):
-            component = pdk.load_element(tech, stem)
+            # The committed .json, read explicitly: a local .h5 would otherwise be loaded instead.
+            _, data = ppl._read_element(pdk.LIBRARY / tech, stem, ".json")
+            assert data["__meta__"]["__schema__"] == ppl._ELEMENT_SCHEMA
+            ppl._check_wavelength(data["__meta__"], tech)
+            component = render_element(data, stem)
             assert sum(len(v) for v in component.get_polygons(merge=False).values()) > 0
             rendered += 1
 
+        if component is None or data["__meta__"]["kind"] != "focusing_grating":
+            continue
+        stored = np.asarray(data["teeth"], float).ravel()
+        drawn = _axis_features(component)
+        # A zero leading gap merges the first tooth into the fill.
+        merged = len(drawn) == len(stored) - 2
+        # Every drawn edge sits on the 1 nm grid.
+        with subtests.test("the axis cut draws the stored teeth, fill-merged or not",
+                           tech=tech, element=stem):
+            assert drawn == pytest.approx(stored[2:] if merged else stored, abs=1.5e-3)
+
+        with subtests.test("the leading gap is merged or at least f, and no tooth or later gap "
+                           "is narrower", tech=tech, element=stem):
+            assert drawn.min() >= pdk.parse_element(stem)["min_feature"] - 1.5e-3
+
     with subtests.test("the library is not empty"):
         assert rendered > 300
-
-    with subtests.test("no new element has joined the broken set"):
-        assert broken == BROKEN
-
-
-def test_broken_elements_fail_the_documented_way(subtests):
-    for tech, stem in _elements():
-        if not _is_broken(stem):
-            continue
-        with subtests.test(tech=tech, element=stem):
-            with pytest.raises(ValueError, match="neither polygons nor a design block"):
-                pdk.load_element(tech, stem)

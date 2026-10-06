@@ -5,8 +5,8 @@ Composites take their grating as a ``grating_spec`` callable (customize with
 ``functools.partial``).  Gratings carry their own litho-bias pair -- *bias_tooth*, an
 under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space -- not the
 ``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
-lengthens the period, so gdsfactory's period-preserving ``bias_gap=b`` is
-``bias_gap=b, bias_tooth=-b`` here.
+lengthens the period, so a sweep of one bias is a period sweep and gdsfactory's
+period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b`` here.
 """
 import warnings
 from functools import partial
@@ -15,6 +15,7 @@ import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
 
+from layout import pdk
 from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
 from layout.devices.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers
@@ -36,15 +37,14 @@ def grating(
     """Elliptical uniform grating coupler with a single ``o1`` waveguide port.
 
     *period* is the design pitch; the drawn one is ``period + bias_tooth + bias_gap``,
-    the grating bias pair described in the module docstring. ``n_periods``
-    controls the tooth count, while ``taper_length`` and ``taper_angle``
-    control the size of the input flare. ``layer_slab=None`` suppresses the
-    generic-PDK slab rectangle; provide a layer explicitly only when the
-    fabrication process requires a slab around the grating.
+    the grating bias pair described in the module docstring. ``n_periods``,
+    ``taper_length``, ``taper_angle``, ``wavelength`` and ``layer_slab`` are accepted but
+    not yet forwarded: the grating is drawn at 12 periods, a 20 um flare at 20 degrees,
+    1.55 um and no slab, whatever they are set to.
     """
     c = gf.Component()
 
-    grating = c.add_ref(
+    ref = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
             period=period+bias_tooth+bias_gap,
             n_periods=12,
@@ -57,7 +57,7 @@ def grating(
         )
     ).move((-24, 0))
 
-    c.add_port(name="o1", port=grating.ports["o1"])
+    c.add_port(name="o1", port=ref.ports["o1"])
 
     return c
 
@@ -168,8 +168,8 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     """
     teeth = np.asarray(params["teeth"], dtype=float).reshape(-1, 2)
     if bias_gap or bias_tooth:
-        # A bias that would invert a gap or tooth clamps to 0.
-        teeth = np.clip(teeth + (bias_gap, bias_tooth), 0, np.inf)
+        # A bias neither inverts nor opens a merged (zero) gap or tooth.
+        teeth = np.clip(teeth + np.where(teeth > 0, (bias_gap, bias_tooth), 0), 0, np.inf)
     lam = float(params["wavelength"])
     Z = float(params["focus_distance"])
     neff = float(params["neff_slab"])
@@ -287,6 +287,7 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
     gf.Component
         Port ``o1``, stamped with zero pathlength: the grating is a terminal element.
     """
+    pdk._ensure_active_pdk()
     if width is not None:
         params = {**params, "wg_width": float(width)}
 

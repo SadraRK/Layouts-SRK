@@ -21,7 +21,7 @@ from layout.core.text import text
 
 from layout.electrooptics.rf import coplanar_pads
 
-from layout.superconducting.microwave import feed_crosssection
+from layout.superconducting.microwave import feed_crosssection, get_wire_crosssection
 from layout.acoustics.phononics import phononic_shield, phononic_cap
 
 
@@ -319,28 +319,18 @@ def resonator(
 
     # Actual resonator
 
+    # The stub's ground wires set the opening the wire runs down.
     g1 = s.ports["g1"]
-
-    s0 = gf.Section(width=wire_width, offset=0, layer=Layers.metal1, port_names=("o1", "o2"))
-
-    s1 = gf.Section(width=g1.width, offset=g1.center[1], layer=Layers.metal1)
-    s2 = gf.Section(width=g1.width, offset=-g1.center[1], layer=Layers.metal1)
-
     wg_width = 1
-    w1 = gf.Section(width=wg_width, offset=5.5/2, layer=Layers.wg)
-    w2 = gf.Section(width=wg_width, offset=-5.5/2, layer=Layers.wg)
-
-    cs = gf.CrossSection(
-        sections=(s0, s1, s2, w1, w2),
-    )
+    cs = get_wire_crosssection(wire_width, g1.width, 2 * abs(g1.center[1]) - g1.width, wg_width)
 
 
     # Collect one continuous centerline and extrude it once at the end.
     drawn_length = 0.
     centerline = [np.asarray(wire.center, float)]
 
-    subtract_from = gf.Component(c.name + "_pads")
-    subtract_from2 = gf.Component(c.name + "_pad_wires")
+    subtract_from = gf.Component()
+    subtract_from2 = gf.Component()
 
     for i in range(2):
         path = []

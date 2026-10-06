@@ -23,6 +23,27 @@ feed_crosssection = get_rf_crosssection(
 )
 
 
+def get_wire_crosssection(wire_width, ground_width, ground_gap, wg_width) -> gf.CrossSection:
+    """Nanowire cross section: the wire, a ground either side and an optical guide mid-gap.
+
+    ``ground_gap`` is the opening between the grounds' inner edges; all widths are in
+    microns. The signal section is named ``o1``/``o2``.
+    """
+    gap = (ground_gap - wire_width) / 2
+    ground_offset = (ground_gap + ground_width) / 2
+    wg_offset = wire_width / 2 + gap / 2
+
+    s0 = gf.Section(width=wire_width, offset=0, layer=Layers.metal1, port_names=("o1", "o2"))
+
+    s1 = gf.Section(width=ground_width, offset=ground_offset, layer=Layers.metal1)
+    s2 = gf.Section(width=ground_width, offset=-ground_offset, layer=Layers.metal1)
+
+    w1 = gf.Section(width=wg_width, offset=wg_offset, layer=Layers.wg)
+    w2 = gf.Section(width=wg_width, offset=-wg_offset, layer=Layers.wg)
+
+    return gf.CrossSection(sections=(s0, s1, s2, w1, w2))
+
+
 def cpw_impedance(width, gap=5, permittivity=11.7, sheet_inductance=17e-12):
     r"""Characteristic impedance of a coplanar waveguide, with kinetic inductance.
 

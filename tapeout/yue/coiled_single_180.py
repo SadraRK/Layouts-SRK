@@ -1,8 +1,7 @@
-"""Compatibility wrapper for the shared continuous-180-degree coil factory.
+"""Compatibility wrapper for the shared coil factory.
 
-New pattern code should import :func:`layout.devices.coiled.coiled` directly
-and pass ``continuous_180=True``. This wrapper preserves the positional API of
-the former local implementation for older Yue scripts.
+New pattern code should import :func:`layout.devices.coiled.coiled` directly. This wrapper
+preserves the positional API of the former local implementation for older Yue scripts.
 """
 
 import sys
@@ -46,7 +45,6 @@ def coiled(
         turn_side=turn_side,
         bend=bend,
         layer=layer,
-        continuous_180=True,
     )
 
 

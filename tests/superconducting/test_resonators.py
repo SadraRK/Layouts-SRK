@@ -17,7 +17,7 @@ from layout.superconducting.resonators import (
     resonator_pair,
     stub,
 )
-from tests.helpers import assert_valid_component, poly_count
+from tests.helpers import assert_valid_component, mid_gap_offsets, poly_count
 
 
 def _merged_metal1(component):
@@ -140,10 +140,10 @@ class TestResonatorCrossSection:
     WIRE_WIDTH = 0.2
     WG_WIDTH = 1
 
-    def _built(self):
+    def _built(self, wire_width=WIRE_WIDTH):
         """A resonator whose stub is nothing like the default, so nothing can be hard coded."""
         stub_spec = partial(stub, ground_gap=self.GROUND_GAP, ground_width=self.GROUND_WIDTH)
-        c = resonator(stub_spec=stub_spec, wire_width=self.WIRE_WIDTH, **WIDE)
+        c = resonator(stub_spec=stub_spec, wire_width=wire_width, **WIDE)
         # transition_length past the stub's far end is where the meander starts.
         return c, stub_spec().ports["r1"].center[0] + 50
 
@@ -177,6 +177,12 @@ class TestResonatorCrossSection:
                 window = _clip(_region(c, layer), x0 + 50, x0 + 350, -offset - 2, offset + 2)
                 assert not window.is_empty()
                 assert (window ^ window.transformed(mirror)).is_empty()
+
+        with subtests.test("every optical guide runs down the middle of its gap at any wire width"):
+            for wire_width in (0.2, 0.5, 1.0):
+                # Two guides on each of the three meander rows this cut crosses.
+                offsets = mid_gap_offsets(self._built(wire_width)[0], x0 + 200)
+                assert offsets == pytest.approx([0.0] * 6, abs=1e-3), wire_width
 
 
 class TestResonatorMeanderBounds:

@@ -175,7 +175,7 @@ for device_ref in device_refs:
     # device.o1: (180+angle)°      at device left port
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
-        chip.add_ref(route(port_in, device_ref.ports["o1"]))
+        chip.add_ref(route(port_in, device_ref.ports["o1"], radius=100))
     except Exception as e:
         print(f"Left route failed for {device_ref.parent.name}: {e}")
 
@@ -184,7 +184,7 @@ for device_ref in device_refs:
     # port_out : west (180°)       at (+6500, y_right)
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
-        chip.add_ref(route(device_ref.ports["o2"], port_out))
+        chip.add_ref(route(device_ref.ports["o2"], port_out, radius=100))
     except Exception as e:
         print(f"Right route failed for {device_ref.parent.name}: {e}")
 

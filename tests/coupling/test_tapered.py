@@ -353,6 +353,11 @@ class TestTaperedFiberCoupler:
             widths = [_width_at(via, x) for x in (10, 50, 100, 200, 350)]
             assert all(b > a for a, b in zip(widths, widths[1:])), widths
 
+        with subtests.test("the window is centered on the taper axis"):
+            for x in (100, 350, 1000):
+                cut = via & kdb.Region(kdb.Box(round(x / DBU), -BIG, round(x / DBU) + 1, BIG))
+                assert cut.bbox().top == pytest.approx(-cut.bbox().bottom, abs=2), x
+
         with subtests.test("the window starts behind the release strip"):
             assert _bbox(via).left < _bbox(de).left
 
@@ -450,13 +455,12 @@ class TestTaperedFiberAssemblies:
             ]
             assert len(spanning) == 1
 
-        with subtests.test("chip_length sets the facet-to-facet span"):
-            spans = []
+        with subtests.test("each edge coupler straddles +-chip_length/2, its facet 500 um out"):
             for length in (chip_length, chip_length + 3e3):
                 bb = _bbox(_region(tapered_fiber_inout(
                     tapered_fiber_spec=tapered_fiber_1550, chip_length=length), Layers.wg))
-                spans.append(bb.right - bb.left)
-            assert spans[1] - spans[0] == pytest.approx(3e3, abs=0.01)
+                assert (bb.left, bb.right) == pytest.approx(
+                    (-length / 2 - 500, length / 2 + 500), abs=1e-3)
 
     def test_tapered_fiber_device_wiring(self, subtests):
         chip_length = 21e3
@@ -472,12 +476,25 @@ class TestTaperedFiberAssemblies:
             ]
             assert len(spanning) == 1
 
-        with subtests.test("chip_length sets the facet-to-facet span"):
-            spans = []
+        with subtests.test("each edge coupler straddles +-chip_length/2, its facet 500 um out"):
             for length in (chip_length, chip_length + 4e3):
-                bb = _bbox(_region(tapered_fiber_device(chip_length=length), Layers.wg))
-                spans.append(bb.right - bb.left)
-            assert spans[1] - spans[0] == pytest.approx(4e3, abs=0.01)
+                for spec1 in (None, tapered_fiber_1550):
+                    bb = _bbox(_region(tapered_fiber_device(
+                        chip_length=length, tapered_fiber_spec1=spec1), Layers.wg))
+                    assert (bb.left, bb.right) == pytest.approx(
+                        (-length / 2 - 500, length / 2 + 500), abs=1e-3), spec1
+
+        def plain_and_spliced(taper_same_side):
+            """The two-fiber composite, without and with a directional coupler spliced in."""
+            return (
+                tapered_fiber_device(
+                    chip_length=chip_length,
+                    tapered_fiber_spec1=tapered_fiber_1550,
+                    taper_same_side=taper_same_side,
+                    device_spec=device_spec,
+                )
+                for device_spec in (None, directional_coupler)
+            )
 
         with subtests.test("a device's spare ports get a facet each, one per side"):
             def facet_count(c, x):
@@ -493,15 +510,7 @@ class TestTaperedFiberAssemblies:
                 return (_region(c, Layers.wg) & strip).merged().count()
 
             for taper_same_side in (False, True):
-                plain, with_device = (
-                    tapered_fiber_device(
-                        chip_length=chip_length,
-                        tapered_fiber_spec1=tapered_fiber_1550,
-                        taper_same_side=taper_same_side,
-                        device_spec=device_spec,
-                    )
-                    for device_spec in (None, directional_coupler)
-                )
+                plain, with_device = plain_and_spliced(taper_same_side)
                 for x in (-chip_length / 2, chip_length / 2):
                     assert facet_count(with_device, x) == facet_count(plain, x) + 1, (
                         taper_same_side, x)
@@ -510,6 +519,15 @@ class TestTaperedFiberAssemblies:
                 bare = _bbox(_region(tapered_fiber_device(chip_length=chip_length), Layers.wg))
                 assert edges.left == pytest.approx(bare.left)
                 assert edges.right == pytest.approx(bare.right)
+
+        with subtests.test("the device's routes close no loops: it adds only its own holes"):
+            def holes(c):
+                return sum(p.holes() for p in _pieces(_region(c, Layers.wg)))
+
+            for taper_same_side in (False, True):
+                plain, with_device = plain_and_spliced(taper_same_side)
+                assert holes(with_device) == holes(plain) + holes(directional_coupler()), (
+                    taper_same_side)
 
         def same_side_fibers(taper_same_side):
             """Drawn fiber-footprint bounds with fiber 1 parked beside fiber 2."""

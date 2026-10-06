@@ -100,20 +100,19 @@ class TestMarkers:
             assert area == pytest.approx(30 * 30 - 26 * 26, rel=1e-3)
 
     def test_DLalignmarker(self, subtests):
-        with subtests.test("returns component with geometry"):
-            c = DLalignmarker(center=(0, 0), arm_length=50, layer1=LAYER1, layer2=LAYER2)
-            assert_valid_component(c)
-
         with subtests.test("arm_length changes bbox"):
             small = DLalignmarker(center=(0, 0), arm_length=40, layer1=LAYER1, layer2=LAYER2).dbbox()
             large = DLalignmarker(center=(0, 0), arm_length=100, layer1=LAYER1, layer2=LAYER2).dbbox()
             assert (large.right - large.left) > (small.right - small.left)
 
-        with subtests.test("center shifts bbox"):
-            bb0 = DLalignmarker(center=(0, 0), arm_length=50, layer1=LAYER1, layer2=LAYER2).dbbox()
-            bb1 = DLalignmarker(center=(100, 200), arm_length=50, layer1=LAYER1, layer2=LAYER2).dbbox()
-            np.testing.assert_allclose(bb1.center().x - bb0.center().x, 100, atol=1.0)
-            np.testing.assert_allclose(bb1.center().y - bb0.center().y, 200, atol=1.0)
+        for center in ((0, 0), (100, 200)):
+            c = DLalignmarker(center=center, arm_length=150, layer1=LAYER1, layer2=LAYER2)
+            roles = ("the cross", "the inner solid grid", "the frame grid", "the outer solid grid")
+            for role, inst in zip(roles, c.insts, strict=True):
+                with subtests.test(f"{role} is centered on {center}"):
+                    bb = inst.dbbox()
+                    np.testing.assert_allclose(
+                        (bb.center().x, bb.center().y), center, atol=0.01)
 
     def test_DLalignmarker_array(self, subtests):
         with subtests.test("returns component"):

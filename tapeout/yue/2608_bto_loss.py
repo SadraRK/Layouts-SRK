@@ -12,7 +12,7 @@ from layout.core.markers import calipermarker_array
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.logos import get_cal, get_mj
 
-from layout.resonators.racetracks import ring_point
+from layout.resonators.rings import ring_point
 from layout.devices.bragg import bragg
 from layout.core.sweep import sweep
 from layout.coupling.testing import connect_grating_couplers

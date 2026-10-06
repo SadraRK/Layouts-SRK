@@ -104,11 +104,10 @@ class Wafer:
                              "name= to build a second wafer from the same reticle.") from error
 
         # The wafer cut by its flat, and the area inside the clearance: what there is to use.
-        flat = 1e3 * self.job.defaults.WFR_FLAT_LENGTH \
-            if self.job.defaults.WFR_NOTCH.upper() == "N" else 0
+        flat = self._flat()
         self.component.add_polygon(self._boundary(diameter / 2, flat), layer=Layers.outline)
         self.component.add_polygon(
-            self._boundary(diameter / 2 - edge_clearance, max(flat - edge_clearance, 0)),
+            self._boundary(diameter / 2 - edge_clearance, flat - edge_clearance),
             layer=Layers.outline)
 
         self._images = {}      # (patch name, layer) -> the job images exposing it
@@ -172,9 +171,7 @@ class Wafer:
 
         # The wafer edge and flat, less the clearance the process keeps off them.
         radius = self.diameter / 2 - self.edge_clearance
-        chord = 1e3 * self.job.defaults.WFR_FLAT_LENGTH - self.edge_clearance
-        bottom = -radius * math.cos(math.asin(min(max(chord, 0) / 2 / radius, 1.0))) \
-            if self.job.defaults.WFR_NOTCH.upper() == "N" else -radius
+        bottom = self.edge_clearance - self._flat()
 
         layer = patch.layer if layer is None else layer
 
@@ -223,7 +220,9 @@ class Wafer:
         solid and a dose ladder fades down itself. Exposures that land on
         another on the same layer are boxed in red.
 
-        ``wafer.job.Plot.plot_wafer()`` is the job's own view of the same thing.
+        ``wafer.job.Plot.plot_wafer()`` is the job's own view of the same thing, but it and
+        ``get_ValidCells`` model the flat clearance as a chord on the shrunk circle, which
+        sits further out than the clearance line drawn here.
 
         Parameters
         ----------
@@ -240,13 +239,12 @@ class Wafer:
         _, ax = plt.subplots(figsize=(6, 6)) if ax is None else (ax.figure, ax)
         colors = self.reticle.colors(self._layers)
 
-        flat = self.job.defaults.WFR_FLAT_LENGTH * 1e3 \
-            if self.job.defaults.WFR_NOTCH.upper() == "N" else 0
+        flat = self._flat()
         ax.add_patch(Polygon(self._boundary(self.diameter / 2, flat) / 1e3,
                              fc="0.95", ec="0.6", lw=1.0, label="wafer"))
         ax.add_patch(Polygon(
             self._boundary(self.diameter / 2 - self.edge_clearance,
-                           max(flat - self.edge_clearance, 0)) / 1e3,
+                           flat - self.edge_clearance) / 1e3,
             fill=False, ls="--", ec="0.4", label="clearance"))
 
         # Alpha carries the dose against the strongest exposure on the same layer.
@@ -338,10 +336,17 @@ class Wafer:
         center = tuple(1e3 * (matrix[i] + pitch[i] * index[i]) for i in (0, 1))
         return index, (position[0] - center[0], position[1] - center[1])
 
+    def _flat(self):
+        """How far below the center the flat runs, in microns; the radius on a notched wafer."""
+        radius = self.diameter / 2
+        if self.job.defaults.WFR_NOTCH.upper() != "N":
+            return radius
+        return math.sqrt(max(radius ** 2 - (1e3 * self.job.defaults.WFR_FLAT_LENGTH / 2) ** 2, 0))
+
     @staticmethod
     def _boundary(radius, flat, points=721):
-        """Closed outline of a wafer of *radius*, cut by a flat of chord length *flat*, in microns."""
-        half = np.arcsin(np.clip(flat / 2 / radius, 0, 1)) if flat else 0
+        """Closed outline of a wafer of *radius*, cut by a flat *flat* below its center, in microns."""
+        half = np.arccos(np.clip(flat / radius, -1, 1))
         turn = np.linspace(-np.pi / 2 + half, 3 * np.pi / 2 - half, points)
         return radius * np.column_stack([np.cos(turn), np.sin(turn)])
 

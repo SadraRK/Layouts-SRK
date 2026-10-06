@@ -18,7 +18,7 @@ from layout.core.layers import layer as resolve_layer
 from layout.core.markers import marker_cross_array
 from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
-from layout.resonators.racetracks import ring_point
+from layout.resonators.rings import ring_point
 from layout.coupling.grating import grating, grating_loopback
 
 

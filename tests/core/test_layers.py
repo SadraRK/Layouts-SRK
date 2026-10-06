@@ -1,49 +1,55 @@
 """Tests for layout.core.layers."""
 
+import re
+
+import pytest
 
 from tests.helpers import load_module
 
 _mod = load_module("layout/core/layers.py", "layout.core.layers")
 Layers = _mod.Layers
+layer = _mod.layer
 generate_lyp = _mod.generate_lyp
 
-_LAYER_ATTRS = [
-    attr for attr in vars(Layers)
-    if not attr.startswith("_") and isinstance(getattr(Layers, attr), tuple)
-]
+# Every name, aliases included: a repeated GDS number joins the enum as an alias.
+_LAYERS = {name: (int(m.layer), int(m.datatype)) for name, m in Layers.__members__.items()}
 
 
 class TestLayers:
     """The Layers package class."""
 
     def test_layers(self, subtests):
-        with subtests.test("each layer is a 2-tuple of ints with purpose 0"):
-            for name in _LAYER_ATTRS:
-                layer = getattr(Layers, name)
-                assert isinstance(layer, tuple) and len(layer) == 2, f"{name}: not a 2-tuple: {layer!r}"
-                assert isinstance(layer[0], int) and isinstance(layer[1], int), f"{name}: not ints: {layer!r}"
-                assert layer[1] == 0, f"{name}: purpose should be 0, got {layer[1]}"
+        with subtests.test("every layer has purpose 0"):
+            assert _LAYERS
+            assert {name: lay for name, lay in _LAYERS.items() if lay[1] != 0} == {}
 
         with subtests.test("layer numbers are unique"):
-            numbers = [getattr(Layers, n)[0] for n in _LAYER_ATTRS]
+            numbers = [lay[0] for lay in _LAYERS.values()]
             assert len(numbers) == len(set(numbers)), \
                 f"Duplicate layer numbers: {[n for n in numbers if numbers.count(n) > 1]}"
 
 
-class TestGenerateLyp:
+class TestModuleFunctions:
     """layout.core.layers module-level functions."""
 
-    def test_generate_lyp(self, subtests, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        generate_lyp()
+    def test_layer(self, subtests):
+        with subtests.test("a name, a member and a tuple resolve to one plain tuple of ints"):
+            for spec in ("wg", Layers.wg, (10, 0), [10, 0]):
+                resolved = layer(spec)
+                assert type(resolved) is tuple and resolved == (10, 0), spec
+                assert [type(v) for v in resolved] == [int, int], spec
+
+        with subtests.test("an unknown name raises KeyError"):
+            with pytest.raises(KeyError, match="not_a_layer"):
+                layer("not_a_layer")
+
+    def test_generate_lyp(self, subtests, tmp_path):
         out = tmp_path / "layer_properties.lyp"
+        generate_lyp(out)
 
-        with subtests.test("creates lyp file"):
-            assert out.exists()
-
-        with subtests.test("file is non-empty xml"):
-            content = out.read_text()
-            assert content and ("<?xml" in content or "<layer-properties>" in content)
+        with subtests.test("every layer gets exactly one view"):
+            views = re.findall(r"<source>(\d+)/(\d+)@\d+</source>", out.read_text())
+            assert sorted((int(n), int(d)) for n, d in views) == sorted(_LAYERS.values())
 
 
 class TestGenericLayerAliases:

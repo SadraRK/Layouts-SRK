@@ -18,11 +18,12 @@ from layout.core.layers import Layers
 from layout.superconducting.microwave import (
     _phi,
     cpw_impedance,
+    get_wire_crosssection,
     klopfenstein_taper,
     klopfenstein_widths,
     taper_path,
 )
-from tests.helpers import assert_valid_component
+from tests.helpers import assert_valid_component, column, merged_region, mid_gap_offsets
 
 
 LIGHT_SPEED = 299792458.0
@@ -290,6 +291,25 @@ class TestTaperPath:
 
         with subtests.test("x rides through untouched"):
             assert taper_path(x, width, ground, gap, "outer", 1).points[:, 0] == pytest.approx(x)
+
+
+class TestWireCrossSection:
+    """:func:`get_wire_crosssection`: the wire, its grounds, and a guide down each gap."""
+
+    def test_get_wire_crosssection(self, subtests):
+        for wire_width, ground_width, ground_gap in ((0.2, 1, 11), (0.5, 15, 11.7), (1.0, 2, 20)):
+            c = gf.path.extrude(gf.path.straight(length=20), cross_section=get_wire_crosssection(
+                wire_width, ground_width, ground_gap, wg_width=1))
+            case = dict(wire_width=wire_width, ground_width=ground_width, ground_gap=ground_gap)
+
+            with subtests.test("the grounds open ground_gap around the wire", **case):
+                edge = ground_gap / 2
+                assert np.ravel(column(merged_region(c, Layers.metal1), 10)) == pytest.approx([
+                    -edge - ground_width, -edge, -wire_width / 2, wire_width / 2,
+                    edge, edge + ground_width], abs=1e-3)
+
+            with subtests.test("each guide runs down the middle of its gap", **case):
+                assert mid_gap_offsets(c, 10) == pytest.approx([0.0, 0.0], abs=1e-3)
 
 
 class TestKlopfensteinTaper:

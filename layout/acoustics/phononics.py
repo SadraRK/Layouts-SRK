@@ -17,7 +17,6 @@ from gdsfactory.cross_section import ComponentAlongPath
 from layout.core.layers import Layers
 
 
-
 @gf.cell
 def phononic_tether(
     width=0.25,
@@ -82,6 +81,26 @@ def get_phononic_tether_length(
 
 
 @gf.cell
+def _phononic_unit_cell(tether_spec, pitch, slab_width, side):
+    """One ``pitch`` of a straight :func:`phononic_shield`: the slab with a tether cut out at each end."""
+    tether = tether_spec()
+    slab = gf.components.rectangle(size=(pitch, get_phononic_tether_length(tether_spec)),
+                                   centered=False, layer=Layers.wg_doubleetch)
+    tethers = gf.Component()
+    tethers.add_ref(tether).rotate(90)
+    tethers.add_ref(tether).rotate(90).move((pitch, 0))
+    void = gf.boolean(A=slab, B=tethers, operation="not", layer=Layers.wg_doubleetch)
+
+    c = gf.Component()
+    if side != "left":
+        c.add_ref(void).move((0, slab_width/2)).mirror_y()
+    if side != "right":
+        c.add_ref(void).move((0, slab_width/2))
+    c.flatten()
+    return c
+
+
+@gf.cell
 def phononic_shield(
     path=None,
     tether_spec=phononic_tether,
@@ -110,8 +129,6 @@ def phononic_shield(
         travel, so ``"right"`` is starboard -- the way a positive ``gf.Section`` offset
         already points.
     """
-    c = gf.Component()
-
     try:
         sides = {"both": [-1, 1], "right": [1], "left": [-1]}[side]
     except KeyError:
@@ -147,61 +164,42 @@ def phononic_shield(
     if path_is_linear:
         n = int(np.floor(path_length / pitch))
         pitch_ = path_length / n
+        unit_cell = _phononic_unit_cell(tether_spec, pitch_, slab_width, side)
 
-        subtract_from = gf.components.rectangle(size=(pitch_, tether_length), centered=False, layer=Layers.wg_doubleetch)
-
-        subtract_with = gf.Component(c.name + "_subtract_with")
-        subtract_with.add_ref(tether).rotate(90)
-        subtract_with.add_ref(tether).rotate(90).move((pitch_, 0))
-    else:
-        offset = (slab_width + tether_length) / 2
-        layer = Layers.wg_doubleetch
-        s0 = gf.Section(width=1, offset=0, layer=layer, port_names=("o1", "o2"))
-
-        cs_from = gf.CrossSection(
-            sections=tuple(
-                gf.Section(width=tether_length, offset=s*offset, layer=layer,
-                           **({"port_names": ("o1", "o2")} if i == 0 else {}))
-                for i, s in enumerate(sides)
-            ),
-        )
-        subtract_from = gf.path.extrude(path, cross_section=cs_from)
-
-        # Round the pitch down to fit a whole number of tethers, the last one included.
-        pitch_ = path_length / np.floor(path_length / pitch) - 1e-6
-
-        tethers = gf.Component(c.name + "_tethers")
-        for s in sides:
-            # Negated: the s section above sits at -s in y, else the boolean leaves a solid bar.
-            tethers.add_ref(tether).rotate(-90*s).move((0, -s*slab_width/2))
-
-        cs_with = gf.CrossSection(
-            sections=(s0,),
-            components_along_path=(ComponentAlongPath(component=tethers, spacing=pitch_),),
-        )
-        subtract_with = gf.path.extrude(path, cross_section=cs_with)
-
-    # Cut the tethers out of the slab.
-    void = gf.boolean(
-        A=subtract_from,
-        B=subtract_with,
-        operation="not",
-        layer=Layers.wg_doubleetch
-    )
-
-    if path_is_linear:
-        unit_cell = gf.Component(c.name + "_unit_cell")
-        if 1 in sides:
-            unit_cell.add_ref(void).move((0, slab_width/2)).mirror_y()
-        if -1 in sides:
-            unit_cell.add_ref(void).move((0, slab_width/2))
-
+        c = gf.Component()
         for i in range(n):
             c.add_ref(unit_cell).move((i*pitch_, 0))
-    else:
-        c.add_ref(void)
+        return c
 
-    return c
+    offset = (slab_width + tether_length) / 2
+    layer = Layers.wg_doubleetch
+    s0 = gf.Section(width=1, offset=0, layer=layer, port_names=("o1", "o2"))
+
+    cs_from = gf.CrossSection(
+        sections=tuple(
+            gf.Section(width=tether_length, offset=s*offset, layer=layer,
+                       **({"port_names": ("o1", "o2")} if i == 0 else {}))
+            for i, s in enumerate(sides)
+        ),
+    )
+    subtract_from = gf.path.extrude(path, cross_section=cs_from)
+
+    # Round the pitch down to fit a whole number of tethers, the last one included.
+    pitch_ = path_length / np.floor(path_length / pitch) - 1e-6
+
+    tethers = gf.Component()
+    for s in sides:
+        # Negated: the s section above sits at -s in y, else the boolean leaves a solid bar.
+        tethers.add_ref(tether).rotate(-90*s).move((0, -s*slab_width/2))
+
+    cs_with = gf.CrossSection(
+        sections=(s0,),
+        components_along_path=(ComponentAlongPath(component=tethers, spacing=pitch_),),
+    )
+    subtract_with = gf.path.extrude(path, cross_section=cs_with)
+
+    # Cut the tethers out of the slab.
+    return gf.boolean(A=subtract_from, B=subtract_with, operation="not", layer=layer)
 
 @gf.cell
 def phononic_cap(

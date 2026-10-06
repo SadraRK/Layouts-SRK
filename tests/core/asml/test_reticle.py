@@ -93,6 +93,16 @@ class TestReticle:
             with pytest.warns(UserWarning, match="LEFT over RIGHT"):
                 Reticle("tight", closer)
 
+        with subtests.test("geometry past the exposure field is refused; its margin may overhang"):
+            flush = device("asml_flush", (2000.0, 2000.0), Layers.wg)
+            edge = FIELD_SHAPE[0] / 2 - 1000.0
+            Reticle("flush", [Patch("FLUSH", "wg", (2200.0, 2200.0), (edge, 0.0), cell=flush)])
+            with pytest.raises(ValueError, match="PAST"):
+                Reticle("past", [Patch("PAST", "wg", (2200.0, 2200.0), (edge + 1.0, 0.0),
+                                       cell=flush)])
+            with pytest.raises(ValueError, match="FAR"):
+                Reticle("far", [Patch("FAR", "wg", (2000.0, 2000.0), (FIELD_SHAPE[0] / 2, 0.0))])
+
     def test_rejects_wrong_hierarchy(self, mask, tmp_path, subtests):
         with subtests.test("missing top cell raises"):
             with pytest.raises(ValueError, match="ASML_TEST_ABSENT"):
@@ -155,7 +165,7 @@ class TestReticle:
         assert read["MOVED"].shift == (6000.0, -1000.0)
 
     def test_metadata_layers(self, subtests):
-        """The name carries the layer the caller wrote first, whatever the spelling."""
+        """The name carries the first layer written; the patch layers keep their labels."""
         def dev(tag):
             c = gf.Component(f"asml_layers_{tag}")
             for i, lay in enumerate((Layers.wg, Layers.label)):
@@ -179,6 +189,17 @@ class TestReticle:
         with subtests.test("a set is accepted, but says its order is not the one written"):
             with pytest.warns(UserWarning, match="decided by hash"):
                 Reticle.metadata(dev("set"), "SET", layer={Layers.wg, Layers.label})
+
+        with subtests.test("labels on the patch layer's text purposes survive"):
+            labeled = dev("labeled")
+            for purpose in (1, 2):
+                labeled.add_label(text=f"__qr__\ncarry\nn={purpose}", position=(567.25, -278.5),
+                                  layer=(Layers.wg.layer, purpose))
+            carried = Reticle.metadata(labeled, "CARRIED", layer=Layers.wg)
+            for purpose in (1, 2):
+                assert [(t.string, t.x, t.y) for t in carried.get_labels(
+                    layer=(Layers.wg.layer, purpose))] == [
+                        (f"__qr__\ncarry\nn={purpose}", 567.25, -278.5)]
 
     def test_margin_widens_the_declared_image(self, subtests):
         """The declared image stands off the drawn one, so a blade landing short still clears it."""

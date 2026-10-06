@@ -106,8 +106,15 @@ class TestSpiralRing:
                 assert c.info["target_two_spiral_length"] == length
                 assert c.info["single_spiral_length"] == pytest.approx(
                     c.info["actual_two_spiral_length"] / 2)
+                assert c.info["length"] == pytest.approx(_drawn_length(c, 1.5), rel=1e-9)
                 assert c.info["length_error"] == pytest.approx(
                     c.info["actual_two_spiral_length"] - length, abs=1e-6)
+
+        with subtests.test("and the drawn round trip is reported at any width"):
+            narrow = spiral_ring(n_loops=3, length_ring=40000, spiral_spacing=15,
+                                 width_ring=1.0)
+            assert narrow.info["length"] == pytest.approx(
+                _drawn_length(narrow, 1.0), rel=1e-9)
 
         drawn = {length: _drawn_length(c, 1.5) for length, c in rings.items()}
 

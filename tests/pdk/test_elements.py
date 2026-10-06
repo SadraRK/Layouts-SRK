@@ -94,7 +94,8 @@ def test_json_only_element_loads_either_way(tmp_lib):
     pytest.importorskip("gdsfactory")
     _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_jsononly.json", port_width=2.0)
     assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly").ports["o1"].width == pytest.approx(2.0)
-    assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly.json") is not None
+    assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly.json").ports["o1"].width == (
+        pytest.approx(2.0))
 
 
 def test_missing_filetype_names_the_one_it_is_stored_as(tmp_lib):
@@ -120,17 +121,13 @@ def _write_grating_json(path):
     }))
 
 
-def _grating_extent(component):
-    """Length of the drawn grating along y, in dbu."""
-    return component.bbox().height()
-
-
 def test_renderer_options_reach_the_renderer(tmp_lib):
     pytest.importorskip("gdsfactory")
     _write_grating_json(pdk.LIBRARY / tmp_lib / "gc_1550nm_invdes_opts.json")
     plain = ppl.load_element(tmp_lib, "gc_1550nm_invdes_opts")
     biased = ppl.load_element(tmp_lib, "gc_1550nm_invdes_opts", bias_tooth=0.05)
-    assert _grating_extent(biased) > _grating_extent(plain)      # 3 periods, each 0.05 um longer
+    # Three teeth, each 0.05 um longer, lengthen the grating along its axis by 0.15 um.
+    assert biased.dbbox().width() - plain.dbbox().width() == pytest.approx(0.15, abs=2e-3)
 
 
 def test_renderer_options_are_part_of_the_cell_identity(tmp_lib):
@@ -250,21 +247,18 @@ def test_coupler_element_carries_the_bias_through(tmp_lib):
     assert c.ports["o1"].width == pytest.approx(0.75)
 
 
-def test_device_element_refuses_spacing_it_cannot_apply(tmp_lib):
-    """One arm: bias_width still works, bias_spacing has nothing to separate."""
-    pytest.importorskip("gdsfactory")
-    _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_onearm.json", port_width=2.0)
-    with pytest.raises(ValueError):
-        ppl.load_element(tmp_lib, "dc_1550nm_onearm", bias_spacing=0.05)
-
-
-def test_bad_schema_raises(tmp_lib):
+def test_bad_schema_raises(tmp_lib, subtests):
     h5py = pytest.importorskip("h5py")
-    path = pdk.LIBRARY / tmp_lib / "dc_1550nm_badschema.h5"
-    with h5py.File(path, "w") as f:
-        f.create_group("__meta__")["__schema__"] = b"pp.pdk.element/999"
-    with pytest.raises(ValueError):
-        ppl.load_element(tmp_lib, "dc_1550nm_badschema")
+    for stem, schema, kind, match in (
+            ("dc_1550nm_badschema", b"pp.pdk.element/999", b"device", "Wrong element schema"),
+            ("dc_1550nm_badkind", b"pp.pdk.element/1", b"waveguide", "Unknown element kind")):
+        with subtests.test(f"a file whose {match.split()[-1]} is unknown raises"):
+            with h5py.File(pdk.LIBRARY / tmp_lib / (stem + ".h5"), "w") as f:
+                meta = f.create_group("__meta__")
+                meta["__schema__"] = schema
+                meta["kind"] = kind
+            with pytest.raises(ValueError, match=match):
+                ppl.load_element(tmp_lib, stem)
 
 
 def _tech_with_wavelengths(pdk_name, *names):

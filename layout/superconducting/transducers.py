@@ -17,8 +17,38 @@ from layout.core.layers import Layers
 from layout.core.logos import get_harq, get_cal
 from layout.core.text import text
 
-from layout.superconducting.microwave import klopfenstein_taper, klopfenstein_widths, taper_path
+from layout.superconducting.microwave import (
+    get_wire_crosssection, klopfenstein_taper, klopfenstein_widths, taper_path)
 from layout.acoustics.phononics import phononic_shield
+
+
+@gf.cell
+def _transducer_arm(taper_spec, wg_width, phononic_shield_spec, **taper_kwargs):
+    """One :func:`transducer` arm: taper metal, two waveguides down its gaps, the shield outside its ground."""
+    c = gf.Component()
+    t = c.add_ref(taper_spec(layer=Layers.metal1, **taper_kwargs))
+    c.add_port(name="e1", port=t.ports["e1"])
+    c.add_port(name="e2", port=t.ports["e2"])
+
+    # ``layer`` draws the taper but is not a profile knob, so it never reaches the solver.
+    spec_kwargs = {k: v for k, v in getattr(taper_spec, "keywords", {}).items() if k != "layer"}
+    x, w, g, gp = klopfenstein_widths(**{**spec_kwargs, **taper_kwargs})
+
+    wg_cs = gf.CrossSection(
+        sections=(gf.Section(width=wg_width, offset=0, layer=Layers.wg, port_names=("o1", "o2")),),
+    )
+
+    for i, s in enumerate([1, -1]):
+        guide = c.add_ref(gf.path.extrude(
+            taper_path(x, w, gap=gp, edge="gap", side=s), cross_section=wg_cs))
+        c.add_port(name=f"o{i+1}", port=guide.ports["o2"])
+
+        # phononic_shield clears a 1 um strip, so run half a micron inside the ground edge.
+        edge = taper_path(x, w, g, gp, "outer", s).points.copy()
+        edge[:, 1] -= s * 0.5
+        c.add_ref(phononic_shield_spec(gf.Path(edge), slab_width=0.,
+                                       side="left" if s > 0 else "right"))
+    return c
 
 
 @gf.cell
@@ -87,8 +117,6 @@ def transducer(
     c = gf.Component()
 
     gap = (ground_gap - wire_width) / 2
-    ground_offset = (ground_gap + ground_width) / 2
-    wg_offset = wire_width / 2 + gap / 2         # center of the coplanar gap
     slab_width = ground_gap + 2 * ground_width   # shield breaks out at the ground's edge
 
     # Build the taper once to measure the overhead its transition and pad add beyond ``length``,
@@ -107,37 +135,8 @@ def transducer(
             f"{overhead:.1f} um of transition and pad the taper carries, so the taper "
             "cannot be squeezed into one meander"
         )
-    taper_length = meander_length - overhead
-    taper = taper_spec(length=taper_length, layer=Layers.metal1, **taper_kwargs)
-    # ``layer`` draws the taper but is not a profile knob, so it never reaches the solver.
-    spec_kwargs = {k: v for k, v in getattr(taper_spec, "keywords", {}).items() if k != "layer"}
-    x, w, g, gp = klopfenstein_widths(
-        **{**spec_kwargs, **taper_kwargs, "length": taper_length}
-    )
-
-
-
-    # One arm: taper metal, two waveguides down its gaps, the shield outside its ground.
-
-    arm = gf.Component(c.name + "_arm")
-    t = arm.add_ref(taper)
-    arm.add_port(name="e1", port=t.ports["e1"])
-    arm.add_port(name="e2", port=t.ports["e2"])
-
-    wg_cs = gf.CrossSection(
-        sections=(gf.Section(width=wg_width, offset=0, layer=Layers.wg, port_names=("o1", "o2")),),
-    )
-
-    for i, s in enumerate([1, -1]):
-        guide = arm.add_ref(gf.path.extrude(
-            taper_path(x, w, gap=gp, edge="gap", side=s), cross_section=wg_cs))
-        arm.add_port(name=f"o{i+1}", port=guide.ports["o2"])
-
-        # phononic_shield clears a 1 um strip, so run half a micron inside the ground edge.
-        edge = taper_path(x, w, g, gp, "outer", s).points.copy()
-        edge[:, 1] -= s * 0.5
-        arm.add_ref(phononic_shield_spec(gf.Path(edge), slab_width=0.,
-                                         side="left" if s > 0 else "right"))
+    arm = _transducer_arm(taper_spec, wg_width, phononic_shield_spec,
+                          length=meander_length - overhead, **taper_kwargs)
 
     # The arms are rows of the meander, so the turns onto them must clear a whole row.
     row = phononic_shield_spec(meander_length, slab_width=slab_width)
@@ -153,17 +152,7 @@ def transducer(
 
     # Actual transducer
 
-    s0 = gf.Section(width=wire_width, offset=0, layer=Layers.metal1, port_names=("o1", "o2"))
-
-    s1 = gf.Section(width=ground_width, offset=ground_offset, layer=Layers.metal1)
-    s2 = gf.Section(width=ground_width, offset=-ground_offset, layer=Layers.metal1)
-
-    w1 = gf.Section(width=wg_width, offset=wg_offset, layer=Layers.wg)
-    w2 = gf.Section(width=wg_width, offset=-wg_offset, layer=Layers.wg)
-
-    cs = gf.CrossSection(
-        sections=(s0, s1, s2, w1, w2),
-    )
+    cs = get_wire_crosssection(wire_width, ground_width, ground_gap, wg_width)
 
 
     # Started off center so the finished part comes out centered: an even n_segments puts both

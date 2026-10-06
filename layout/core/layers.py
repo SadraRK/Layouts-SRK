@@ -164,5 +164,8 @@ def generate_lyp(filename="layer_properties.lyp"):
     add_layer(layer_views, "apolemarker", Layers.apolemarker, "Moccasin", "Adaptive-poling marker")
     add_layer(layer_views, "apoleelectrode", Layers.apoleelectrode, "PeachPuff", "Adaptive-poling electrode")
     add_layer(layer_views, "apolewindow", Layers.apolewindow, "PapayaWhip", "Windows for adaptive-poling electrode")
+    # Packaging layers
+    add_layer(layer_views, "packaging", Layers.packaging, "Silver", "Packaging")
+    add_layer(layer_views, "fiber", Layers.fiber, "DarkGray", "Fiber")
 
     layer_views.to_lyp(filename)

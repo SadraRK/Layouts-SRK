@@ -10,6 +10,7 @@ import json
 import pytest
 
 from layout import pdk
+from layout.coupling import grating
 
 
 TECH = {
@@ -20,8 +21,12 @@ TECH = {
         "film_material": "LN",
         "film_thickness": 0.6,
         "etch_depth": 0.3,
+        "slab_thickness": 0.3,
+        "sidewall_angle": 0.0,
         "cladding_material": "SiO2",
         "cladding_thickness": 2.0,
+        "box_thickness": 4.7,
+        "substrate_material": "SiO2",
     },
     "layers": ["wg", "grating"],
     "design": {
@@ -40,3 +45,13 @@ def tmp_lib(tmp_path, monkeypatch):
     tech_dir.mkdir()
     (tech_dir / "tech.json").write_text(json.dumps(TECH))
     return "testtech"
+
+
+def render_element(data, stem):
+    """The dispatch :func:`layout.pdk.photonicspipeline.load_element` does, minus its cell cache."""
+    meta = data.get("__meta__", {})
+    if meta.get("kind") == "device":
+        return pdk.render_device(data, element_name=stem)
+    params = dict(data)
+    params["wavelength"] = float(meta["wavelength"])
+    return grating.render_focusing_grating(params)

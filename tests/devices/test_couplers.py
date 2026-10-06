@@ -3,8 +3,11 @@
 import numpy as np
 import pytest
 import gdsfactory as gf
+from kfactory import kdb
 
+from layout.core.layers import Layers
 from layout.devices.couplers import (
+    coupler_element,
     crossing,
     crossing_bent,
     crossing_tapered,
@@ -14,12 +17,21 @@ from layout.devices.couplers import (
     y_junction,
 )
 from layout.core.ports import Port
-from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
+from tests.helpers import (assert_has_ports, assert_orientations, assert_valid_component,
+                           drawn_length, drawn_region)
 
 
 def _bend_arc(orientation, towards):
     """Arc length of the default bend turning from *orientation* to *towards* (dry run)."""
     return Port((0, 0), orientation, width=0.8).bend_towards(towards).pathlength
+
+
+def _spans_at(c, x):
+    """Sorted ``(bottom, top)`` of the drawn guides on a 2-dbu cut at *x*, in microns."""
+    dbu = c.kcl.dbu
+    v = int(round(x / dbu))
+    cut = drawn_region(c, Layers.wg).merged() & kdb.Region(kdb.Box(v - 1, -10**9, v + 1, 10**9))
+    return sorted((p.bbox().bottom * dbu, p.bbox().top * dbu) for p in cut.merged().each())
 
 
 class TestCouplers:
@@ -61,13 +73,30 @@ class TestCouplers:
             assert c.ports["lr"].center[0] > 0 and c.ports["lr"].center[1] < 0
             assert c.ports["ll"].center[0] < 0 and c.ports["ll"].center[1] < 0
 
-        with subtests.test("gap affects vertical separation"):
-            sep = lambda c: abs(c.ports["o3"].center[1] - c.ports["o4"].center[1])
-            assert sep(directional_coupler(gap=3.0)) > sep(directional_coupler(gap=0.5))
+        with subtests.test("the drawn widths and gap at the waist are the requested ones"):
+            for kw, width, gap in ((dict(), 0.8, 1.0), (dict(gap=0.5, width=1.0), 1.0, 0.5),
+                                   (dict(bias_width=0.05, bias_spacing=0.1), 0.85, 1.05)):
+                (lo, hi), (lo2, hi2) = _spans_at(directional_coupler(**kw), x=0.0)
+                assert (hi - lo, hi2 - lo2) == pytest.approx((width, width), abs=1e-3), kw
+                assert lo2 - hi == pytest.approx(gap, abs=1e-3), kw
 
-        with subtests.test("length affects horizontal extent"):
-            w = lambda c: c.dbbox().right - c.dbbox().left
-            assert w(directional_coupler(length=100)) > w(directional_coupler(length=20))
+        with subtests.test("each guide is drawn length + 2 R theta long, as every port reports"):
+            c = directional_coupler(length=100, radius=100, bend_angle=10)
+            arm = 100 + 2 * 100 * np.deg2rad(10)
+            assert drawn_length(c, Layers.wg, 0.8) / 2 == pytest.approx(arm, abs=0.02)
+            for port in c.ports:
+                assert port.pathlength == pytest.approx(arm, abs=0.02), port.name
+
+    def test_coupler_element(self, subtests):
+        with subtests.test("a straightened element reports the drawn length of its guides"):
+            c = directional_coupler_straight(coupler_spec=coupler_element,
+                                             pdk_name="ln600/etch300/cladSiO2",
+                                             element_name="dc_1550nm_magic_f547_TE")
+            area = drawn_region(c, Layers.wg).merged().area() * c.kcl.dbu ** 2
+            for name in ("o1", "o2", "o3", "o4"):
+                port = c.ports[name]
+                # Area over width estimates a centerline length; it is not an identity.
+                assert port.pathlength == pytest.approx(area / port.width / 2, rel=1e-3), name
 
     def test_directional_coupler_straight(self, subtests):
         with subtests.test("returns component with geometry"):
@@ -83,6 +112,11 @@ class TestCouplers:
             c = directional_coupler_straight()
             assert c.ports["lr"].center[0] > 0 and c.ports["ur"].center[0] > 0
             assert c.ports["ll"].center[0] < 0 and c.ports["ul"].center[0] < 0
+
+        with subtests.test("every port reports the drawn length of its guide"):
+            c = directional_coupler_straight(angle_out=5)
+            for port in c.ports:
+                assert port.pathlength == pytest.approx(drawn_length(c, Layers.wg, 0.8) / 2, abs=0.02), port.name
 
     def test_directional_coupler_rotated(self, subtests):
         dc = directional_coupler()

@@ -1,7 +1,7 @@
 """Shared test helpers.
 
 Centralizes the boilerplate that was duplicated across the test modules:
-module loading by path, polygon counting, and the common component-contract
+module loading by path, polygon counting, drawn-region reads, and the common component-contract
 assertions ("returns a component with geometry", "has ports X/Y/Z", port
 orientations).
 """
@@ -10,6 +10,9 @@ import importlib.util
 from pathlib import Path
 
 import gdsfactory as gf
+from kfactory import kdb
+
+from layout.core.layers import Layers
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +36,55 @@ def load_module(rel_path, name):
 def poly_count(c):
     """Total number of polygons across all layers of a component."""
     return sum(len(v) for v in c.get_polygons().values())
+
+
+def drawn_region(c, layer):
+    """Unmerged polygons ``c`` draws on ``layer``, flattened, virtual cells realized."""
+    c.insert_vinsts()
+    return kdb.Region(c.kdb_cell.begin_shapes_rec(gf.get_layer(layer)))
+
+
+def merged_region(c, layer):
+    """Merged polygons ``c`` draws on ``layer``."""
+    return drawn_region(c, layer).merged()
+
+
+def drawn_length(c, layer, width):
+    """Centerline length of a uniform-width guide on ``layer``: its merged area over ``width``."""
+    return merged_region(c, layer).area() * c.kcl.dbu ** 2 / width
+
+
+def overlap_area(c, layer):
+    """Area in um^2 that ``c`` draws more than once on ``layer``: zero unless two shapes stack."""
+    region = drawn_region(c, layer)
+    return (sum(p.area() for p in region.each()) - region.merged().area()) * c.kcl.dbu ** 2
+
+
+def column(region, x, dbu=1e-3):
+    """Sorted ``(bottom, top)`` of the material a vertical line at ``x`` crosses."""
+    col = region & kdb.Region(kdb.Box(round(x / dbu), -10**9, round(x / dbu) + 1, 10**9))
+    return sorted((p.bbox().bottom * dbu, p.bbox().top * dbu) for p in col.each())
+
+
+def net_at(region, x, y, dbu=1e-3):
+    """The merged piece of ``region`` covering the point ``(x, y)``, or None."""
+    probe = kdb.Region(kdb.Box(round(x / dbu) - 1, round(y / dbu) - 1,
+                               round(x / dbu) + 1, round(y / dbu) + 1))
+    hits = [p for p in region.merged().each() if not (kdb.Region(p) & probe).is_empty()]
+    return hits[0] if hits else None
+
+
+def mid_gap_offsets(c, x):
+    """Each optical guide's offset from the middle of the metal gap it runs in, at ``x``."""
+    metal = column(merged_region(c, Layers.metal1), x)
+    gaps = [(a[1], b[0]) for a, b in zip(metal, metal[1:])]
+    out = []
+    for lo, hi in column(merged_region(c, Layers.wg) + merged_region(c, Layers.ring), x):
+        mid = (lo + hi) / 2
+        host = [g for g in gaps if g[0] < mid < g[1]]
+        if host:
+            out.append(mid - sum(host[0]) / 2)
+    return out
 
 
 def assert_valid_component(c, *, geometry=True):

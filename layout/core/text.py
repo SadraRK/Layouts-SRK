@@ -555,7 +555,7 @@ def _emit_char(glyphs, ch, x, metrics, scale=1.0, y_off=0.0):
         glyphs += [(geom, x, y_off, 1.0) for geom in geoms]
     if not geoms and not ch.isspace():
         warnings.warn(f"text: no glyph for {ch!r}; it is drawn as blank space")
-    return x + width * scale + space
+    return x + (width + space) * scale
 
 
 @gf.cell
@@ -617,7 +617,7 @@ def text(
 
     for line_idx, line in enumerate(lines):
         glyphs = []
-        x = 0.0
+        x = gap = 0.0  # gap: the spacing after the last glyph, left out of the line width
         i = 0
         n = len(line)
         latex = False  # backtick region state, reset per line
@@ -628,7 +628,7 @@ def text(
                 i += 1
                 continue
             if ch == " ":
-                x += width + space
+                x, gap = x + width + space, space
                 i += 1
                 continue
             if latex and ch in "_^":
@@ -646,17 +646,14 @@ def text(
                 else:                                 # trailing _/^ : nothing
                     target = ""
                 for t in target:
-                    if t == " ":
-                        x += (width + space) * _SCRIPT_SCALE
-                    else:
-                        x = _emit_char(glyphs, t, x, metrics,
-                                       scale=_SCRIPT_SCALE, y_off=y_off)
+                    x = _emit_char(glyphs, t, x, metrics, scale=_SCRIPT_SCALE, y_off=y_off)
+                    gap = space * _SCRIPT_SCALE
                 continue
             # full-size glyph (literal mode, or a non-script char inside a region)
-            x = _emit_char(glyphs, ch, x, metrics)
+            x, gap = _emit_char(glyphs, ch, x, metrics), space
             i += 1
 
-        line_width = x - space if x > 0 else 0.0
+        line_width = x - gap
         dx = {"left": 0.0, "center": -line_width / 2, "right": -line_width}[justify]
         dy = -line_idx * line_height
         for geom, gx, gy, y_scale in glyphs:

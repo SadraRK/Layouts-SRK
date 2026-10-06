@@ -4,11 +4,14 @@ from functools import partial
 
 import pytest
 import gdsfactory as gf
+from kfactory import kdb
 
+from layout.core.layers import Layers
 from layout.electrooptics.modulators import am_bent, am_pm_pm, pm_pm
 from layout.electrooptics.rf import coplanar
 from layout.electrooptics.weaving import recycler
-from tests.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import (assert_has_ports, assert_valid_component, column, merged_region,
+                           mid_gap_offsets)
 
 
 @gf.cell
@@ -33,22 +36,12 @@ def _phantom_layers():
 class TestModulators:
     """layout.electrooptics.modulators"""
 
-    def test_no_phantom_layer_leak(self):
-        # Regression: connect_intersection's degenerate-route fallback drew a debug rectangle
-        # with an *integer* layer (200). An int layer makes gdsfactory register
-        # phantom (-1, -1) layers; these accumulate and are then *doubled* by
-        # dup()/get_polygons(), so every later flatten()/text() iterates O(layers)
-        # and the whole suite ground to a halt. Building am_bent (which exercises
-        # that fallback) must not register any phantom layer.  The recycler
-        # second coupler reproduces the original failing geometry.
-        before = _phantom_layers()
-        am_bent(coupler_spec2=recycler)
-        assert _phantom_layers() == before, \
-            "am_bent leaked phantom (-1,-1) layers -- an integer layer= arg crept back in"
-
     def test_am_bent(self, subtests):
-        with subtests.test("returns component with geometry (default plain DC)"):
-            assert_valid_component(am_bent())
+        with subtests.test("building it registers no anonymous layer"):
+            # An integer layer= anywhere in the build would register a (-1, -1) layer.
+            before = _phantom_layers()
+            am_bent(coupler_spec2=recycler)
+            assert _phantom_layers() == before
 
         with subtests.test("has rf ports"):
             assert_has_ports(am_bent(), "rf1", "rf2")
@@ -59,18 +52,23 @@ class TestModulators:
         with subtests.test("recycler as second coupler still builds"):
             assert_valid_component(am_bent(coupler_spec2=recycler))
 
-    def test_am_pm_pm(self, subtests):
-        with subtests.test("returns component with geometry"):
-            assert_valid_component(am_pm_pm())
+        length = 2000
+        c = am_bent(coplanar_spec=partial(coplanar, length=length))
+        with subtests.test("it runs its arms down the middle of the gaps"):
+            assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0, 0.0], abs=1e-3)
 
-        with subtests.test("recycling couplers placed at the far (left) end"):
-            # Regression: a loop variable clobbered the module-scale `length`
-            # (3e4), silently pulling the recycling couplers ~14 mm to the
-            # right while every existence-style test kept passing.
+        with subtests.test("it keeps its guides off the metal between the pads"):
+            span = kdb.Region(kdb.Box(-length // 2 * 1000, -10**9, length // 2 * 1000, 10**9))
+            optical = merged_region(c, Layers.wg) + merged_region(c, Layers.ring)
+            assert (optical & merged_region(c, Layers.metal1) & span).is_empty()
+
+    def test_am_pm_pm(self, subtests):
+        with subtests.test("the recycling couplers sit within 1.5 mm of the electrode's west end"):
             c = am_pm_pm()
+            west = float(c.ports["rf2"].center[0])
             xs = [float(ref.dcenter[0]) for ref in c.insts
                   if "directional_coupler" in ref.cell.name]
-            assert sum(x < -1e4 for x in xs) >= 2, f"recycling couplers misplaced: {xs}"
+            assert len(xs) >= 2 and all(west < x < west + 1500 for x in xs), xs
 
         with subtests.test("through path, loop free ends and drive ports"):
             assert_has_ports(am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6",
@@ -83,13 +81,6 @@ class TestModulators:
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
 
-    def test_electrode_span(self, subtests):
-        with subtests.test("the crossing follows the coplanar_spec's own length"):
-            for length in (6e3, 3e4):
-                c = pm_pm(coplanar_spec=partial(coplanar, length=length))
-                xs = [float(i.dcenter[0]) for i in c.insts if "crossing" in i.cell.name]
-                assert xs and max(xs) == pytest.approx(length / 2, abs=400)
-
         with subtests.test("both electrodes reference one cell"):
             names = {i.cell.name for i in am_pm_pm().insts
                      if i.cell.name.startswith("coplanar_")}
@@ -99,9 +90,34 @@ class TestModulators:
             with pytest.raises(ValueError, match="pathlength"):
                 am_pm_pm(coplanar_spec=_unstamped_electrode)
 
-    def test_pm_pm(self, subtests):
-        with subtests.test("returns component with geometry"):
-            assert_valid_component(pm_pm())
+        with subtests.test("it runs its four arms down the middle of the gaps"):
+            c = am_pm_pm(coplanar_spec=partial(coplanar, length=6000))
+            assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0] * 4, abs=1e-3)
 
+        with subtests.test("the waveguide layer merges into the taped-out six pieces"):
+            # The taped-out topology, hairline cracks included.
+            assert merged_region(am_pm_pm(), Layers.wg).count() == 6
+
+    def test_pm_pm(self, subtests):
         with subtests.test("has o2/o4 ports"):
             assert_has_ports(pm_pm(), "o2", "o4")
+
+        with subtests.test("the crossing follows the coplanar_spec's own length"):
+            for length in (6e3, 3e4):
+                c = pm_pm(coplanar_spec=partial(coplanar, length=length))
+                xs = [float(i.dcenter[0]) for i in c.insts if "crossing" in i.cell.name]
+                assert xs and max(xs) == pytest.approx(length / 2, abs=400)
+
+        with subtests.test("it runs its four arms down the middle of the gaps"):
+            c = pm_pm(coplanar_spec=partial(coplanar, length=6000))
+            assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0] * 4, abs=1e-3)
+
+        with subtests.test("o4 publishes the width of the guide drawn at it"):
+            for width in (0.8, 2.0):
+                c = pm_pm(coplanar_spec=partial(coplanar, length=6000, waveguide_width=width))
+                port = c.ports["o4"]
+                # o4 faces west onto its guide, so cut just east of the face.
+                spans = column(merged_region(c, Layers.wg) + merged_region(c, Layers.ring),
+                               port.center[0] + 0.05)
+                near = min(spans, key=lambda s: abs(sum(s) / 2 - port.center[1]))
+                assert port.width == pytest.approx(near[1] - near[0], abs=2e-3), width

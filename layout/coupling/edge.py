@@ -15,7 +15,7 @@ def edge_coupler(
     """Facet edge coupler: a straight of *width* over *length*, tapered down to
     *taper_width*.
 
-    ``o1`` is the facet end, ``o2`` the chip end.
+    ``o1`` is the facet end, ``o2`` the chip end; both face out of the coupler.
     """
     c = gf.Component()
 
@@ -27,7 +27,7 @@ def edge_coupler(
         layer=Layers.wg,
     )
 
-    c.add_port("o1", port=p)
+    c.add_port("o1", port=p.flipped())
 
     p = p.extend(length, add_to_component=c)
     p = p.extend(taper_length, new_width=taper_width, add_to_component=c)

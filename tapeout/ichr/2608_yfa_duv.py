@@ -236,6 +236,7 @@ def test_dc_grating(vertical=True):
                                 unbalance_width=0.8,
                             ),
                             arrangement="vertical",
+                            distance=150,
                             bend_kwargs=dict(radius=40, taper_length=10, method="ata"),
                         ),
                         grating_spec=invdes,

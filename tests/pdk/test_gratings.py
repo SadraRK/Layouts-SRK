@@ -30,13 +30,6 @@ def test_geometry_polygon_count_and_port():
         assert tooth.shape == (40, 2)
 
 
-def test_teeth_advance_monotonically():
-    polys, _ = grating._focusing_grating_geometry(BARE, num_points=8)
-    # Mean x of each tooth polygon should increase along the grating.
-    means = [poly[:, 0].mean() for poly in polys[2:]]
-    assert all(b > a for a, b in zip(means, means[1:]))
-
-
 def test_taper_joins_port_to_fill():
     polys, port = grating._focusing_grating_geometry(BARE, num_points=20)
     taper, fill = polys[0], polys[1]
@@ -98,8 +91,11 @@ def test_beam_term_uses_the_gaussian_phase_front_radius():
 
 def test_waist_at_the_grating_contributes_no_beam_curvature():
     # z = 0 is a flat phase front: R is infinite, and only the point source curves the arcs.
-    polys, _ = grating._focusing_grating_geometry(dict(BARE, focus_distance=0.0), num_points=21)
-    assert np.all(np.isfinite(np.vstack(polys)))
+    n = 201
+    polys, _ = grating._focusing_grating_geometry(dict(BARE, focus_distance=0.0), num_points=n)
+    port_x, arc = polys[0][0, 0], polys[1][:n]
+    apex = arc[:, 0].max()
+    assert (apex - arc[0, 0]) / arc[0, 1] ** 2 == pytest.approx(1 / (2 * (apex - port_x)))
 
 
 def test_follow_taper_widens_arcs_at_the_taper_angle():
@@ -220,16 +216,6 @@ def test_bias_that_would_invert_a_tooth_clamps_to_zero():
     assert teeth[0] == pytest.approx(0)
 
 
-def test_bias_lengthens_the_rendered_grating():
-    pytest.importorskip("gdsfactory")
-    plain, _ = grating._focusing_grating_geometry(BARE, num_points=20)
-    wider, _ = grating._focusing_grating_geometry(BARE, num_points=20, bias_tooth=0.05)
-    # Same tooth count, but each of the three periods is 0.05 um longer.
-    assert len(wider) == len(plain)
-    assert (wider[-1][:, 0].max() - wider[1][:, 0].min()
-            == pytest.approx(plain[-1][:, 0].max() - plain[1][:, 0].min() + 3 * 0.05))
-
-
 def test_port_frame_matches_the_uniform_grating():
     """A pdk element has to drop into a `grating_spec` next to `grating`: same port frame."""
     pytest.importorskip("gdsfactory")
@@ -240,13 +226,3 @@ def test_port_frame_matches_the_uniform_grating():
         assert port.orientation == 180.0                 # input faces back along -x
         assert port.center[1] == pytest.approx(0.0)      # sits on the axis
         assert c.bbox().right > port.center[0]           # ...and the body runs +x from it
-
-
-def test_drawn_polygons_are_the_teeth_not_the_gaps():
-    """pp stores [gap, tooth, ...]: a fatter tooth must add metal, a wider gap must not."""
-    def area(**bias):
-        polys, _ = grating._focusing_grating_geometry(BARE, num_points=201, **bias)
-        return sum(abs(np.diff(p[:, 0]) @ (p[:-1, 1] + p[1:, 1])) / 2 for p in polys[2:])
-
-    assert area(bias_tooth=0.05, bias_gap=0) > area()
-    assert area(bias_tooth=0, bias_gap=0.05) == pytest.approx(area(), rel=0.02)

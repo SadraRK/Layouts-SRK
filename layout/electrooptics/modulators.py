@@ -19,7 +19,7 @@ from gdsfactory import logger
 
 from layout.devices.couplers import crossing, directional_coupler
 from layout.electrooptics.rf import coplanar, get_electrode_length
-from layout.core.routing import connect_intersection
+from layout.core.routing import connect_intersection, _connect_intersection_strict, _FallbackToAta
 
 # Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
 
@@ -123,33 +123,40 @@ def _draw_recycling_delay(component, dc1, dc2, recycling_length, width, layer):
 
     ``recycling_length`` sets how far out the fold reaches; the arm that comes
     back is that much less the fixed overhead of the entry and return bends.
+    Raises ``ValueError`` when it is too short for the fold to close.
     """
     delay_bend = partial(gf.components.bend_circular, radius=100)
+    # Euler radius of the fold; near starts one radius left of center, so the fold is symmetric.
+    fold = 200.0
     delay1 = dc1.ports["o3"].bend_north(add_to_component=component, bend=delay_bend)
     delay2 = dc2.ports["o2"].bend_north(add_to_component=component, bend=delay_bend)
 
     delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
     near = gf.Port(
         "delay_bend",
-        center=delay_center + np.array([-200, recycling_length/2 - 600]),
+        center=delay_center + np.array([-fold, recycling_length/2 - 600]),
         width=width,
         orientation=90,
         layer=layer,
     )
     far = (near
-        .bend_east(add_to_component=component)
-        .bend_south(add_to_component=component))
+        .bend_east(add_to_component=component, bend=fold)
+        .bend_south(add_to_component=component, bend=fold))
 
     return_angle = 45
-    near = near.flipped().bend_by(return_angle, add_to_component=component)
-    far = far.bend_by(-return_angle, add_to_component=component)
+    near = near.flipped().bend_by(return_angle, add_to_component=component, bend=fold)
+    far = far.bend_by(-return_angle, add_to_component=component, bend=fold)
 
+    try:
+        returns = (_connect_intersection_strict(component, delay1, near, bend=fold)
+                   + _connect_intersection_strict(component, delay2, far, bend=fold))
+    except _FallbackToAta as e:
+        raise ValueError(f"recycling_length={recycling_length:g} is too short to fold "
+                         f"the delay arm: {e}") from None
     return float(
         delay1.pathlength - dc1.ports["o3"].pathlength
         + delay2.pathlength - dc2.ports["o2"].pathlength
-        + near.pathlength + far.pathlength
-        + connect_intersection(component, delay1, near)
-        + connect_intersection(component, delay2, far))
+        + near.pathlength + far.pathlength + returns)
 
 
 @gf.cell(check_instances="ignore")
@@ -216,7 +223,7 @@ def am_pm_pm(
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
-    c.add_port("o4", port=p1)
+    c.add_port("o4", port=p1 if am_length else p1.copy(width=0.8))
 
     # Main output
     p2 = pm2.ports["wg1"]
@@ -229,7 +236,7 @@ def am_pm_pm(
     if am_length == 0:
         # Top PM arms
         p3 = pm1.ports["wg3"].copy()
-        pa = pm1.ports["wg2"].flipped().copy(width=0.8)
+        pa = c.ports["o4"].flipped()
         pb = pm1.ports["wg4"].flipped()
         pc = pm1.ports["wg1"].flipped()
         pd = p3.flipped()

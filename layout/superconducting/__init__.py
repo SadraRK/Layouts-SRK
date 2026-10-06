@@ -5,8 +5,8 @@ Parts for a superconducting nanowire running alongside a suspended optical waveg
 all drawn on one stack: the signal wire and its two ground returns on ``metal1``, two
 optical waveguides on ``wg``, and the phononic shield that suspends them on
 ``wg_doubleetch`` (drawn by :mod:`layout.acoustics.phononics`). ``resonators.resonator``
-and ``transducers.transducer`` extrude that same five-section ``gf.CrossSection`` along
-one continuous centerline.
+and ``transducers.transducer`` extrude that same five-section
+``microwave.get_wire_crosssection`` along one continuous centerline.
 
 * ``microwave`` -- coplanar impedance with kinetic inductance, and the Klopfenstein
   taper that matches the high-impedance wire down onto a bond pad.

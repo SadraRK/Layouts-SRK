@@ -58,6 +58,15 @@ def _first_period(c, y=0.0005):
     return xs[3] - xs[2], xs[4] - xs[3]      # past the taper and the fill it sits on
 
 
+def _drawn_layers(component):
+    """GDS layers the component actually puts geometry on."""
+    return [
+        str(component.kcl.layout.get_info(index))
+        for index in component.kcl.layout.layer_indexes()
+        if not kdb.Region(component.kdb_cell.begin_shapes_rec(index)).is_empty()
+    ]
+
+
 class TestGratings:
     """layout.coupling.grating"""
 
@@ -93,6 +102,16 @@ class TestGratings:
 
         with subtests.test("nothing is drawn off the waveguide layer"):
             assert list(grating().layers) == [tuple(Layers.wg)]
+
+        with subtests.test("n_periods, taper_length, taper_angle, wavelength and layer_slab "
+                           "are accepted but draw the same teeth"):
+            base = _region(grating(), Layers.wg)
+            for kwargs in ({"n_periods": 30}, {"taper_length": 60},
+                           {"taper_angle": 45}, {"wavelength": 1.31}):
+                assert (base ^ _region(grating(**kwargs), Layers.wg)).is_empty(), kwargs
+            # A forwarded slab would add a layer, not change the waveguide.
+            assert sorted(_drawn_layers(grating(layer_slab=Layers.globalmarker))) == sorted(
+                _drawn_layers(grating()))
 
 
 class TestGratingLoopback:
@@ -156,26 +175,42 @@ class TestGratingLoopback:
 
 
 class TestRenderFocusingGrating:
-    """layout.coupling.grating.render_focusing_grating overrides"""
+    """layout.coupling.grating.render_focusing_grating"""
 
-    def test_layer_override_moves_the_whole_element(self):
-        default = render_focusing_grating(ELEMENT, num_points=20)
-        moved = render_focusing_grating(ELEMENT, num_points=20, layer=Layers.grating)
-        assert list(default.layers) == [tuple(Layers.wg)]
-        assert list(moved.layers) == [tuple(Layers.grating)]
-        assert moved.ports["o1"].layer == gf.get_layer(Layers.grating)
-        assert (_region(moved, Layers.grating) ^ _region(default, Layers.wg)).area() == 0
+    def test_render_focusing_grating(self, subtests, monkeypatch):
+        with subtests.test("a layer override moves the whole element"):
+            default = render_focusing_grating(ELEMENT, num_points=20)
+            moved = render_focusing_grating(ELEMENT, num_points=20, layer=Layers.grating)
+            assert list(default.layers) == [tuple(Layers.wg)]
+            assert list(moved.layers) == [tuple(Layers.grating)]
+            assert moved.ports["o1"].layer == gf.get_layer(Layers.grating)
+            assert (_region(moved, Layers.grating) ^ _region(default, Layers.wg)).area() == 0
 
-    def test_width_override_reopens_the_taper_without_moving_the_teeth(self):
-        default = render_focusing_grating(ELEMENT, num_points=64)
-        wider = render_focusing_grating(ELEMENT, num_points=64, width=1.0)
-        assert default.ports["o1"].width == pytest.approx(ELEMENT["wg_width"])
-        assert wider.ports["o1"].width == pytest.approx(1.0)
+        with subtests.test("a width override reopens the taper without moving the teeth"):
+            default = render_focusing_grating(ELEMENT, num_points=64)
+            wider = render_focusing_grating(ELEMENT, num_points=64, width=1.0)
+            assert default.ports["o1"].width == pytest.approx(ELEMENT["wg_width"])
+            assert wider.ports["o1"].width == pytest.approx(1.0)
 
-        for c, width in ((default, ELEMENT["wg_width"]), (wider, 1.0)):
-            narrow_end = float(c.ports["o1"].center[0]) + 0.05
-            (lo, hi), = _spans(c, Layers.wg, x=narrow_end)
-            assert hi - lo == pytest.approx(width, abs=0.02)
+            for c, width in ((default, ELEMENT["wg_width"]), (wider, 1.0)):
+                narrow_end = float(c.ports["o1"].center[0]) + 0.05
+                (lo, hi), = _spans(c, Layers.wg, x=narrow_end)
+                assert hi - lo == pytest.approx(width, abs=0.02)
 
-        # The teeth are set by the fiber spot, so every arc still crosses the axis where it did.
-        assert _spans(wider, Layers.wg, y=0.0) == pytest.approx(_spans(default, Layers.wg, y=0.0))
+            # The fiber spot sets the teeth, so every arc still crosses the axis where it did.
+            assert _spans(wider, Layers.wg, y=0.0) == pytest.approx(
+                _spans(default, Layers.wg, y=0.0))
+
+        with subtests.test("without an active PDK it draws what it draws with one"):
+            reference = render_focusing_grating(ELEMENT, num_points=20)
+            monkeypatch.setattr(gf.pdk, "_ACTIVE_PDK", None)
+            bare = render_focusing_grating(ELEMENT, num_points=20)
+            assert (_region(bare, Layers.wg) ^ _region(reference, Layers.wg)).is_empty()
+
+        with subtests.test("a gap bias opens no slit where the leading tooth is merged"):
+            params = {"teeth": [[0.0, 0.3], [0.3, 0.3], [0.3, 0.3]], "neff_slab": 2.0,
+                      "focus_distance": 10.0, "wavelength": 1.55, "wg_width": 0.5,
+                      "support_width": 0.0}
+            plain = render_focusing_grating(params)
+            biased = render_focusing_grating(params, bias_gap=0.02)
+            assert len(_spans(biased, Layers.wg, y=0.0)) == len(_spans(plain, Layers.wg, y=0.0))

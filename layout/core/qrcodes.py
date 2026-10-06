@@ -12,7 +12,7 @@ would land on existing geometry.
 """
 import gdsfactory as gf
 from gdsfactory import logger
-from gdsfactory.name import clean_name
+from gdsfactory.name import clean_name, get_name_short
 
 import numpy as np
 import tqdm
@@ -199,7 +199,6 @@ def add_coordinate_qrcode(
     ).move(coordinate)
 
 
-@gf.cell
 def qrcode_array(
     array_shape: tuple[int, int] | None = (5, 5),
     array_pitch: tuple[float, float] = (5e3, 5e3),
@@ -232,15 +231,8 @@ def qrcode_array(
     **kwargs
         Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
     """
-    name = clean_name(f"qrcode_array_{pattern_name}_{qr_counter}")
-    try:
-        c = gf.Component(name)
-    except ValueError:
-        raise ValueError(
-            f"qrcode_array: component with name {name} already exists. Pass a distinct "
-            "pattern_name; each array stamps its own serial numbers, so it needs its own "
-            "cell name."
-        ) from None
+    name = get_name_short(clean_name(f"qrcode_array_{pattern_name}_{qr_counter}"))
+    c = gf.Component(name)
 
     can_place_here = None
 

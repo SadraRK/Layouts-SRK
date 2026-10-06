@@ -1,10 +1,22 @@
 """Tests for layout.devices.bragg."""
 
+import numpy as np
 import pytest
+from kfactory import kdb
 
 from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
 from layout.core.layers import Layers
-from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
+from tests.helpers import (assert_has_ports, assert_orientations, assert_valid_component,
+                           drawn_region)
+
+
+def _fins(c, width=0.8, perturbation=0.15):
+    """``(widths, pitches)`` of the fins standing at least half height, in microns."""
+    dbu = c.kcl.dbu
+    v = int(round((width + perturbation) / 2 / dbu))
+    cut = drawn_region(c, Layers.wg).merged() & kdb.Region(kdb.Box(-10**9, v - 1, 10**9, v + 1))
+    spans = np.array(sorted((p.bbox().left, p.bbox().right) for p in cut.merged().each())) * dbu
+    return spans[:, 1] - spans[:, 0], np.diff(spans[:, 0])
 
 
 class TestBragg:
@@ -39,16 +51,28 @@ class TestBragg:
             assert c.ports["o1"].pathlength == pytest.approx(span)
             assert c.ports["o2"].pathlength == pytest.approx(span)
 
-        with subtests.test("larger perturbation makes taller grating fins"):
-            # Fin height = width + 2*perturbation. The component bbox is
-            # swamped by alignment markers at y=+/-30 (same layer as the grating),
-            # so measure the single widest polygon -- the grating itself.
-            def fin_height(pert):
-                c = bragg_ramped_chirped(perturbation=pert, length=300, length_padding=1, width=0.8)
-                polys = c.get_polygons(by="tuple")[tuple(Layers.wg)]
-                grating = max(polys, key=lambda p: p.bbox().width())
-                return grating.bbox().height() * c.kcl.dbu
-            assert fin_height(0.25) > fin_height(0.05)
+        with subtests.test("a full fin stands width + 2 perturbation tall"):
+            for pert in (0.05, 0.25):
+                c = bragg_ramped_chirped(perturbation=pert, length=300, width=0.8, markers=False)
+                height = drawn_region(c, Layers.wg).bbox().height() * c.kcl.dbu
+                assert height == pytest.approx(0.8 + 2 * pert, abs=2e-3), pert
+
+        # Drawn edges sit on the 1 nm grid.
+        for period, duty in ((0.407, 0.25), (0.5, 0.4)):
+            with subtests.test("unchirped, every pitch is the period and every fin duty x period",
+                               period=period, duty=duty):
+                fins, pitches = _fins(bragg_ramped_chirped(
+                    length=100, ramp_length=5, period_center=period, period_span=0,
+                    duty_cycle=duty, markers=False))
+                assert pitches == pytest.approx(period, abs=2e-3)
+                assert fins == pytest.approx(period * duty, abs=2e-3)
+
+        with subtests.test("chirped, the pitch ramps linearly by period_span over the length"):
+            _, pitches = _fins(bragg_ramped_chirped(
+                length=100, ramp_length=5, period_center=0.407, period_span=0.02, markers=False))
+            slope = np.polyfit(np.arange(len(pitches)), pitches, 1)[0]
+            assert slope == pytest.approx(0.02 / int(100 / 0.407), rel=0.02)
+            assert pitches[len(pitches) // 2] == pytest.approx(0.407, abs=2e-3)
 
     def test_dispersive_element(self, subtests):
         with subtests.test("returns component with geometry"):

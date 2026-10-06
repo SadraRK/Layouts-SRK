@@ -1,5 +1,7 @@
 """Tests for tech.json loading, layer resolution, schema checks, and the library."""
 
+import json
+
 import pytest
 
 from layout import pdk
@@ -16,8 +18,12 @@ def test_load_tech_returns_dict(tmp_lib):
     assert tech["stack"]["film_thickness"] == 0.6
 
 
-def test_list_pdks(tmp_lib):
-    assert tmp_lib in list_pdks()
+def test_list_pdks(tmp_lib, subtests):
+    with subtests.test("the tests fixture technology is left out, yet loads by name"):
+        (pdk.LIBRARY / "tests").mkdir()
+        (pdk.LIBRARY / "tests" / "tech.json").write_text(json.dumps(TECH))
+        assert list_pdks() == [tmp_lib]
+        assert load_tech("tests") == TECH
 
 
 def test_layer_resolution():
@@ -37,7 +43,6 @@ def test_schema_check():
 
 
 def test_load_tech_rejects_wrong_schema(tmp_path, monkeypatch):
-    import json
     monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
     (tmp_path / "bad").mkdir()
     (tmp_path / "bad" / "tech.json").write_text(json.dumps({"__schema__": "layout.pdk.tech/2"}))
@@ -56,7 +61,6 @@ def test_committed_library_technology_loads():
 
 def test_wavelengths_map_gives_one_cross_section_each(tmp_path, monkeypatch):
     pytest.importorskip("gdsfactory")
-    import json
     monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
     tech = {k: v for k, v in TECH.items() if k not in ("wavelength", "design")}
     tech["wavelengths"] = {
@@ -74,7 +78,6 @@ def test_wavelengths_map_gives_one_cross_section_each(tmp_path, monkeypatch):
 
 def test_single_wavelength_stack_binds_plain_strip(tmp_path, monkeypatch):
     pytest.importorskip("gdsfactory")
-    import json
     monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
     tech = {k: v for k, v in TECH.items() if k not in ("wavelength", "design")}
     tech["wavelengths"] = {"1550nm": {"design": {"single_mode_width": {"wg": 0.8},
@@ -95,7 +98,6 @@ def test_committed_library_cross_sections_are_designed():
 
 
 def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):
-    import json
     monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
     nested = tmp_path / "ln600" / "etch300" / "cladAir" / "w1300"
     nested.mkdir(parents=True)
@@ -105,9 +107,29 @@ def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):
     assert load_tech("ln600/etch300/cladAir/w1300")["wavelength"] == 1.55
 
 
-def test_build_layer_stack(tmp_lib):
+def test_build_layer_stack(subtests):
     pytest.importorskip("gdsfactory")
     from layout.pdk import build_layer_stack
-    ls = build_layer_stack(load_tech(tmp_lib)["stack"])
-    assert ls.layers["film"].thickness == pytest.approx(0.6)
-    assert ls.layers["clad"].material == "SiO2"
+    stack = TECH["stack"]
+    ls = build_layer_stack(stack)
+    with subtests.test("a partial etch carries a slab of film_thickness - etch_depth"):
+        slabs = [lv for name, lv in ls.layers.items() if name != "core" and lv.material == "LN"]
+        assert [lv.thickness for lv in slabs] == pytest.approx([0.3])
+
+    with subtests.test("a full etch and no cladding leave no empty level"):
+        bare = build_layer_stack(dict(stack, etch_depth=0.6, cladding_material="Air",
+                                      cladding_thickness=0.0))
+        assert sorted(bare.layers) == ["box", "core"]
+
+    with subtests.test("the cladding does not occupy the core's z range on the core's layer"):
+        core, clad = ls.layers["core"], ls.layers["clad"]
+        assert clad.layer != core.layer or clad.zmin >= core.zmin + core.thickness
+
+    with subtests.test("the box lies under the film and the cladding tops it by its thickness"):
+        core, clad, box = (ls.layers[name] for name in ("core", "clad", "box"))
+        assert (box.zmin + box.thickness, box.thickness) == pytest.approx((core.zmin, 4.7))
+        assert clad.zmin + clad.thickness == pytest.approx(core.zmin + core.thickness + 2.0)
+
+    with subtests.test("a stack missing its film keys raises"):
+        with pytest.raises(KeyError):
+            build_layer_stack({"cladding_material": "SiO2"})

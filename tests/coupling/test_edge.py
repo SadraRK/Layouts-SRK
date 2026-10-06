@@ -2,11 +2,12 @@
 
 import numpy as np
 import pytest
+import gdsfactory as gf
 from kfactory import kdb
 
 from layout.coupling.edge import edge_coupler
 from layout.core.layers import Layers
-from tests.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import assert_has_ports, assert_valid_component, overlap_area
 
 DBU = 0.001
 BIG = 10**9
@@ -104,3 +105,12 @@ class TestEdgeCoupler:
             r = _region(edge_coupler(width=5, taper_width=1.5), Layers.wg)
             assert _width_at(r, 0) == pytest.approx(5, abs=0.01)
             assert _width_at(r, 599.99) == pytest.approx(1.5, abs=0.05)
+
+        with subtests.test("a guide at o1 lies beyond the facet, and at o2 beyond the chip end"):
+            for name, width in (("o1", 3), ("o2", 0.8)):
+                c = gf.Component()
+                ec = c.add_ref(edge_coupler())
+                stub = c.add_ref(gf.components.straight(
+                    length=10, cross_section=gf.cross_section.strip(width=width, layer=Layers.wg)))
+                stub.connect("o1", ec.ports[name])
+                assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3), name

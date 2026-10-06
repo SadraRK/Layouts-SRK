@@ -54,7 +54,7 @@ pitch = p + bias_spacing        # bias_width does not move it
 
 ### Port numbering on an imported 2x2
 
-Of the 39 committed `dc_*` stems, only the 21 stored as `.h5` load at all: the other 18 (`dc_*_analytic_*_magic`) hold `a`/`gap`/`L_c`/`R` at the top level with neither `polygons` nor a `design` block, so `load_element` raises on every one -- the `BROKEN` count in `tests/pdk/test_library.py` pins them. Those 21 number their east ports the library's way, `o3` upper right, and ship the `ll`/`ul`/`ur`/`lr` aliases; the `mux_*` elements are the ones that put `o1`/`o3` on the lower guide. `couplers.coupler_element` relabels by corner either way, so an imported coupler can stand in for `directional_coupler` as a `coupler_spec`.
+Every committed `dc_*` element numbers its east ports the library's way, `o3` upper right, and ships the `ll`/`ul`/`ur`/`lr` aliases; the `mux_*` elements are the ones that put `o1`/`o3` on the lower guide. `couplers.coupler_element` relabels by corner either way, so an imported coupler can stand in for `directional_coupler` as a `coupler_spec`.
 
 ## Adding a device
 
@@ -145,7 +145,7 @@ Tokens read left-to-right from *what the device is* toward *how it was made*, an
 | `f<feature>` | minimum feature, as a **lower bound** | `f200` = 0.20 um: nothing in the device is narrower than 200 nm | the element has no min-feature knob (`dc`, `mux`) |
 | `pol` | polarization designed / guided | `TE` / `TM` / `TETM` | grating couplers (TE by design) |
 | `bw<band>` | design bandwidth | `bw100` = 0.10 um | `bw = 0` (single-frequency) |
-| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant) is the only one the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric; reuse before inventing | a plain build (`tolerance = none`) |
+| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant) and `r<nm>` (a coupler's fan-out bend radius, on a variant of a plain build) are the only ones the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric; reuse before inventing | a plain build (`tolerance = none`) |
 
 Trailing qualifiers carry a device-specific descriptor and then a variant, in that order -- a coupler's splitting ratio then its bend style (`dc_1550nm_5050_compact`), a rotator's mode pair (`rot_1550nm_te0tm0`), a taper's robustness variant (`tf_1300nm_f200_TE_hmulti`). Only the last names a file that exists; the other two show the scheme.
 

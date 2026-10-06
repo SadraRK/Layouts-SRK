@@ -26,7 +26,6 @@ def _coiled(
     bend,
     layer,
     n_loops: "int | None",
-    continuous_180: bool,
     _width_key: str = "",
 ) -> gf.Component:
     """Cell behind :func:`coiled` (see it for parameters).
@@ -43,11 +42,9 @@ def _coiled(
     # The bends come from connect()'s segments-to-path machinery; *bend* selects the flavor.
     fn = bend.func if isinstance(bend, partial) else bend
     if fn is gf.components.bend_circular_all_angle:
-        euler = False
-        to_path = partial(_segments_to_path, euler=False)
+        to_path = partial(_segments_to_path, p=None)
     elif fn is gf.components.bend_euler_all_angle:
-        euler = True
-        to_path = partial(_segments_to_path, euler=True)
+        to_path = _segments_to_path
     else:
         raise ValueError(
             "coiled: bend must be bend_euler or bend_circular from "
@@ -164,8 +161,8 @@ def _coiled(
 
     c = gf.Component()
     ref = c.add_ref(gf.path.extrude(path, cross_section=cross_section))
-    c.add_port("o1", port=ref.ports["o1"])
-    c.add_port("o2", port=ref.ports["o2"])
+    for name in ("o1", "o2"):
+        c.add_port(name, port=ref.ports[name].copy(pathlength=path.length()))
     # A logo marks the center of each end's 180 family.
     cal = get_cal(width=50, layer=Layers.label)
     yl, yr = (-r, s - r) if turn_side == "right" else (s - r, -r)
@@ -175,7 +172,6 @@ def _coiled(
     c.info["arm_length0"] = float(Ls)
     c.info["n_arms"] = k1 + k2 + 3
     c.info["n_loops"] = int(n)
-    c.info["continuous_180"] = bool(continuous_180)
     return c
 
 
@@ -191,7 +187,6 @@ def coiled(
     layer=Layers.wg,
     *,
     n_loops: "int | None" = None,
-    continuous_180: bool = False,
 ) -> gf.Component:
     """Coiled delay waveguide of exact path length.
 
@@ -216,8 +211,9 @@ def coiled(
     length : float
         Total path length (microns); stored in ``info["length"]``.
     arm_length : float
-        Target arm length (microns); the ports sit at ``x = +-arm_length/2``,
-        with ``o2`` at ``y = 0``.
+        Target arm length (microns); the ports sit at ``x = +-arm_length/2`` with ``o2`` at
+        ``y = 0``.  Ignored when ``n_loops`` is given, which solves the arm length instead
+        and reports it as ``info["arm_length0"]``.
     arm_gap : float
         Distance (microns) between the two arms of the innermost coil.
     arm_spacing : float
@@ -238,9 +234,6 @@ def coiled(
         Fixed loop count. When provided, the repeated arm length is solved so
         the complete coil has exactly ``length`` optical path. ``None`` keeps
         the historical target-``arm_length`` loop-count solver.
-    continuous_180 : bool
-        Draw each regular U-turn as one continuous 180-degree Euler/circular
-        path instead of combining two 90-degree segment paths.
 
     Returns
     -------
@@ -250,8 +243,7 @@ def coiled(
     """
     if not callable(width):
         return _coiled(width, length, arm_length, arm_gap, arm_spacing,
-                       same_side, turn_side, bend, layer, n_loops,
-                       continuous_180)
+                       same_side, turn_side, bend, layer, n_loops)
 
     fn = width
 
@@ -269,8 +261,7 @@ def coiled(
         profile(np.linspace(0.0, 1.0, 65)).tobytes()
     ).hexdigest()[:10]
     return _coiled(profile, length, arm_length, arm_gap, arm_spacing,
-                   same_side, turn_side, bend, layer, n_loops,
-                   continuous_180, _width_key=key)
+                   same_side, turn_side, bend, layer, n_loops, _width_key=key)
 
 
 @gf.cell
@@ -289,8 +280,8 @@ def coiled_same_x_facets(
     """Exact-length Euler coil with vertical facets aligned at the same x.
 
     The coil uses a fixed loop count, solves its repeated arm length from
-    ``spiral_length``, and draws every regular U-turn as a continuous 180-degree
-    Euler curve. Equal horizontal extensions followed by opposite 90-degree
+    ``spiral_length``, and draws every regular U-turn as two 90-degree Euler
+    arcs. Equal horizontal extensions followed by opposite 90-degree
     Euler bends place the two vertical facet straights on the same x coordinate.
 
     ``spiral_length`` excludes the equal end extensions, facet bends, and
@@ -317,7 +308,6 @@ def coiled_same_x_facets(
         same_side=True,
         bend=bend_euler,
         layer=layer,
-        continuous_180=True,
     )
 
     c = gf.Component()
@@ -368,9 +358,6 @@ def coiled_same_x_facets(
     )
     output_straight.connect("o1", output_bend.ports["o2"])
 
-    c.add_port("o1", port=input_straight.ports["o2"])
-    c.add_port("o2", port=output_straight.ports["o2"])
-
     bend90_length = float(bend90().info["length"])
     c.info["spiral_length"] = float(spiral.info["length"])
     c.info["end_extension_length"] = float(2 * end_extension_length)
@@ -390,6 +377,8 @@ def coiled_same_x_facets(
         + input_straight_length
         + output_straight_length
     )
+    for name, straight in (("o1", input_straight), ("o2", output_straight)):
+        c.add_port(name, port=straight.ports["o2"].copy(pathlength=c.info["length"]))
 
     if abs(c.ports["o1"].center[0] - c.ports["o2"].center[0]) >= 1e-3:
         raise ValueError("coiled_same_x_facets: facet x coordinates do not match")
