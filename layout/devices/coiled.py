@@ -26,8 +26,6 @@ def _coiled(
     deep_etch: bool,
     bend,
     layer,
-    n_loops: "int | None",
-    continuous_180: bool,
     _width_key: str = "",
 ) -> gf.Component:
     """Cell behind :func:`coiled` (see it for parameters).
@@ -44,10 +42,8 @@ def _coiled(
     # The bends come from connect()'s segments-to-path machinery; *bend* selects the flavor.
     fn = bend.func if isinstance(bend, partial) else bend
     if fn is gf.components.bend_circular_all_angle:
-        euler = False
         to_path = partial(_segments_to_path, euler=False)
     elif fn is gf.components.bend_euler_all_angle:
-        euler = True
         to_path = partial(_segments_to_path, euler=True)
     else:
         raise ValueError(
@@ -177,8 +173,6 @@ def _coiled(
     c.info["length"] = float(length)
     c.info["arm_length0"] = float(Ls)
     c.info["n_arms"] = k1 + k2 + 3
-    c.info["n_loops"] = int(n)
-    c.info["continuous_180"] = bool(continuous_180)
     return c
 
 
@@ -193,9 +187,6 @@ def coiled(
     deep_etch: bool = False,
     bend=bend_euler,
     layer=Layers.wg,
-    *,
-    n_loops: "int | None" = None,
-    continuous_180: bool = False,
 ) -> gf.Component:
     """Coiled delay waveguide of exact path length.
 
@@ -242,13 +233,6 @@ def coiled(
         machinery.
     layer : LayerSpec
         Waveguide layer.
-    n_loops : int OR None
-        Fixed loop count. When provided, the repeated arm length is solved so
-        the complete coil has exactly ``length`` optical path. ``None`` keeps
-        the historical target-``arm_length`` loop-count solver.
-    continuous_180 : bool
-        Draw each regular U-turn as one continuous 180-degree Euler/circular
-        path instead of combining two 90-degree segment paths.
 
     Returns
     -------
