@@ -8,7 +8,10 @@ import gdsfactory as gf
 
 from layout.core import GDS
 from layout.core.asml import Reticle, Wafer
+from layout.core.markers import calipermarker_array, marker_square_array
 from layout.nonlinear.ppln import ppln_electrode
+
+from layout.core.qrcodes import qrcode_array
 
 
 # Steps the 2608_harq reticle over a wafer, one patch per site. Run 2608_harq_duv.py first.
@@ -58,6 +61,13 @@ for x in X:
                 pad_offset=(yy[2], -15),
                 name=str(ii),
             )).move((x, y+yy[1]))
+
+            fin.add_ref(ppln_electrode(
+                range_x=(yy[0][0]-500, yy[0][1]+500),
+                pad_offset=(yy[2], -15),
+                name=str(ii)+"_b",
+            )).move((x, y+yy[1]))
+
             ii += 1
 
 # X = [-10.5e3, 10.5e3]
@@ -68,14 +78,73 @@ for x in X:
 #     for y in Y:
 #         wafer.place(patch, (x, y))
 
+for x in [-40, 40]:
+    for y in [-10, 10]:
+        fin.add_label(f"({x}, {y})", (x*1e3, y*1e3), layer=(0,1))
+
+fin.add_ref(
+    qrcode_array(
+        array_shape=(3, 15),
+        array_pitch=(21e3, 5e3),
+        scale=20,
+        layer=(41,0),
+        pixel_type="hatch",
+        pattern_name=name,
+    )
+)
+
+fin.add_ref(
+    qrcode_array(
+        array_shape=(3, 14),
+        array_pitch=(21e3, 5e3),
+        scale=3,
+        layer=(41,0),
+        pixel_type="square",
+        pattern_name=name,
+    )
+)
+
+
+fin.add_ref(
+    marker_square_array(
+        marker_x=21e3,
+        marker_y=21e3,
+        size=50,
+        layer=(41,0),
+    )
+)
+
+
+fin.add_ref(
+    marker_square_array(
+        marker_x=21.5e3,
+        marker_y=21.5e3,
+        size=100,
+        layer=(41,0),
+    )
+)
+
+
+fin.add_ref(
+    marker_square_array(
+        marker_x=22e3,
+        marker_y=22e3,
+        size=200,
+        layer=(41,0),
+    )
+)
+
 
 fin.write_gds(os.path.join(GDS, f"{name}_ppln.gds"))
 wafer.write_gds(os.path.join(GDS, f"{name}.gds"))
 for job in wafer.export(os.path.join(GDS, f"{name}.txt")):
     print(f"wrote {os.path.basename(job)}")
 
-reticle.plot()
-plt.savefig(os.path.join(GDS, f"{name}_reticle.png"), dpi=150, bbox_inches="tight")
-wafer.plot()
-plt.savefig(os.path.join(GDS, f"{name}_wafer.png"), dpi=150, bbox_inches="tight")
-# plt.show()
+# Don't display plots
+
+
+# reticle.plot()
+# plt.savefig(os.path.join(GDS, f"{name}_reticle.png"), dpi=150, bbox_inches="tight")
+# wafer.plot()
+# plt.savefig(os.path.join(GDS, f"{name}_wafer.png"), dpi=150, bbox_inches="tight")
+# # plt.show()

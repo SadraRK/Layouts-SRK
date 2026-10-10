@@ -81,7 +81,7 @@ def invdes_coiled(key, bias=.1, arm_length=21e3, **kwargs):
     return coiled(width=width_profile([x, w + bias]), length=x[-1], arm_length=arm_length, **kwargs)
 
 @gf.cell
-def YFAv9(scg="300mW_24cm", f0=10e9):
+def YFAv10(scg="300mW_24cm", f0=10e9):
     multi = True
     version = "recycling"
     c = gf.Component() #name=name + "_" + version + ("_multi" if multi else ""))
@@ -297,17 +297,17 @@ def YFAv9(scg="300mW_24cm", f0=10e9):
 
 
 chips = [
-    # fin.add_ref(YFAv9(version="trap", multi=True)),
-    # fin.add_ref(YFAv9(version="trap")),
-    # fin.add_ref(YFAv9(version="qswitch_full", multi=True)),
-    # fin.add_ref(YFAv9(version="qswitch_full")),
-    fin.add_ref(YFAv9(scg="400mW_24cm", f0=10e9)),
-    fin.add_ref(YFAv9(scg="400mW_24cm", f0=40e9)),
-    fin.add_ref(YFAv9(scg="300mW_24cm_old", f0=10e9)),
-    fin.add_ref(YFAv9(scg="300mW_24cm_old", f0=40e9)),
-    # fin.add_ref(YFAv9(version="recycling")),
-    # fin.add_ref(YFAv9(version="recycling")),
-    # fin.add_ref(YFAv9(version="recycling")),
+    # fin.add_ref(YFAv10(version="trap", multi=True)),
+    # fin.add_ref(YFAv10(version="trap")),
+    # fin.add_ref(YFAv10(version="qswitch_full", multi=True)),
+    # fin.add_ref(YFAv10(version="qswitch_full")),
+    fin.add_ref(YFAv10(scg="400mW_24cm", f0=10e9)),
+    fin.add_ref(YFAv10(scg="400mW_24cm", f0=40e9)),
+    fin.add_ref(YFAv10(scg="300mW_24cm_old", f0=10e9)),
+    fin.add_ref(YFAv10(scg="300mW_24cm_old", f0=40e9)),
+    # fin.add_ref(YFAv10(version="recycling")),
+    # fin.add_ref(YFAv10(version="recycling")),
+    # fin.add_ref(YFAv10(version="recycling")),
 ]
 
 for i, chip in enumerate(chips):
