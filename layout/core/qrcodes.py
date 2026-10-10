@@ -73,7 +73,7 @@ def pixel(size: int = 1, layer = Layers.wg, pixel_type: str = "square") -> gf.Co
 
 
 
-@gf.cell
+# @gf.cell
 def qrcode(
     data: str = "mask01",
     scale: float = 5,
@@ -122,7 +122,9 @@ def qrcode(
     else:
         logger.warning("qrcode: data string length did not converge.")
 
-    c = gf.Component()
+    global qr_counter
+
+    c = gf.Component("qrcode_" + str(qr_counter))
     N = float(len(matrix))
     M = float(len(matrix[0]))
 

@@ -243,6 +243,60 @@ def marker_square_array(marker_x, marker_y, size=1000, layer=Layers.wg):
     return c
 
 @gf.cell
+def marker_ebl2(chip_shape=(40000, 8000), facet_length1=1000):
+    """Dicing and outline marker crosses at the four chip corners.
+
+    The default parameters are based on YFAv7_250413_AsymAMPMPMDC_WG30cm_v2.
+
+    Parameters
+    ----------
+    chip_shape : (float, float)
+        (x-length, y-length) of the chip, in microns.
+    facet_length1 : float
+        Facet length, in microns; the outline markers sit half of it past the chip
+        edge in y, and a fixed 500 um past it in x.
+    """
+    c = gf.Component()
+
+    c.add_ref(marker_cross_array(
+        marker_x=chip_shape[0]/2 - 100,
+        marker_y=chip_shape[1]/2 - 100,
+        arm_length=100,
+        arm_width=5,
+        layer=Layers.wg,
+    ))
+    c.add_ref(marker_cross_array(
+        marker_x=chip_shape[0]/2 + 100,
+        marker_y=chip_shape[1]/2 - 100,
+        arm_length=100,
+        arm_width=10,
+        layer=Layers.wg,
+    ))
+    c.add_ref(marker_square_array(
+        marker_x=chip_shape[0]/2 - 100,
+        marker_y=chip_shape[1]/2 + 100,
+        size=15,
+        layer=Layers.wg,
+    ))
+    c.add_ref(marker_square_array(
+        marker_x=chip_shape[0]/2 + 100,
+        marker_y=chip_shape[1]/2 + 100,
+        size=25,
+        layer=Layers.wg,
+    ))
+
+    c.add_ref(marker_square_array(
+        marker_x=chip_shape[0]/2,
+        marker_y=chip_shape[1]/2,
+        size=400,
+        layer=(17,0),
+    ))
+
+    c.flatten()
+
+    return c
+
+@gf.cell
 def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
     """Dicing and outline marker crosses at the four chip corners.
 
