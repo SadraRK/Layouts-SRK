@@ -49,11 +49,11 @@ def bragg_ramped_chirped(
     length=1600,
     length_padding=1,
     ramp_length=50,
-    period_center=.407,
-    period_span=.02,
+    period_center=.405,
+    period_span=.016,
     duty_cycle=0.25,
     layer=Layers.wg,
-    markers=True,
+    markers=False,
 ):
     """Apodized, linearly chirped Bragg grating drawn as one corrugated polygon.
 
@@ -141,8 +141,8 @@ def bragg_ramped_chirped(
     for name in ("o1", "o2"):
         c.ports[name].info["pathlength"] = float(np.max(x) - np.min(x))
 
-    if markers:
-        marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer)
+    if True:
+        marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer if markers else Layers.outline)
 
         rampx = -np.min(x)
 
@@ -182,8 +182,8 @@ def dispersive_element(
 
     p1 = coup.ports["o1"]
     p2 = coup.ports["o2"]
-    p3 = coup.ports["o3"].bend_east(add_to_component=c)
-    p4 = coup.ports["o4"].bend_east(add_to_component=c)
+    p3 = coup.ports["o3"].bend_east(add_to_component=c, radius=300)
+    p4 = coup.ports["o4"].bend_east(add_to_component=c, radius=300)
     # Fan-out bend length on each Bragg side, net of the coupler arm.
     to_bragg_upper = p3.pathlength - coup.ports["o3"].pathlength
     to_bragg_lower = p4.pathlength - coup.ports["o4"].pathlength

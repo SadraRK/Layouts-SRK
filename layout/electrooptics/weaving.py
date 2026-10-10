@@ -43,6 +43,8 @@ def q_switch(
     the common path plus the mean of the two arms.  ``delay_angle`` sets the
     turn of the inside return bends, which is what trims the arm imbalance.
     """
+    layer = Layers.wg
+
     c = gf.Component()
 
     coplanar_spec = partial(coplanar_spec, sides=[-1], length=length)
@@ -54,8 +56,8 @@ def q_switch(
     dcx = length/2+160
     dcy = 0 # -20
     dcy_full = 300+dy+dcy - 20
-    dc1 = c.add_ref(coupler_spec(layer=Layers.ring)).move((dcx, dcy_full))
-    dc2 = c.add_ref(coupler_spec(layer=Layers.ring)).move((dcx, dcy))
+    dc1 = c.add_ref(coupler_spec(layer=layer)).move((dcx, dcy_full))
+    dc2 = c.add_ref(coupler_spec(layer=layer)).move((dcx, dcy))
 
     pl_inside = []
     pl_outside = []
@@ -76,15 +78,15 @@ def q_switch(
     pl_inside.append(dc2_inside.pathlength - dc2.ports["ul"].pathlength)
     pl_outside.append(dc2_outside.pathlength - dc2.ports["ll"].pathlength)
 
-    mod_inside = pm1.ports["ur"].copy(width=dc2_inside.width, layer=Layers.ring)
-    mod_outside = pm1.ports["lr"].copy(width=dc2_outside.width, layer=Layers.ring)
+    mod_inside = pm1.ports["ur"].copy(width=dc2_inside.width, layer=layer)
+    mod_outside = pm1.ports["lr"].copy(width=dc2_outside.width, layer=layer)
 
     pl_inside.append(connect_intersection(c, mod_inside, dc2_inside))
     pl_outside.append(connect_intersection(c, mod_outside, dc2_outside))
 
     # Modulator loopback side
-    loop_inside = pm1.ports["ul"].copy(width=dc2_outside.width, layer=Layers.ring)
-    loop_outside = pm1.ports["ll"].copy(width=dc2_outside.width, layer=Layers.ring)
+    loop_inside = pm1.ports["ul"].copy(width=dc2_outside.width, layer=layer)
+    loop_outside = pm1.ports["ll"].copy(width=dc2_outside.width, layer=layer)
 
     pl_outside.append(connect_intersection(c, loop_outside.flipped(), mod_outside.flipped(), routing_width=2))
     pl_inside.append(connect_intersection(c, loop_inside.flipped(), mod_inside.flipped(), routing_width=2))
@@ -112,7 +114,7 @@ def q_switch(
     bend_outside = gf.components.bend_euler180(
         p=.1,
         radius=(mid_outside.center[1] - loop_outside.center[1])/2,
-        layer=Layers.ring,
+        layer=layer,
         width=dc2_outside.width
     )
     c.add_ref(
@@ -121,7 +123,7 @@ def q_switch(
     bend_inside = gf.components.bend_euler180(
         p=.1,
         radius=(mid_inside.center[1] - loop_inside.center[1])/2,
-        layer=Layers.ring,
+        layer=layer,
         width=dc2_outside.width
     )
     c.add_ref(
