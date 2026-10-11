@@ -5,6 +5,7 @@ import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from layout.core import GDS
+from layout.core.text import text
 from layout.core.markers import marker_ebl, marker_square_array, marker_cross_array
 from layout.core.routing import route0, connect  # extend/bend_*/flipped are gf.Port methods
 from layout.core.ports import Port  # factory: Port(center, orientation, ...), resolves layer tuples
@@ -71,6 +72,12 @@ invdes = {
         [1.8000, 1.8000, 1.8000, 1.8000, 1.7788, 1.6052, 1.4847, 1.3837, 1.2856, 1.2000, 1.1417, 1.1209, 1.1425, 1.1895, 1.2330, 1.2475, 1.2347, 1.2180, 1.2168, 1.2333, 1.2606, 1.2919, 1.3880, 1.4764, 1.5778, 1.6311, 1.4657, 1.6158, 1.7439, 1.6838, 1.6926, 1.7041, 1.7403, 1.7035, 1.7140, 1.7188, 1.7635, 1.7820, 1.8000, 1.68]),
  }
 
+invdes_names = {
+    1.6 :  "1.6",
+    "300mW_24cm_old" : "f2f",
+    "400mW_24cm" : "fwhm",
+}
+
 
 def invdes_coiled(key, bias=.1, arm_length=21e3, **kwargs):
     """Coiled waveguide following ``invdes[key]`` (bin-centered, plus a 10 mm 1.6 um tail), widened by ``bias``."""
@@ -80,11 +87,52 @@ def invdes_coiled(key, bias=.1, arm_length=21e3, **kwargs):
     # w = np.round(np.concatenate([[w[0]], w, [1.6, 1.6]]), 2)
     return coiled(width=width_profile([x, w + bias]), length=x[-1], arm_length=arm_length, **kwargs)
 
+@gf.cell()
+def heater_trace(length=1e3, offset=5, width=3, layer=Layers.heater, pad_size=150, taper=20, side=1):
+    """Heater wire of ``length`` between two square pads, centered on x=0 with its centerline at y=side*offset.
+
+    The wire is flush with the pad edge nearest the origin (bottom for side=1, top for side=-1), so the pads
+    extend away from the waveguide. 45 degree fillets of size ``taper`` at each wire end reduce current crowding.
+    """
+    c = gf.Component()
+
+    s = 1 if side >= 0 else -1
+    y0 = s*(offset - width/2)           # flush edge, shared by wire, fillets, and pads
+    y1 = y0 + s*width
+    yp = y0 + s*pad_size
+    t = max(0, min(taper, pad_size - width, length/2))
+
+    c.add_polygon([(-length/2, y0), (length/2, y0), (length/2, y1), (-length/2, y1)], layer=layer)
+
+    for d in [-1, 1]:
+        xe = d*length/2                 # wire end at the pad edge
+        xf = xe - d*t
+        c.add_polygon([(xe, y0), (xf, y0), (xf, y1), (xe, y1 + s*t)], layer=layer)
+
+        xp = xe + d*pad_size
+        c.add_polygon([(xe, y0), (xp, y0), (xp, yp), (xe, yp)], layer=layer)
+
+        c.add_port(
+            name=f"e{(d+3)//2}",
+            center=(d*(length/2 + pad_size/2), (y0 + yp)/2),
+            width=pad_size,
+            orientation=0 if d > 0 else 180,
+            port_type="electrical",
+            layer=layer,
+        )
+
+
+    return c
+
 @gf.cell
 def YFAv10(scg="300mW_24cm", f0=10e9):
     multi = True
     version = "recycling"
     c = gf.Component() #name=name + "_" + version + ("_multi" if multi else ""))
+
+    dev_name = name + f"_{f0/1e9:.0f}GHz_{invdes_names[scg]}"
+    label = c.add_ref(text(dev_name, size=150, layer=Layers.metal1))
+    label.move((-12500, 1450))
 
     yshift = 0
     taper_length=200
@@ -112,6 +160,23 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
 
     pm_coplanar_spec = partial(coplanar, length=pm_length, waveguide_width=routing_width if multi else sm_width)
 
+    # All heaters (hardcoded for now)
+    heaters = [
+        # (x,y,L,s)
+        (-13775,	-1568, 1000, 1),  # Main recycling
+        (3100,	4177+150-5000+1, 1000, 1),            # Pre-compression 1 recycling
+        (3100,	4177+150-5000-20+1, 1000, -1),        # Pre-compression 1 recycling
+        (5800, 4091-5000, 1000, 1),             # Pre-compression 1 MZI
+        (5800+1150, 4091-5000, 1000, 1),        # Pre-compression 1 MZI
+        (3245,	4177+150-675-5000+1, 1000, 1),        # Pre-compression 2 recycling
+        (3245,	4177+150-675-5000-20+1, 1000, -1),    # Pre-compression 2 recycling
+        (5800, 4091-675-5000, 1000, 1),         # Pre-compression 2 MZI
+        (5800+1150, 4091-675-5000, 1000, 1),    # Pre-compression 2 MZI
+    ]
+
+    for (x, y, L, s) in heaters:
+        c.add_ref(heater_trace(length=L, layer=Layers.heater, side=s)).move((x,y+2500))
+
     # Main AM-PM-PM section
     timelens = c.add_ref(am_pm_pm(
         crossing_spec=crossing_tapered,
@@ -123,17 +188,40 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
     coplanar_spec = partial(coplanar, length=1e4)
 
     bent = []
+    bent = []
     for f, y, fold in [(f0/2, pad_pitch*1.5, 1), (f0/4, pad_pitch*1, 2)]:
         b = c.add_ref(
             am_bent(
-                coplanar_spec=coplanar_spec,
-                coupler_spec=partial(recycler, unbalance_length=unbalance_fsr(f/1e12, is_thz=True, group_index=2.52), direction=-1, routing_width=routing_width,
-                                    side=-1, fold=fold, lead=400*(fold > 1), cap_side=-1, swap_center=True),
+                coplanar_spec=partial(
+                    coplanar, 
+                    length=1e4,
+                    sides=(1,),
+                ),
+                coupler_spec=partial(
+                    recycler,
+                    unbalance_length=unbalance_fsr(2*f/1e12, is_thz=True),
+                    direction=-1, routing_width=routing_width, side=-1, fold=fold,
+                    lead=400*(fold > 1), cap_side=-1, swap_center=True),
             )
         ).mirror_y(y=0).move((10000, y))
         bent.append(b)
 
         b.ports["o3"].extend(100, .3, add_to_component=c)
+
+        # print(b.ports["rf1"])
+
+        # b.ports["rf2"].extend(10000, add_to_component=c)
+
+        p = b.ports["rf2"]
+        cs = get_rf_crosssection(width=50, gap=14, ground=125)
+        # p = p.extend(1000, add_to_component=c, cross_section=cs)
+        pads = c.add_ref(coplanar_pads())#.connect("rf1", p)
+
+        x = b.ports["rf2"].center[0] - (fold-1)*400 - 500
+
+        pads.rotate(-90).move((x, 2e3))
+
+        connect(p, pads.ports["rf1"], method="circular", cross_section=cs, add_to_component=c)
 
     # in
     chip_in = (
@@ -371,4 +459,5 @@ except:
 
 
 fin.show()
+fin.flatten()
 fin.write_gds(os.path.join(GDS, name + ".gds"))

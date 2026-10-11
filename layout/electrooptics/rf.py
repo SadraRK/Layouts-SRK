@@ -73,7 +73,7 @@ def coplanar_segmented_electrode(
 def get_rf_crosssection(
     width=50,
     gap=17.7,
-    ground=100,
+    ground=125,
     layer=Layers.metal1,
 ) -> gf.CrossSection:
     """Coplanar RF cross section: a signal trace with a ground plane either side.
