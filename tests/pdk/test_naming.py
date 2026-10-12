@@ -1,4 +1,5 @@
-"""Tests for the PDK naming contract (``layout/pdk/README.md``) and its hold on the library.
+"""
+Tests for the PDK naming contract (``layout/pdk/README.md``) and its hold on the library.
 
 The README is prose; :func:`layout.pdk.parse_element` is its executable form. These tests are
 what stop a hand-written or mis-parameterized name from entering the library unnoticed.
@@ -29,11 +30,15 @@ def test_parse_element_handles_every_device_class():
 
 def _committed_elements():
     """``(technology, stem)`` of every element in the committed library."""
-    return sorted({(tech, path.stem)
-                   for tech in pdk.list_pdks()
-                   for pattern in ("*.h5", "*.json")
-                   for path in (pdk.LIBRARY / tech).glob(pattern)
-                   if path.name != "tech.json"})
+    return sorted(
+        {
+            (tech, path.stem)
+            for tech in pdk.list_pdks()
+            for pattern in ("*.h5", "*.json")
+            for path in (pdk.LIBRARY / tech).glob(pattern)
+            if path.name != "tech.json"
+        }
+    )
 
 
 def test_committed_elements_all_follow_the_contract():
@@ -42,8 +47,8 @@ def test_committed_elements_all_follow_the_contract():
         try:
             pdk.parse_element(stem)
         except ValueError:
-            offenders.append("{}/{}".format(tech, stem))
-    assert not offenders, "off-contract element names: {}".format(offenders)
+            offenders.append(f"{tech}/{stem}")
+    assert not offenders, f"off-contract element names: {offenders}"
 
 
 def _stored_wavelength(tech, stem):
@@ -81,6 +86,5 @@ def test_committed_element_names_agree_with_their_metadata():
             continue
         named = pdk.parse_element(stem)["wavelength"]
         if len(stored) != len(named) or not np.allclose(sorted(stored), sorted(named), rtol=1e-3):
-            offenders.append("{}/{}: name says {}, file says {}".format(
-                tech, stem, named, list(stored)))
-    assert not offenders, "elements whose name disagrees with their metadata: {}".format(offenders)
+            offenders.append(f"{tech}/{stem}: name says {named}, file says {list(stored)}")
+    assert not offenders, f"elements whose name disagrees with their metadata: {offenders}"

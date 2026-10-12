@@ -1,4 +1,5 @@
-"""Tests for :mod:`layout.meanders`.
+"""
+Tests for :mod:`layout.meanders`.
 
 The module exists to deliver an exact optical length and to nest several of those inside
 one another, so the assertions here measure the drawn polygons: how long the guide really
@@ -8,8 +9,8 @@ A bundle whose arms have fused still reports every length correctly.
 
 import re
 
-import pytest
 import gdsfactory as gf
+import pytest
 
 from layout.core.layers import Layers
 from layout.meanders import (
@@ -35,9 +36,8 @@ def _arm_lengths(component):
         if match is None:
             continue
         width = float(match.group(1).replace("p", "."))
-        region = kdb.Region(
-            inst.cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
-        drawn = region.area() * component.kcl.dbu ** 2 / width
+        region = kdb.Region(inst.cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
+        drawn = region.area() * component.kcl.dbu**2 / width
         out[width] = drawn - float(inst.cell.info["cleave_excluded_length"])
     return out
 
@@ -48,7 +48,7 @@ def _drawn_widths(component):
     dbu = component.kcl.dbu
     # the arms are nested in y, so cut above the highest facet start
     y = region.bbox().bottom + int(150 / dbu)
-    cut = region & kdb.Region(kdb.Box(-10**9, y - 1, 10**9, y + 1))
+    cut = region & kdb.Region(kdb.Box(-(10**9), y - 1, 10**9, y + 1))
     return sorted(round((p.bbox().right - p.bbox().left) * dbu, 3) for p in cut.each())
 
 
@@ -68,7 +68,8 @@ class TestTheBundleKeepsItsGuidesApart:
         for n_meanders, step in ((4, 2.8), (8, 3.2), (8, 10)):
             with subtests.test(f"n_meanders={n_meanders} access_x_step={step}"):
                 component = interleaved_euler_meander_bundle(
-                    n_meanders=n_meanders, access_x_step=step)
+                    n_meanders=n_meanders, access_x_step=step
+                )
                 assert _region(component).count() == n_meanders
 
     def test_each_guide_is_drawn_at_its_own_width(self, subtests):
@@ -79,7 +80,8 @@ class TestTheBundleKeepsItsGuidesApart:
             with subtests.test(f"n_meanders={n_meanders}"):
                 component = interleaved_euler_meander_bundle(n_meanders=n_meanders)
                 assert _drawn_widths(component) == pytest.approx(
-                    sorted(component.info["widths"]), abs=1e-3)
+                    sorted(component.info["widths"]), abs=1e-3
+                )
 
     def test_the_guard_tracks_the_widths_it_is_given(self):
         """The threshold is ``max(widths) + minimum_waveguide_gap``, not a constant."""
@@ -102,9 +104,9 @@ class TestTheArmsLandOnTheirTargets:
         for target, n_turns in ((5000, 1), (9000, 3), (20000, 3)):
             with subtests.test(f"target_length={target} n_turns={n_turns}"):
                 component = interleaved_euler_meander_bundle(
-                    target_length=target, n_meanders=4, n_turns=n_turns)
-                targets = dict(zip(component.info["widths"],
-                                   component.info["target_lengths"]))
+                    target_length=target, n_meanders=4, n_turns=n_turns
+                )
+                targets = dict(zip(component.info["widths"], component.info["target_lengths"]))
                 for width, length in _arm_lengths(component).items():
                     assert length == pytest.approx(targets[width], abs=0.1)
 
@@ -147,8 +149,7 @@ class TestTheSweepVariesWhatItClaims:
 
     def test_the_sweep_holds_one_bundle_per_length(self, subtests):
         lengths = (5000, 7000, 9000)
-        component = interleaved_width_length_euler_meander_sweep(
-            lengths=lengths, n_meanders=3)
+        component = interleaved_width_length_euler_meander_sweep(lengths=lengths, n_meanders=3)
         with subtests.test("one bundle is placed per requested length"):
             assert len(list(component.insts)) == len(lengths)
         areas = sorted(
@@ -160,5 +161,5 @@ class TestTheSweepVariesWhatItClaims:
         with subtests.test("and they are not stacked on one another"):
             boxes = [inst.dbbox() for inst in component.insts]
             for i, a in enumerate(boxes):
-                for b in boxes[i + 1:]:
+                for b in boxes[i + 1 :]:
                     assert not a.overlaps(b)

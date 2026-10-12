@@ -1,16 +1,18 @@
 """
 Mach-Zehnder interferometers built from a pair of couplers.
 """
+
 import warnings
-import numpy as np
+
 import gdsfactory as gf
+import numpy as np
 
 from layout.core.constants import c0, n_group_ln
 from layout.core.layers import Layers
 from layout.core.ports import Port, _baked_radius, get_pathlength
 from layout.core.routing import connect
-
 from layout.devices.couplers import directional_coupler_straight
+
 
 def unbalance_fsr(
     fsr: float,
@@ -32,12 +34,14 @@ def unbalance_fsr(
         if wavelength is not None:
             raise ValueError(
                 "unbalance_fsr: a THz free spectral range is already a frequency span, "
-                f"so wavelength={wavelength!r} does not apply; drop it or unset is_thz")
+                f"so wavelength={wavelength!r} does not apply; drop it or unset is_thz"
+            )
         fsr_hz = fsr * 1e12
     else:
-        fsr_hz = c0 / ((1.55 if wavelength is None else wavelength) * 1e-6)**2 * fsr * 1e-6
+        fsr_hz = c0 / ((1.55 if wavelength is None else wavelength) * 1e-6) ** 2 * fsr * 1e-6
     unbalance_length_m = c0 / (fsr_hz * group_index)
     return unbalance_length_m * 1e6
+
 
 @gf.cell
 def mzi(
@@ -77,7 +81,7 @@ def mzi(
         stacks them facing each other and loops the arms round to the right,
         so every port leaves westwards.
     distance : float, optional
-        Center-to-center coupler separation, along x when horizontal and along
+        Center-to-center coupler separation, in microns, along x when horizontal and along
         y when vertical.  ``None`` fits the couplers back to back around
         whatever the arms need when horizontal, and when vertical leaves the
         inner loop just room for a clean U-turn at the route's radius, or for
@@ -104,15 +108,15 @@ def mzi(
         its drawn length beats its own direct join's by exactly the unbalance
         (an arm difference pushed off that by asymmetric couplers warns).
     unbalance_width : float, optional
-        Width the bent arms are drawn at -- the whole arm when horizontal, the
+        Width, in microns, the bent arms are drawn at -- the whole arm when horizontal, the
         unbalance riser alone when vertical -- tapered into over 10 microns
         wherever an arm reaches it at another width.  ``None`` takes the input
         coupler's width.
     heater_width : float, optional
-        Width of a metal2 strip run the length of each arm.  ``None`` draws no
+        Width, in microns, of a metal2 strip run the length of each arm.  ``None`` draws no
         heater; anything but a scalar raises ``NotImplementedError``.
     heater_offset : float
-        Clearance from the waveguide centerline to the near edge of that strip.
+        Clearance, in microns, from the waveguide centerline to the near edge of that strip.
         The strip sits on the side of its arm away from the other arm -- outward,
         but inward on a vertical inner loop, where it rides the inside of the
         U-turn and a ``heater_offset + heater_width`` past that turn's tightest
@@ -146,14 +150,24 @@ def mzi(
     if heater_width is not None:
         if not np.isscalar(heater_width):
             raise NotImplementedError("Only a scalar heater_width (strip width) is implemented")
-        heater_cs = gf.CrossSection(sections=(gf.Section(
-            width=heater_width, offset=heater_offset + heater_width/2,
-            layer=Layers.metal2, port_names=("o1", "o2")),))
+        heater_cs = gf.CrossSection(
+            sections=(
+                gf.Section(
+                    width=heater_width,
+                    offset=heater_offset + heater_width / 2,
+                    layer=Layers.metal2,
+                    port_names=("o1", "o2"),
+                ),
+            )
+        )
 
     # A scalar unbalance goes on one arm and 0 on the other, so both still bend.
     if unbalance_length is None or np.isscalar(unbalance_length):
-        unbalance_length = (None, None) if unbalance_length is None else (
-            max(unbalance_length, 0), max(-unbalance_length, 0))
+        unbalance_length = (
+            (None, None)
+            if unbalance_length is None
+            else (max(unbalance_length, 0), max(-unbalance_length, 0))
+        )
 
     bent = [u is not None for u in unbalance_length]  # arms that turn off the axis
     one_arm = arrangement == "horizontal-1arm"
@@ -189,11 +203,13 @@ def mzi(
 
     # The arms turn out of their couplers at the radius `connect` routes them at.
     radius = bend_kwargs["radius"] = (
-        bend_kwargs.get("radius") or _baked_radius(bend_kwargs.get("bend")) or 100)
+        bend_kwargs.get("radius") or _baked_radius(bend_kwargs.get("bend")) or 100
+    )
     turn = dict(bend_kwargs, bend=bend_kwargs.get("bend") or radius, radius=radius)
     turn = {k: turn[k] for k in ("bend", "radius", "cross_section") if k in turn}
 
     if arrangement in ("horizontal", "horizontal-1arm"):
+
         def leave(p, i, j, angle=90, **kw):
             """Turn an arm out of its coupler: off the axis when it is bent."""
             if bent[i]:
@@ -206,10 +222,10 @@ def mzi(
             reach1 = max(leave(c1.ports[n], i, 0).center[0] for i, n in enumerate(arms1))
             reach2 = max(-leave(c2.ports[n], i, 1).center[0] for i, n in enumerate(arms2))
             over = 2 * Port().bend_north(**turn).center[0] if any(bent) else 0
-            distance = reach1 + reach2 + over + 2*unbalance_taper + 10
+            distance = reach1 + reach2 + over + 2 * unbalance_taper + 10
 
-        c1 = c1.move((-distance/2, 0))
-        c2 = c2.move((distance/2, 0))
+        c1 = c1.move((-distance / 2, 0))
+        c2 = c2.move((distance / 2, 0))
 
         pairs = [[c1.ports[a], c2.ports[b]] for a, b in zip(arms1, arms2)]
         base = [[get_pathlength(p) for p in pair] for pair in pairs]
@@ -220,7 +236,9 @@ def mzi(
             ends, anchors = [], []
             for j, p in enumerate(pairs[i]):
                 if bent[i]:
-                    p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=component)
+                    p = p.extend(
+                        unbalance_taper, new_width=unbalance_width, add_to_component=component
+                    )
                 p = leave(p, i, j, angle, add_to_component=component)
                 anchors.append(p)  # a heater rides the arm from here on
                 ends.append(p.extend(riser, add_to_component=component) if riser else p)
@@ -233,7 +251,8 @@ def mzi(
                 warnings.simplefilter("ignore")
                 route = connect(*ends, **bend_kwargs)
             return float(route.info["length"]) + sum(
-                get_pathlength(q) - b for q, b in zip(ends, base[i]))
+                get_pathlength(q) - b for q, b in zip(ends, base[i])
+            )
 
         heat = [[], []]
         for i, u in enumerate(unbalance_length):
@@ -241,8 +260,8 @@ def mzi(
             if bent[i] and (one_arm or not bent[1 - i]):
                 if u < 0:
                     raise ValueError(
-                        f"mzi: a solved {arrangement} unbalance_length entry must be >= 0, "
-                        f"got {u}")
+                        f"mzi: a solved {arrangement} unbalance_length entry must be >= 0, got {u}"
+                    )
                 # Riser room above the 90 deg turnouts' excess, else bisect the tilt.
                 target = (arm_length(i) if one_arm else arm_length(1 - i, 90)) + u
                 over = arm_length(i, 90)
@@ -260,7 +279,9 @@ def mzi(
                         warnings.warn(
                             f"mzi: {arrangement} unbalance misses its target "
                             f"by {err:+.4f} um (the arm's port bends set a "
-                            f"floor on its excess)", stacklevel=2)
+                            f"floor on its excess)",
+                            stacklevel=2,
+                        )
                     risers[i] = 0
             pairs[i], heat[i] = excursion(i, angle, risers[i], component=c)
     elif arrangement == "vertical":
@@ -269,12 +290,12 @@ def mzi(
             # Room for the inner U-turn at the route's own radius, or for inner heater contacts.
             half = radius
             if heater_cs is not None:
-                half = max(half, heater_offset + heater_width/2 + contact_radius)
+                half = max(half, heater_offset + heater_width / 2 + contact_radius)
             top, bottom = (p.bend_east(**turn) for p in (c1.ports[arms1[1]], c2.ports[arms2[1]]))
             distance = 2 * half + 10 - (top.center[1] - bottom.center[1])
 
-        c1 = c1.move((0, distance/2))
-        c2 = c2.move((0, -distance/2))
+        c1 = c1.move((0, distance / 2))
+        c2 = c2.move((0, -distance / 2))
 
         pairs = [[c1.ports[a], c2.ports[b]] for a, b in zip(arms1, arms2)]
         base = [[get_pathlength(p) for p in pair] for pair in pairs]
@@ -292,12 +313,13 @@ def mzi(
             raise ValueError(
                 f"mzi: a vertical mzi nests its lower arm inside the upper one, so the upper "
                 f"arm must be at least {2 * ddy:.3f} um longer; got "
-                f"unbalance_length={unbalance_length}")
+                f"unbalance_length={unbalance_length}"
+            )
 
         for i, (p1, p2) in enumerate(pairs):
             for j, p in enumerate((p1, p2)):
                 if i == 1:
-                    p = p.extend(ddy/2, add_to_component=c)
+                    p = p.extend(ddy / 2, add_to_component=c)
                 p = p.extend(unbalance_taper, new_width=unbalance_width, add_to_component=c)
                 p = p.extend(risers[i], add_to_component=c)
                 p = p.extend(unbalance_taper, new_width=coupler_width, add_to_component=c)
@@ -307,9 +329,13 @@ def mzi(
     arm_lengths = []
     for i, (p1, p2) in enumerate(pairs):
         route = connect(p1, p2, add_to_component=c, **bend_kwargs)
-        arm_lengths.append(float(route.info["length"])
-                           + get_pathlength(p1) - base[i][0]
-                           + get_pathlength(p2) - base[i][1])
+        arm_lengths.append(
+            float(route.info["length"])
+            + get_pathlength(p1)
+            - base[i][0]
+            + get_pathlength(p2)
+            - base[i][1]
+        )
 
         if heater_cs is not None:
             # The strip is extruded along the arm's own centerline, riser to riser.
@@ -332,16 +358,20 @@ def mzi(
                     raise ValueError(
                         f"mzi: a vertical inner heater rides the inside of the U-turn, so "
                         f"heater_offset + heater_width must stay within its tightest radius, "
-                        f"{tightest:.3f} um; got {heater_offset + heater_width:g}")
-            strip = c.add_ref(gf.path.extrude(
-                path, cross_section=heater_cs.mirror() if side > 0
-                else heater_cs))
+                        f"{tightest:.3f} um; got {heater_offset + heater_width:g}"
+                    )
+            strip = c.add_ref(
+                gf.path.extrude(path, cross_section=heater_cs.mirror() if side > 0 else heater_cs)
+            )
 
             # Each end peels 90 deg away from the waveguide to its contact.
-            for j, peel in enumerate((-side*90, side*90)):
-                c.add_port(f"e{2*i + j + 1}", port=strip.ports[j]
-                           .bend_by(peel, bend=contact_radius, add_to_component=c)
-                           .copy(port_type="electrical"))
+            for j, peel in enumerate((-side * 90, side * 90)):
+                c.add_port(
+                    f"e{2 * i + j + 1}",
+                    port=strip.ports[j]
+                    .bend_by(peel, bend=contact_radius, add_to_component=c)
+                    .copy(port_type="electrical"),
+                )
 
     # An unbalance is exact against its own arm's join; asymmetric couplers shift it.
     if one_arm and bent.count(True) == 1:
@@ -350,7 +380,9 @@ def mzi(
         if abs(err) > 0.01:
             warnings.warn(
                 f"mzi: horizontal-1arm arm difference is {err:+.3f} um off "
-                "the requested unbalance (asymmetric couplers)", stacklevel=2)
+                "the requested unbalance (asymmetric couplers)",
+                stacklevel=2,
+            )
 
     c.info["arm_lengths"] = arm_lengths
 
@@ -359,7 +391,8 @@ def mzi(
     for k, p in enumerate(outer):
         c.add_port(f"o{k + 1}", port=p)
     aliases = ([("ll", 0), ("ul", 1)] if len(outer1) == 2 else []) + (
-        [("ur", len(outer) - 2), ("lr", len(outer) - 1)] if len(outer2) == 2 else [])
+        [("ur", len(outer) - 2), ("lr", len(outer) - 1)] if len(outer2) == 2 else []
+    )
     if arrangement == "vertical":
         aliases = []  # every port leaves west, so there are no corners to name
     for alias, k in aliases:

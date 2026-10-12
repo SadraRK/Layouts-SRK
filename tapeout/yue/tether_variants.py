@@ -20,10 +20,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from tapeout.yue.extract_layer2_gdsfactory import read_layer_polygons
 
-
-DEFAULT_SOURCE_GDS = (
-    Path(__file__).resolve().parents[2] / "gds" / "tether_variants.gds"
-)
+DEFAULT_SOURCE_GDS = Path(__file__).resolve().parents[2] / "gds" / "tether_variants.gds"
 DEFAULT_LAYER = (2, 0)
 PORT_WIDTH = 0.2
 DEFAULT_CONNECTION_TAPER_LENGTH = 10.0
@@ -73,9 +70,7 @@ def _tether_variant(
     if connection_taper_length < 0:
         raise ValueError("connection_taper_length must be non-negative")
     if connection_width < PORT_WIDTH and connection_taper_length == 0:
-        raise ValueError(
-            "connection_taper_length must be positive for a narrower connection"
-        )
+        raise ValueError("connection_taper_length must be positive for a narrower connection")
 
     _cell_name, polygons = read_layer_polygons(source_gds, layer_number=2)
     if len(polygons) != 4:
@@ -90,15 +85,12 @@ def _tether_variant(
     x_port = max(x for x, _y in source_points)
     endface_y = [y for x, y in source_points if x == x_port]
     if len(endface_y) != 2:
-        raise ValueError(
-            f"Variant {variant} does not have the expected two-point right endface"
-        )
+        raise ValueError(f"Variant {variant} does not have the expected two-point right endface")
     y_port = (min(endface_y) + max(endface_y)) / 2
     measured_width = max(endface_y) - min(endface_y)
     if abs(measured_width - PORT_WIDTH) > 1e-6:
         raise ValueError(
-            f"Variant {variant} endface width is {measured_width:g} um, "
-            f"expected {PORT_WIDTH:g} um"
+            f"Variant {variant} endface width is {measured_width:g} um, expected {PORT_WIDTH:g} um"
         )
 
     # Scale the far pad rigidly about the pad's own center so tilted features
@@ -114,21 +106,13 @@ def _tether_variant(
     def normalized_distance(x: float) -> float:
         return (x_port - x) / tether_length
 
-    pad_points = [
-        (x, y)
-        for x, y in source_points
-        if normalized_distance(x) >= pad_start
-    ]
+    pad_points = [(x, y) for x, y in source_points if normalized_distance(x) >= pad_start]
     if not pad_points:
         raise ValueError(f"Could not identify the far pad of variant {variant}")
 
     # Bounding-box center is stable for asymmetric and forked pad polygons.
-    pad_center_x = (
-        min(x for x, _y in pad_points) + max(x for x, _y in pad_points)
-    ) / 2
-    pad_center_y = (
-        min(y for _x, y in pad_points) + max(y for _x, y in pad_points)
-    ) / 2
+    pad_center_x = (min(x for x, _y in pad_points) + max(x for x, _y in pad_points)) / 2
+    pad_center_y = (min(y for _x, y in pad_points) + max(y for _x, y in pad_points)) / 2
 
     blend_length = min(
         connection_taper_length,
@@ -142,11 +126,7 @@ def _tether_variant(
         # exact requested width. Smoothstep gives zero slope at both ends of
         # the blend and rejoins the untouched source outline tangentially.
         distance_from_port = x_port - x
-        if (
-            connection_width < PORT_WIDTH
-            and blend_length > 0
-            and distance_from_port < blend_length
-        ):
+        if connection_width < PORT_WIDTH and blend_length > 0 and distance_from_port < blend_length:
             u = max(0.0, min(1.0, distance_from_port / blend_length))
             neck_weight = u * u * (3.0 - 2.0 * u)
             local_scale = connection_scale + (1.0 - connection_scale) * neck_weight
@@ -232,8 +212,14 @@ def tether_1(
 ) -> gf.Component:
     """Variant 1: compact, vertically symmetric tether."""
     return _tether_variant(
-        1, layer, source_gds, length_scale, width_scale, pad_scale,
-        connection_width, connection_taper_length,
+        1,
+        layer,
+        source_gds,
+        length_scale,
+        width_scale,
+        pad_scale,
+        connection_width,
+        connection_taper_length,
     )
 
 
@@ -249,8 +235,14 @@ def tether_2(
 ) -> gf.Component:
     """Variant 2: split/forked tether."""
     return _tether_variant(
-        2, layer, source_gds, length_scale, width_scale, pad_scale,
-        connection_width, connection_taper_length,
+        2,
+        layer,
+        source_gds,
+        length_scale,
+        width_scale,
+        pad_scale,
+        connection_width,
+        connection_taper_length,
     )
 
 
@@ -266,8 +258,14 @@ def tether_3(
 ) -> gf.Component:
     """Variant 3: broad curved single-arm tether."""
     return _tether_variant(
-        3, layer, source_gds, length_scale, width_scale, pad_scale,
-        connection_width, connection_taper_length,
+        3,
+        layer,
+        source_gds,
+        length_scale,
+        width_scale,
+        pad_scale,
+        connection_width,
+        connection_taper_length,
     )
 
 
@@ -283,8 +281,14 @@ def tether_4(
 ) -> gf.Component:
     """Variant 4: narrow curved single-arm tether."""
     return _tether_variant(
-        4, layer, source_gds, length_scale, width_scale, pad_scale,
-        connection_width, connection_taper_length,
+        4,
+        layer,
+        source_gds,
+        length_scale,
+        width_scale,
+        pad_scale,
+        connection_width,
+        connection_taper_length,
     )
 
 
@@ -334,10 +338,10 @@ def add_tether_connected(
 
 
 __all__ = [
+    "TETHER_FACTORIES",
+    "add_tether_connected",
     "tether_1",
     "tether_2",
     "tether_3",
     "tether_4",
-    "add_tether_connected",
-    "TETHER_FACTORIES",
 ]

@@ -5,9 +5,9 @@ Periodic-poling electrodes for PPLN.
 range of x at a constant, chirped or interpolated period (or an adaptive-poling box),
 and `ppln_electrode_2layer` stacks two such trains half a period apart.
 """
-import numpy as np
 
 import gdsfactory as gf
+import numpy as np
 from gdsfactory import logger
 
 from layout.core.layers import Layers
@@ -16,9 +16,8 @@ from layout.core.text import text
 pad_size_default = (150, 75)
 pad_offset_default = (0, -15)
 
-def ppln_electrode_2layer(
-    **kwargs
-):
+
+def ppln_electrode_2layer(**kwargs):
     r"""Two-layer poling electrode: `ppln_electrode` drawn twice, the top layer shifted
     by half a period.
 
@@ -33,27 +32,28 @@ def ppln_electrode_2layer(
     """
     c = gf.Component()
 
-    pad_offset_x = kwargs.pop(
-        "pad_offset_x",
-        kwargs.get("pad_size", pad_size_default)[0] / 2 + 10
-    )
+    pad_offset_x = kwargs.pop("pad_offset_x", kwargs.get("pad_size", pad_size_default)[0] / 2 + 10)
     base_pad_offset_y = kwargs.get("pad_offset", pad_offset_default)[1]
     base_name = kwargs.get("name", "")
 
-    kwargs.update({
-        "pad_offset": (pad_offset_x, base_pad_offset_y),
-        "layer": Layers.poleelectrode,
-        "shift_label": False,
-        "name": base_name + "_bot",
-    })
+    kwargs.update(
+        {
+            "pad_offset": (pad_offset_x, base_pad_offset_y),
+            "layer": Layers.poleelectrode,
+            "shift_label": False,
+            "name": base_name + "_bot",
+        }
+    )
     c.add_ref(ppln_electrode(**kwargs))
 
-    kwargs.update({
-        "pad_offset": (-pad_offset_x, base_pad_offset_y),
-        "layer": Layers.poleelectrodetop,
-        "electrode_phase": np.pi,
-        "name": base_name + "_top",
-    })
+    kwargs.update(
+        {
+            "pad_offset": (-pad_offset_x, base_pad_offset_y),
+            "layer": Layers.poleelectrodetop,
+            "electrode_phase": np.pi,
+            "name": base_name + "_top",
+        }
+    )
     c.add_ref(ppln_electrode(**kwargs))
 
     return c
@@ -109,7 +109,8 @@ def ppln_electrode(
         Longest an electrode segment may run, in microns, before it splits into more
         to avoid poling issues.
     duty_cycle : float
-        The duty cycle of the electrodes.
+        Fraction of each local period the pin occupies; the pin width is ``duty_cycle``
+        times the period, rounded to 0.01 microns.
     pad_size : (float, float)
         Pad width and height, in microns.
     electrode_support_y : float
@@ -143,7 +144,8 @@ def ppln_electrode(
     if pad_offset[1] > 0:
         raise ValueError(
             f"ppln_electrode: pad_offset[1]={pad_offset[1]:g} lifts each pad {pad_offset[1]:g} um "
-            "off its rail; it must be 0 or negative")
+            "off its rail; it must be 0 or negative"
+        )
     cell_name = "ppln_" + name.replace(" ", "_").replace("\n", "_")
     try:
         cc = gf.Component(name=cell_name)
@@ -171,11 +173,14 @@ def ppln_electrode(
 
     logger.debug(
         "ppln_electrode name={} num_segments={} segment_length={:.4f} total_length={:.4f}",
-        name, num_segments, segment_length, total_length)
+        name,
+        num_segments,
+        segment_length,
+        total_length,
+    )
 
     pad_pad = 2
-    pad_size_window = (pad_size[0] - 2*pad_pad, pad_size[1] - 2*pad_pad)
-
+    pad_size_window = (pad_size[0] - 2 * pad_pad, pad_size[1] - 2 * pad_pad)
 
     def add_pads(c, segment_x, segment_width, apole=False, label_text=None):
         if apole:
@@ -184,15 +189,13 @@ def ppln_electrode(
 
             c.add_ref(
                 gf.components.rectangle(
-                    size=(segment_width, 100),
-                    centered=True,
-                    layer=Layers.apolemarker
+                    size=(segment_width, 100), centered=True, layer=Layers.apolemarker
                 )
             ).move((segment_x, 0))
             c.add_label(
                 (name + "\n" + (label_text or "")).strip(),
                 position=(segment_x, 0),
-                layer=(Layers.apolemarker[0], 1)
+                layer=(Layers.apolemarker[0], 1),
             )
         else:
             _layer = layer
@@ -203,24 +206,26 @@ def ppln_electrode(
             raise ValueError(
                 f"ppln_electrode: a {segment_width:g} um segment leaves its pads off the rail at "
                 f"pad_offset[0]={pad_offset[0]:g} with {pad_size[0]:g} um pads; the segment must "
-                f"be at least {2 * abs(pad_offset[0]) - pad_size[0]:g} um long")
+                f"be at least {2 * abs(pad_offset[0]) - pad_size[0]:g} um long"
+            )
 
         # Handle global electrode geometry that applies to the whole segment.
         for y in [-1, 1]:
             # Add connecting electrode that runs from the start pin to the end pin.
             c.add_ref(
                 gf.components.rectangle(
-                    size=(segment_width, electrode_support_y),
-                    centered=True,
-                    layer=_layer
+                    size=(segment_width, electrode_support_y), centered=True, layer=_layer
                 )
             ).move((segment_x, y * (electrode_support_y + outer_gap) / 2))
 
             # Add pads and window
-            pad_position = (segment_x + pad_offset[0], y * (pad_size[1] + 2*electrode_support_y + outer_gap + 2*pad_offset[1]) / 2)
-            c.add_ref(
-                gf.components.rectangle(size=pad_size, centered=True, layer=_layer)
-            ).move(pad_position)
+            pad_position = (
+                segment_x + pad_offset[0],
+                y * (pad_size[1] + 2 * electrode_support_y + outer_gap + 2 * pad_offset[1]) / 2,
+            )
+            c.add_ref(gf.components.rectangle(size=pad_size, centered=True, layer=_layer)).move(
+                pad_position
+            )
             c.add_ref(
                 gf.components.rectangle(size=pad_size_window, centered=True, layer=_window_layer)
             ).move(pad_position)
@@ -228,22 +233,18 @@ def ppln_electrode(
     # The case where we want to adaptively pole.
     if period is None:
         add_pads(
-            cc,
-            np.mean(range_x),
-            np.abs(range_x[1] - range_x[0]),
-            apole=True,
-            label_text=label_text
+            cc, np.mean(range_x), np.abs(range_x[1] - range_x[0]), apole=True, label_text=label_text
         )
 
         return cc
-
 
     # To initialize, we need to know the first pin width.
     data_period = _local_period(period, range_x[0], range_x)
     if data_period <= 0:
         raise ValueError(
             f"ppln_electrode: period={period} is {data_period:g} um at x={range_x[0]:g} um; "
-            "the pin train needs a positive poling period")
+            "the pin train needs a positive poling period"
+        )
 
     # x_shift for phase-shifted PPLN electrodes (2layer PPLN).
     x_shift = electrode_phase / (2 * np.pi) * data_period
@@ -260,41 +261,43 @@ def ppln_electrode(
 
     # Experimental: Add central rectangles that limit poling region
     if center_rect_height > 0:
-        w = data_period*center_rect_duty
+        w = data_period * center_rect_duty
         center_limiter = gf.components.rectangle(
             size=(w, center_rect_height),
             centered=True,
-            layer=layer  # Placed on the same layer as requested
+            layer=layer,  # Placed on the same layer as requested
         )
-        c.add_ref(center_limiter).move((np.round(x, 3)-data_period/2, 0))
+        c.add_ref(center_limiter).move((np.round(x, 3) - data_period / 2, 0))
     else:
         center_limiter = None
 
     while x < range_x[1]:
         # Local period and pin width, read unshifted so both layers see one chirp.
         data_period = _local_period(period, x - x_shift, period_range)
-        pin_width = np.round(duty_cycle * data_period, 2)    # Round to the nearest .01 um = 10 nm
+        pin_width = np.round(duty_cycle * data_period, 2)  # Round to the nearest .01 um = 10 nm
 
         # Create the geometry if it doesn't exist already.
         if pin_width not in pin_dictionary:
-            pin_dictionary[pin_width] = ppln_pins(pin_width, electrode_gap, outer_gap, electrode_tip_aspect, layer)
+            pin_dictionary[pin_width] = ppln_pins(
+                pin_width, electrode_gap, outer_gap, electrode_tip_aspect, layer
+            )
 
         # Add the pin geometry, its phase riding the local period.
         x_pin = x + electrode_phase / (2 * np.pi) * (data_period - first_period)
         c.add_ref(pin_dictionary[pin_width]).move((np.round(x_pin, 3), 0))
         # add central rectangles that limit poling region
         if center_limiter is not None:
-           c.add_ref(center_limiter).move((np.round(x_pin, 3)+data_period/2, 0))
+            c.add_ref(center_limiter).move((np.round(x_pin, 3) + data_period / 2, 0))
         x += data_period
 
         # initialize segment_start
         if segment_start is None:
-            segment_start = x_pin - pin_width/2
+            segment_start = x_pin - pin_width / 2
 
         # End conditions for the current segment
         if x - segment_start - pin_width > segment_length or x >= range_x[1]:
             # Collate variables for the current segment (final position, segment center, etc).
-            segment_end = x_pin + pin_width/2
+            segment_end = x_pin + pin_width / 2
             segment_x = (segment_start + segment_end) / 2
             segment_width = segment_end - segment_start
 
@@ -304,11 +307,11 @@ def ppln_electrode(
             # Label the current segment
             if label_text is None:
                 label_text = name
-            segment_text = (f"segment={i}" if num_segments > 1 else "")
+            segment_text = f"segment={i}" if num_segments > 1 else ""
             c.add_label(
                 (label_text + "\n" + segment_text).strip(),
                 position=(segment_x + pad_offset[0] * shift_label, 0),
-                layer=(layer[0], 1)
+                layer=(layer[0], 1),
             )
             c.add_ref(
                 text(
@@ -316,7 +319,7 @@ def ppln_electrode(
                     size=20,
                     layer=(layer[0], 0),
                 )
-            ).move((segment_x + 10 + pad_offset[0] + pad_size[0]/2, -80))
+            ).move((segment_x + 10 + pad_offset[0] + pad_size[0] / 2, -80))
 
             # Add the current segment to the main component.
             cc.add_ref(c)
@@ -328,13 +331,14 @@ def ppln_electrode(
 
     return cc
 
+
 @gf.cell
 def ppln_pins(
-    pin_width : float = 1,
-    electrode_gap : float = 12.5,
-    outer_gap : float = 64,
-    electrode_tip_aspect : float = 1,
-    layer = Layers.poleelectrode,
+    pin_width: float = 1,
+    electrode_gap: float = 12.5,
+    outer_gap: float = 64,
+    electrode_tip_aspect: float = 1,
+    layer=Layers.poleelectrode,
 ) -> gf.Component:
     r"""One opposing pair of PPLN electrode pins, the building block of `ppln_electrode`.
 
@@ -366,15 +370,9 @@ def ppln_pins(
         )
 
     # Get the arm and arm tip polygons, centered at the origin.
-    arm = gf.components.rectangle(
-        size=(pin_width, pin_length),
-        centered=True,
-        layer=layer
-    )
+    arm = gf.components.rectangle(size=(pin_width, pin_length), centered=True, layer=layer)
     arm_tip = gf.components.ellipse(
-        radii=(pin_width/2, pin_taper/2),
-        angle_resolution=5/electrode_tip_aspect,
-        layer=layer
+        radii=(pin_width / 2, pin_taper / 2), angle_resolution=5 / electrode_tip_aspect, layer=layer
     )
 
     # Add above and below the waveguide.

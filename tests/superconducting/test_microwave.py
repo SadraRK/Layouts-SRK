@@ -1,4 +1,5 @@
-r"""Tests for :mod:`layout.superconducting.microwave`.
+r"""
+Tests for :mod:`layout.superconducting.microwave`.
 
 The Klopfenstein taper is a physical design, not just a shape, so the tests here check
 the model rather than the drawing: the closed-form coplanar impedance at the symmetric
@@ -7,12 +8,11 @@ point, kinetic inductance entering in series with the geometric inductance, the
 its drawn ends sit exactly one ripple inside the design impedances.
 """
 
+import gdsfactory as gf
 import numpy as np
 import pytest
 from scipy.integrate import quad
 from scipy.special import i1
-
-import gdsfactory as gf
 
 from layout.core.layers import Layers
 from layout.superconducting.microwave import (
@@ -24,7 +24,6 @@ from layout.superconducting.microwave import (
     taper_path,
 )
 from tests.helpers import assert_valid_component, column, merged_region, mid_gap_offsets
-
 
 LIGHT_SPEED = 299792458.0
 
@@ -49,7 +48,7 @@ class TestCoplanarImpedance:
     def test_hits_the_closed_form_at_the_symmetric_point(self, subtests):
         r"""At :math:`k^2 = 1/2` the elliptic ratio is one: :math:`Z = 30\pi/\sqrt{\epsilon_e}`."""
         gap = 3.0
-        width = 2 * gap / (np.sqrt(2) - 1)     # k = width/(width + 2*gap) = 1/sqrt(2)
+        width = 2 * gap / (np.sqrt(2) - 1)  # k = width/(width + 2*gap) = 1/sqrt(2)
 
         for permittivity in (1.0, 4.0, 11.7):
             with subtests.test(permittivity=permittivity):
@@ -92,10 +91,10 @@ class TestCoplanarImpedance:
 
         with subtests.test("the lumped model reproduces the returned impedance"):
             for sheet_inductance in (0, 5e-12, 17e-12, 200e-12):
-                kinetic = sheet_inductance / (width * 1e-6)      # width is in microns
-                assert cpw_impedance(
-                    width, gap, permittivity, sheet_inductance
-                ) == pytest.approx(np.sqrt((inductance + kinetic) / capacitance), rel=1e-12)
+                kinetic = sheet_inductance / (width * 1e-6)  # width is in microns
+                assert cpw_impedance(width, gap, permittivity, sheet_inductance) == pytest.approx(
+                    np.sqrt((inductance + kinetic) / capacitance), rel=1e-12
+                )
 
         with subtests.test("the kinetic term scales inversely with width"):
             # Same geometry, so the same L_g and C; only L_s/w differs between the two.
@@ -118,6 +117,7 @@ class TestPhiSeries:
     @staticmethod
     def _quadrature(u, a):
         r""":math:`\int_0^u I_1(A\sqrt{1-y^2})/(A\sqrt{1-y^2})\,dy` by direct quadrature."""
+
         def integrand(y):
             argument = a * np.sqrt(1 - y**2)
             return 0.5 if argument == 0 else i1(argument) / argument
@@ -176,7 +176,7 @@ class TestKlopfensteinProfile:
 
         with subtests.test("and the drawn width span grows as the ripple tightens"):
             assert np.all(np.diff(widths) > 0)
-            assert widths[-1] < 50 - 2.5             # still inside the design endpoints
+            assert widths[-1] < 50 - 2.5  # still inside the design endpoints
 
     def test_a_ripple_above_the_total_mismatch_is_refused(self, subtests):
         r"""``reflection`` must stay below :math:`|\ln(Z_2/Z_1)|/2`, the whole match."""
@@ -196,8 +196,12 @@ class TestKlopfensteinProfile:
         npoints, pad, transition_length = 401, (300.0, 200.0), 100.0
         ground = (1.0, 150.0)
         x, w, g, gp = klopfenstein_widths(
-            length=4500, ground=ground, pad=pad, transition_length=transition_length,
-            pad_gap=100, npoints=npoints,
+            length=4500,
+            ground=ground,
+            pad=pad,
+            transition_length=transition_length,
+            pad_gap=100,
+            npoints=npoints,
         )
 
         with subtests.test("x spans the taper, the transition and the pad"):
@@ -221,20 +225,20 @@ class TestKlopfensteinProfile:
             )
 
         with subtests.test("and then holds level through the transition and pad"):
-            assert np.ptp(g[npoints - 1:]) == 0
+            assert np.ptp(g[npoints - 1 :]) == 0
 
         with subtests.test("the gap is constant along the taper proper"):
             assert np.ptp(gp[:npoints]) == 0
 
         with subtests.test("and opens monotonically to pad_gap over the transition"):
-            assert np.all(np.diff(gp[npoints - 1:]) >= 0)
+            assert np.all(np.diff(gp[npoints - 1 :]) >= 0)
             assert gp[-1] == pytest.approx(100)
 
-    def test_the_pad_is_reached_by_a_smoothstep_not_a_ramp(self, subtests):
+    def test_the_pad_is_reached_by_a_smoothstep(self, subtests):
         """Width and gap ease in and out of the transition, so the pad joins without a corner."""
         npoints = 401
         x, w, _, gp = klopfenstein_widths(npoints=npoints, transition_length=100, pad_gap=100)
-        transition = slice(npoints - 1, len(x) - 1)   # taper end through the last drawn step
+        transition = slice(npoints - 1, len(x) - 1)  # taper end through the last drawn step
 
         for name, profile in (("width", w), ("gap", gp)):
             steps = np.diff(profile[transition])
@@ -255,7 +259,7 @@ class TestKlopfensteinProfile:
         x, w, g, gp = klopfenstein_widths(npoints=npoints, transition_length=0, pad_gap=100)
         assert x.shape == w.shape == g.shape == gp.shape == (npoints,)
         assert x[-1] == pytest.approx(4500)
-        assert np.ptp(gp) == 0                      # the pad is gone, so pad_gap never arrives
+        assert np.ptp(gp) == 0  # the pad is gone, so pad_gap never arrives
 
 
 class TestTaperPath:
@@ -298,15 +302,27 @@ class TestWireCrossSection:
 
     def test_get_wire_crosssection(self, subtests):
         for wire_width, ground_width, ground_gap in ((0.2, 1, 11), (0.5, 15, 11.7), (1.0, 2, 20)):
-            c = gf.path.extrude(gf.path.straight(length=20), cross_section=get_wire_crosssection(
-                wire_width, ground_width, ground_gap, wg_width=1))
+            c = gf.path.extrude(
+                gf.path.straight(length=20),
+                cross_section=get_wire_crosssection(
+                    wire_width, ground_width, ground_gap, wg_width=1
+                ),
+            )
             case = dict(wire_width=wire_width, ground_width=ground_width, ground_gap=ground_gap)
 
             with subtests.test("the grounds open ground_gap around the wire", **case):
                 edge = ground_gap / 2
-                assert np.ravel(column(merged_region(c, Layers.metal1), 10)) == pytest.approx([
-                    -edge - ground_width, -edge, -wire_width / 2, wire_width / 2,
-                    edge, edge + ground_width], abs=1e-3)
+                assert np.ravel(column(merged_region(c, Layers.metal1), 10)) == pytest.approx(
+                    [
+                        -edge - ground_width,
+                        -edge,
+                        -wire_width / 2,
+                        wire_width / 2,
+                        edge,
+                        edge + ground_width,
+                    ],
+                    abs=1e-3,
+                )
 
             with subtests.test("each guide runs down the middle of its gap", **case):
                 assert mid_gap_offsets(c, 10) == pytest.approx([0.0, 0.0], abs=1e-3)
@@ -343,9 +359,7 @@ class TestKlopfensteinTaper:
             (2000, 250, (700, 200)),
         ]:
             with subtests.test(length=length):
-                c = klopfenstein_taper(
-                    length=length, transition_length=transition_length, pad=pad
-                )
+                c = klopfenstein_taper(length=length, transition_length=transition_length, pad=pad)
                 x = klopfenstein_widths(
                     length=length, transition_length=transition_length, pad=pad
                 )[0]
@@ -390,9 +404,7 @@ class TestKlopfensteinTaper:
                     assert drawn[:npoints] == pytest.approx(expected[:npoints], abs=1e-12)
 
         with subtests.test("but the gap does"):
-            assert klopfenstein_widths(gap=20)[1][:npoints] != pytest.approx(
-                reference[1][:npoints]
-            )
+            assert klopfenstein_widths(gap=20)[1][:npoints] != pytest.approx(reference[1][:npoints])
 
     def test_a_falling_width_is_refused(self, subtests):
         """``np.interp`` needs a rising width, so a descending taper must raise, not clamp.

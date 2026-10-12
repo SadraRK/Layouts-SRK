@@ -1,17 +1,17 @@
 """
 Exact-length coiled delay waveguide (see :func:`coiled`).
 """
-import hashlib
-from functools import partial
-from typing import Callable
 
-import numpy as np
+import hashlib
+from collections.abc import Callable
+from functools import partial
 
 import gdsfactory as gf
+import numpy as np
 
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
-from layout.core.routing import bend_euler, _segments_to_path
+from layout.core.routing import _segments_to_path, bend_euler
 
 
 @gf.cell
@@ -36,8 +36,7 @@ def _coiled(
     """
     g, s = arm_gap, arm_spacing
     if turn_side not in ("left", "right"):
-        raise ValueError(
-            f"coiled: turn_side must be 'left' or 'right', got {turn_side!r}")
+        raise ValueError(f"coiled: turn_side must be 'left' or 'right', got {turn_side!r}")
 
     # The bends come from connect()'s segments-to-path machinery; *bend* selects the flavor.
     fn = bend.func if isinstance(bend, partial) else bend
@@ -47,8 +46,8 @@ def _coiled(
         to_path = _segments_to_path
     else:
         raise ValueError(
-            "coiled: bend must be bend_euler or bend_circular from "
-            "layout.core.routing")
+            "coiled: bend must be bend_euler or bend_circular from layout.core.routing"
+        )
 
     # The innermost coil's bends: a 270-90 turnback at one end, a 180 across arm_gap at the other.
     bend180 = to_path([("arc", 90, g / 2)] * 2)
@@ -58,15 +57,17 @@ def _coiled(
     if r2 <= 0:
         raise ValueError(
             f"coiled: arm_gap={g:g} is too small for arm_spacing={s:g} with "
-            f"this bend (turnback radius {r1:.1f} <= arm_spacing)")
+            f"this bend (turnback radius {r1:.1f} <= arm_spacing)"
+        )
     turn = to_path([("arc", -90, r1)] * 3 + [("arc", 90, r2)])
     ex = float(np.asarray(turn.points)[-1][0])  # turnback end, west of the chord
     coil_length = turn.length() + bend180.length()
 
     # Uneven strand counts put both ports on one end; the parity picks which.
     far = bool(same_side) and (same_side > 0) != (turn_side == "right")
-    pair = lambda n: ((n, n) if not same_side
-                      else ((n, n + 1) if (n % 2 == 0) != far else (n + 1, n)))
+    pair = lambda n: (
+        (n, n) if not same_side else ((n, n + 1) if (n % 2 == 0) != far else (n + 1, n))
+    )
 
     # Ports at +-arm_length/2, or at the arm ends for same_side.
     lead, m = (0.0, 3) if same_side else (arm_length, 2)
@@ -77,31 +78,28 @@ def _coiled(
     while Ls > arm_length:
         n += 1
         k1, k2 = pair(n)
-        strand_est = rho * np.pi * ((k1 + k2) * g / 2
-                                    + s * (k1 * (k1 + 1) + k2 * (k2 + 1)) / 2)
+        strand_est = rho * np.pi * ((k1 + k2) * g / 2 + s * (k1 * (k1 + 1) + k2 * (k2 + 1)) / 2)
         prev = Ls
-        Ls = (length - lead - ex
-              - coil_length - strand_est) / (k1 + k2 + m)
+        Ls = (length - lead - ex - coil_length - strand_est) / (k1 + k2 + m)
     if n > 1 and prev - arm_length <= arm_length - Ls:
         # Longer-than-target arms fit closer.
         n -= 1
         k1, k2 = pair(n)
 
     # The strand bends: entry strand inward, exit strand outward, alternating ends.
-    entry_bends = [to_path([("arc", -90, g / 2 + k * s)] * 2)
-                   for k in range(k2, 0, -1)]
-    exit_bends = [to_path([("arc", 90, g / 2 + k * s)] * 2)
-                  for k in range(1, k1 + 1)]
+    entry_bends = [to_path([("arc", -90, g / 2 + k * s)] * 2) for k in range(k2, 0, -1)]
+    exit_bends = [to_path([("arc", 90, g / 2 + k * s)] * 2) for k in range(1, k1 + 1)]
 
     # Subtract the bends for the true arm length, then chain bends and arms into one path.
     bend_length = coil_length + sum(p.length() for p in entry_bends + exit_bends)
     Ls = (length - lead - ex - bend_length) / (k1 + k2 + m)
-    C = Ls + ex                                       # innermost, along the edge
+    C = Ls + ex  # innermost, along the edge
     if C <= 0:
         raise ValueError(
             f"coiled: length={length:g} is too short for arm_length="
             f"{arm_length:g} and arm_gap={g:g} (solved arm length {Ls:.1f}); "
-            "reduce arm_length or arm_gap")
+            "reduce arm_length or arm_gap"
+        )
     span = Ls if same_side else arm_length
     Sp = (Ls + span) / 2
     pieces: list = [Sp]
@@ -111,14 +109,14 @@ def _coiled(
     for k, b in zip(range(1, k1 + 1), exit_bends):
         pieces += [b, Ls if k < k1 else Sp]
     # The curves' reach past the arm ends (read before chaining moves the bends).
-    out = max(float(np.asarray(b.points)[:, 0].max())
-              for b in entry_bends + exit_bends + [turn, bend180])
+    out = max(
+        float(np.asarray(b.points)[:, 0].max()) for b in entry_bends + exit_bends + [turn, bend180]
+    )
     path = None
     for piece in pieces:
         if not isinstance(piece, gf.Path):
             # A width callable is sampled at path points: subdivide straights.
-            n_pts = (max(2, int(np.ceil(piece / 20.0)) + 1)
-                     if callable(width) else 2)
+            n_pts = max(2, int(np.ceil(piece / 20.0)) + 1) if callable(width) else 2
             piece = gf.path.straight(length=piece, npoints=n_pts)
         path = piece if path is None else path + piece
     # Arms span x in [0, Ls] with the entry arm at y = 0; its port anchors the built path.
@@ -143,13 +141,12 @@ def _coiled(
 
     # Extrude the path; a callable width is sampled at each point's normalized pathlength.
     if callable(width):
-        section = gf.Section(width=float(width(0.0)), layer=layer,
-                             port_names=("o1", "o2"),
-                             width_function=width)
+        section = gf.Section(
+            width=float(width(0.0)), layer=layer, port_names=("o1", "o2"), width_function=width
+        )
         cross_section = gf.CrossSection(sections=(section,))
     else:
-        cross_section = gf.cross_section.cross_section(
-            width=float(width), layer=layer)
+        cross_section = gf.cross_section.cross_section(width=float(width), layer=layer)
 
     c = gf.Component()
     ref = c.add_ref(gf.path.extrude(path, cross_section=cross_section))
@@ -163,13 +160,18 @@ def _coiled(
 
     # Air cladded version
     if deep_etch:
-        y0, y1 = (float(v) for v in (np.asarray(path.points)[:, 1].min(),
-                                     np.asarray(path.points)[:, 1].max()))
+        y0, y1 = (
+            float(v)
+            for v in (np.asarray(path.points)[:, 1].min(), np.asarray(path.points)[:, 1].max())
+        )
         for etch_layer, pad in ((Layers.wg_doubleetch, 80), (Layers.via, 60)):
-            c.add_ref(gf.components.rectangle(
-                size=(Ls + 2 * out + pad, y1 - y0 + pad), centered=True,
-                layer=etch_layer,
-            )).move((0, (y0 + y1) / 2))
+            c.add_ref(
+                gf.components.rectangle(
+                    size=(Ls + 2 * out + pad, y1 - y0 + pad),
+                    centered=True,
+                    layer=etch_layer,
+                )
+            ).move((0, (y0 + y1) / 2))
     c.info["length"] = float(length)
     c.info["arm_length0"] = float(Ls)
     c.info["n_arms"] = k1 + k2 + 3
@@ -179,7 +181,7 @@ def _coiled(
 def coiled(
     width: "float | Callable",
     length: float,
-    arm_length: float = 16e3,   # Target
+    arm_length: float = 16e3,  # Target
     arm_gap: float = 300,
     arm_spacing: float = 20.0,
     same_side: int = False,
@@ -188,11 +190,11 @@ def coiled(
     bend=bend_euler,
     layer=Layers.wg,
 ) -> gf.Component:
-    """Coiled delay waveguide of exact path length.
+    r"""Coiled delay waveguide of exact path length.
 
     A racetrack double spiral: horizontal arms joined by concentric 180 deg
-    bends (radii ``arm_gap/2 + k*arm_spacing``; euler by default, every turn
-    composed of 90 deg segments).  The
+    bends (radii :math:`g/2 + k s` for *arm_gap* :math:`g` and *arm_spacing* :math:`s`;
+    euler by default, every turn composed of 90 deg segments).  The
     classic center S-bend is replaced by an edge-hugging coil -- a 270 + -90
     deg turnback nested concentrically in one end's curves, and a single 180
     deg bend of diameter ``arm_gap`` at the other end -- so the innermost
@@ -211,7 +213,7 @@ def coiled(
     length : float
         Total path length (microns); stored in ``info["length"]``.
     arm_length : float
-        Target arm length (microns); the ports sit at ``x = +-arm_length/2``
+        Target arm length (microns); the ports sit at :math:`x = \pm L/2` for *arm_length* :math:`L`
         (at the arm ends for *same_side*), with ``o2`` at ``y = 0``.
     arm_gap : float
         Distance (microns) between the two arms of the innermost coil.
@@ -241,8 +243,18 @@ def coiled(
         ``info["n_arms"]``.
     """
     if not callable(width):
-        return _coiled(width, length, arm_length, arm_gap, arm_spacing,
-                       same_side, turn_side, deep_etch, bend, layer)
+        return _coiled(
+            width,
+            length,
+            arm_length,
+            arm_gap,
+            arm_spacing,
+            same_side,
+            turn_side,
+            deep_etch,
+            bend,
+            layer,
+        )
 
     fn = width
 
@@ -256,12 +268,20 @@ def coiled(
             pass
         return np.vectorize(fn, otypes=[float])(t)  # non-vectorized callable
 
-    key = hashlib.sha1(
-        profile(np.linspace(0.0, 1.0, 65)).tobytes()
-    ).hexdigest()[:10]
-    return _coiled(profile, length, arm_length, arm_gap, arm_spacing,
-                   same_side, turn_side, deep_etch, bend, layer,
-                   _width_key=key)
+    key = hashlib.sha1(profile(np.linspace(0.0, 1.0, 65)).tobytes()).hexdigest()[:10]
+    return _coiled(
+        profile,
+        length,
+        arm_length,
+        arm_gap,
+        arm_spacing,
+        same_side,
+        turn_side,
+        deep_etch,
+        bend,
+        layer,
+        _width_key=key,
+    )
 
 
 def width_profile(points) -> Callable:

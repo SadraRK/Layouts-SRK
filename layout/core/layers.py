@@ -7,12 +7,13 @@ carries joins as an alias of it, so the generic name is what ``gf.get_layer_name
 :func:`layer` resolves a name, member or tuple to a plain tuple, and :func:`generate_lyp`
 writes a KLayout ``.lyp`` file of layer colors and names.
 """
-from aenum import extend_enum
 
 import gdsfactory as gf
-from gdsfactory.typings import Layer
-from gdsfactory.technology.layer_views import LayerViews, LayerView
+from aenum import extend_enum
 from gdsfactory.technology.layer_map import LayerMap
+from gdsfactory.technology.layer_views import LayerView, LayerViews
+from gdsfactory.typings import Layer
+
 
 class Layers(LayerMap):
     """The group's process layers, as ``(gdslayer, gdspurpose)`` pairs.
@@ -26,46 +27,47 @@ class Layers(LayerMap):
 
     Resolve a name, member or tuple to a plain tuple with :func:`layer`.
     """
+
     # Chip outlines, labels, and markers.
-    outline:        Layer = (0, 0)
-    label:          Layer = (1, 0) # Fast e-beam layer
-    globalmarker:   Layer = (2, 0) # Pre-written markers
-    patternmarker:  Layer = (3, 0)
-    aligncheck:     Layer = (4, 0)
-    dieetch:        Layer = (5, 0)
-    title:          Layer = (6, 0)
+    outline: Layer = (0, 0)
+    label: Layer = (1, 0)  # Fast e-beam layer
+    globalmarker: Layer = (2, 0)  # Pre-written markers
+    patternmarker: Layer = (3, 0)
+    aligncheck: Layer = (4, 0)
+    dieetch: Layer = (5, 0)
+    title: Layer = (6, 0)
 
     # Waveguide related.
-    wg:             Layer = (10, 0) # Slow e-beam layer
-    wg_doubleetch:  Layer = (11, 0) # Double-etched region
-    grating:        Layer = (12, 0)
-    ring:           Layer = (13, 0)
-    via:            Layer = (14, 0) # Oxide etch
-    mc:             Layer = (15, 0)
-    mc2:            Layer = (16, 0)
-    shield:         Layer = (17, 0)
+    wg: Layer = (10, 0)  # Slow e-beam layer
+    wg_doubleetch: Layer = (11, 0)  # Double-etched region
+    grating: Layer = (12, 0)
+    ring: Layer = (13, 0)
+    via: Layer = (14, 0)  # Oxide etch
+    mc: Layer = (15, 0)
+    mc2: Layer = (16, 0)
+    shield: Layer = (17, 0)
 
     # Metal related.
-    metal1:         Layer = (20, 0)
-    metal2:         Layer = (21, 0)
-    heater:         Layer = (22, 0)
-    metal_remove:   Layer = (23, 0)
+    metal1: Layer = (20, 0)
+    metal2: Layer = (21, 0)
+    heater: Layer = (22, 0)
+    metal_remove: Layer = (23, 0)
 
     # Poling related.
-    polemarker:     Layer = (31, 0)
-    poleelectrode:  Layer = (32, 0)
-    polewindow:     Layer = (33, 0)
+    polemarker: Layer = (31, 0)
+    poleelectrode: Layer = (32, 0)
+    polewindow: Layer = (33, 0)
     poleetchwindow: Layer = (34, 0)
-    poleelectrodetop:   Layer = (35, 0)
+    poleelectrodetop: Layer = (35, 0)
 
     # Adaptive poling variants.
-    apolemarker:    Layer = (41, 0)
+    apolemarker: Layer = (41, 0)
     apoleelectrode: Layer = (42, 0)
-    apolewindow:    Layer = (43, 0)
+    apolewindow: Layer = (43, 0)
 
     # Packaging-related.
-    packaging:      Layer = (50, 0)
-    fiber:          Layer = (51, 0)
+    packaging: Layer = (50, 0)
+    fiber: Layer = (51, 0)
 
 
 #: Generic-PDK layer names that share a GDS number with one of ours, so resolve to the same
@@ -111,7 +113,7 @@ def layer(name):
     try:
         member = getattr(Layers, name)
     except (AttributeError, TypeError):
-        raise KeyError("Unknown layer name {!r}; not an attribute of Layers.".format(name)) from None
+        raise KeyError(f"Unknown layer name {name!r}; not an attribute of Layers.") from None
     return (int(member.layer), int(member.datatype))
 
 
@@ -124,13 +126,7 @@ def generate_lyp(filename="layer_properties.lyp"):
         lv.add_layer_view(
             name=n,
             layer=lay,
-            layer_view=LayerView(
-                layer=lay,
-                color=c,
-                visible=True,
-                name=n,
-                description=d
-            )
+            layer_view=LayerView(layer=lay, color=c, visible=True, name=n, description=d),
         )
 
     # Label layers
@@ -157,13 +153,41 @@ def generate_lyp(filename="layer_properties.lyp"):
     add_layer(layer_views, "metal_remove", Layers.metal_remove, "khaki", "Gold removal")
     # Poling Layers
     add_layer(layer_views, "polemarker", Layers.polemarker, "Cornsilk", "polemarker")
-    add_layer(layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode")
-    add_layer(layer_views, "polewindow", Layers.polewindow, "Bisque", "Windows for Poling electrode")
-    add_layer(layer_views, "poleetchwindow", Layers.poleetchwindow, "NavajoWhite", "Etching windows for Poling electrode")
-    add_layer(layer_views, "poleelectrodetop", Layers.poleelectrodetop, "Wheat", "Top poling electrode (2-layer)")
+    add_layer(
+        layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode"
+    )
+    add_layer(
+        layer_views, "polewindow", Layers.polewindow, "Bisque", "Windows for Poling electrode"
+    )
+    add_layer(
+        layer_views,
+        "poleetchwindow",
+        Layers.poleetchwindow,
+        "NavajoWhite",
+        "Etching windows for Poling electrode",
+    )
+    add_layer(
+        layer_views,
+        "poleelectrodetop",
+        Layers.poleelectrodetop,
+        "Wheat",
+        "Top poling electrode (2-layer)",
+    )
     add_layer(layer_views, "apolemarker", Layers.apolemarker, "Moccasin", "Adaptive-poling marker")
-    add_layer(layer_views, "apoleelectrode", Layers.apoleelectrode, "PeachPuff", "Adaptive-poling electrode")
-    add_layer(layer_views, "apolewindow", Layers.apolewindow, "PapayaWhip", "Windows for adaptive-poling electrode")
+    add_layer(
+        layer_views,
+        "apoleelectrode",
+        Layers.apoleelectrode,
+        "PeachPuff",
+        "Adaptive-poling electrode",
+    )
+    add_layer(
+        layer_views,
+        "apolewindow",
+        Layers.apolewindow,
+        "PapayaWhip",
+        "Windows for adaptive-poling electrode",
+    )
     # Packaging layers
     add_layer(layer_views, "packaging", Layers.packaging, "Silver", "Packaging")
     add_layer(layer_views, "fiber", Layers.fiber, "DarkGray", "Fiber")

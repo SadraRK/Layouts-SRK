@@ -1,4 +1,5 @@
-"""The committed ``.json`` copies must render what their ``.h5`` originals do.
+"""
+The committed ``.json`` copies must render what their ``.h5`` originals do.
 
 ``_read_element`` prefers the ``.h5``, but ``.gitignore`` keeps it out of the repository, so
 the ``.json`` copy is the only form a clone or a wheel carries. A copy left stale by a
@@ -11,7 +12,6 @@ from layout import pdk
 from layout.pdk import photonicspipeline as ppl
 from tests.pdk.conftest import render_element
 
-
 _PAIRS = sorted(p for p in pdk.LIBRARY.rglob("*.h5") if p.with_suffix(".json").exists())
 
 
@@ -19,11 +19,15 @@ def _fingerprint(c):
     """Per-layer polygon count and area, the bbox, and every port's place, width and heading."""
     bb = c.dbbox()
     return (
-        {str(layer): (len(polys), round(sum(abs(float(p.area())) for p in polys), 9))
-         for layer, polys in c.get_polygons().items()},
+        {
+            str(layer): (len(polys), round(sum(abs(float(p.area())) for p in polys), 9))
+            for layer, polys in c.get_polygons().items()
+        },
         tuple(round(float(v), 9) for v in (bb.left, bb.bottom, bb.right, bb.top)),
-        sorted((p.name, *(round(float(v), 6) for v in (*p.center, p.width, p.orientation)))
-               for p in c.ports),
+        sorted(
+            (p.name, *(round(float(v), 6) for v in (*p.center, p.width, p.orientation)))
+            for p in c.ports
+        ),
     )
 
 

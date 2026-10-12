@@ -1,4 +1,6 @@
-"""Tests for layout.core.diagnostics."""
+"""
+Tests for layout.core.diagnostics.
+"""
 
 import pytest
 from kfactory import kdb
@@ -7,7 +9,7 @@ from layout.core.diagnostics import lines_n_gaps
 from layout.core.layers import Layers
 from layout.core.text import text
 
-TOL = 2e-3   # two database units
+TOL = 2e-3  # two database units
 
 
 def _region(c, layer=Layers.wg):
@@ -39,10 +41,7 @@ def _cut_x(c, y, layer=Layers.wg):
 
 def _voids(intervals):
     """The (width, center) of every empty span between consecutive intervals."""
-    return [
-        (b[0] - a[1], (a[1] + b[0]) / 2)
-        for a, b in zip(intervals, intervals[1:])
-    ]
+    return [(b[0] - a[1], (a[1] + b[0]) / 2) for a, b in zip(intervals, intervals[1:])]
 
 
 # A cut well inside the first (longest) Zeno segment, clear of the row labels.
@@ -105,7 +104,7 @@ class TestLinesNGaps:
                 assert len(_voids([iv for iv in cut if iv[0] + iv[1] < 0])) == steps
 
     def test_gap_widens_every_feature(self, subtests):
-        dw, s, steps, gap = 0.02, 3.0, 4, 0.01   # gap <= dw, so features stay contiguous
+        dw, s, steps, gap = 0.02, 3.0, 4, 0.01  # gap <= dw, so features stay contiguous
         c = lines_n_gaps(dw=dw, s=s, length=100.0, steps=steps, gap=gap, padding=2.0)
         cut = _cut_y(c, X_CUT)
 
@@ -124,7 +123,7 @@ class TestLinesNGaps:
             assert _region(c).area() != _region(without).area()
 
     def test_gap_wider_than_dw_isolates_a_reference_feature(self, subtests):
-        dw, s, steps, gap = 0.02, 3.0, 4, 0.05   # gap > dw switches to the isolated-feature layout
+        dw, s, steps, gap = 0.02, 3.0, 4, 0.05  # gap > dw switches to the isolated-feature layout
         c = lines_n_gaps(dw=dw, s=s, length=100.0, steps=steps, gap=gap, padding=2.0)
         cut = _cut_y(c, X_CUT)
         lines = [iv for iv in cut if iv[0] + iv[1] > 0]
@@ -132,27 +131,25 @@ class TestLinesNGaps:
         with subtests.test("each row becomes a pair of dw*i lines"):
             assert len(lines) == 2 * steps
             for i in range(1, steps + 1):
-                for y0, y1 in lines[2 * (i - 1): 2 * i]:
+                for y0, y1 in lines[2 * (i - 1) : 2 * i]:
                     assert y1 - y0 == pytest.approx(dw * i, abs=TOL)
 
         with subtests.test("the pair is split by a gap-wide void on i*s"):
             for i in range(1, steps + 1):
-                low, high = lines[2 * (i - 1): 2 * i]
+                low, high = lines[2 * (i - 1) : 2 * i]
                 assert high[0] - low[1] == pytest.approx(gap, abs=TOL)
                 assert (low[1] + high[0]) / 2 == pytest.approx(i * s, abs=TOL)
 
         with subtests.test("below the axis a gap-wide line sits on every -i*s"):
             isolated = [
-                (y0 + y1) / 2
-                for y0, y1 in cut
-                if y0 + y1 < 0 and abs((y1 - y0) - gap) < TOL
+                (y0 + y1) / 2 for y0, y1 in cut if y0 + y1 < 0 and abs((y1 - y0) - gap) < TOL
             ]
             assert isolated == pytest.approx([-i * s for i in range(steps, 0, -1)], abs=TOL)
 
     def test_zeno_segment_lengths(self, subtests):
         length, s = 100.0, 3.0
         c = lines_n_gaps(dw=0.02, s=s, length=length, steps=4, gap=0.0, padding=2.0)
-        segments = _cut_x(c, s)   # row 1, which carries no label at steps=4
+        segments = _cut_x(c, s)  # row 1, which carries no label at steps=4
 
         with subtests.test("five segments"):
             assert len(segments) == 5
@@ -204,8 +201,9 @@ class TestLinesNGaps:
 
         with subtests.test("the label states the row width with the leading zero dropped"):
             want = sorted(
-                text(text=f"{dw * i:.2f}".removeprefix("0"), size=s,
-                     layer=Layers.wg, justify="left").name
+                text(
+                    text=f"{dw * i:.2f}".removeprefix("0"), size=s, layer=Layers.wg, justify="left"
+                ).name
                 for i in (5, 10)
                 for _ in range(2)
             )
@@ -213,19 +211,25 @@ class TestLinesNGaps:
 
         with subtests.test("a sub-dw gap is spelled out in the label"):
             labeled = lines_n_gaps(dw=dw, s=s, length=100.0, steps=5, gap=0.01, padding=2.0)
-            expected = text(text=f"{dw * 5:.2f} + {0.01:.3f}".removeprefix("0"), size=s,
-                            layer=Layers.wg, justify="left").name
+            expected = text(
+                text=f"{dw * 5:.2f} + {0.01:.3f}".removeprefix("0"),
+                size=s,
+                layer=Layers.wg,
+                justify="left",
+            ).name
             assert {inst.cell.name for inst in labeled.insts} == {expected}
 
         with subtests.test("the isolated-feature layout adds a legend naming the gap"):
             sep = lines_n_gaps(dw=dw, s=s, length=100.0, steps=5, gap=0.05, padding=2.0)
-            legend = text(text=f"{0.05:.2f}=g".removeprefix("0"), size=s,
-                          layer=Layers.wg, justify="left").name
+            legend = text(
+                text=f"{0.05:.2f}=g".removeprefix("0"), size=s, layer=Layers.wg, justify="left"
+            ).name
             assert legend in {inst.cell.name for inst in sep.insts}
 
     def test_layer_is_honored(self, subtests):
-        c = lines_n_gaps(dw=0.02, s=3.0, length=100.0, steps=10, gap=0.0, padding=2.0,
-                         layer=Layers.heater)
+        c = lines_n_gaps(
+            dw=0.02, s=3.0, length=100.0, steps=10, gap=0.0, padding=2.0, layer=Layers.heater
+        )
 
         with subtests.test("geometry lands on the requested layer"):
             assert not _region(c, Layers.heater).is_empty()

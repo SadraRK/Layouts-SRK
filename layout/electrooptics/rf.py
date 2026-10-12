@@ -13,14 +13,16 @@ waveguides pass down the middle of each signal-ground gap -- nothing is drawn at
 they stay at pathlength 0. :func:`get_electrode_length` reads that span back off a built
 electrode.
 """
-import numpy as np
+
 from functools import partial
 
 import gdsfactory as gf
+import numpy as np
 from gdsfactory.cross_section import CrossSectionSpec
 
 from layout.core.layers import Layers
 from layout.core.routing import connect
+
 
 @gf.cell
 def coplanar_segmented_electrode(
@@ -29,7 +31,7 @@ def coplanar_segmented_electrode(
     segment_pitch=50,
     segment_space=5,
     segment_gap=3.7,
-    segment_width=.5,
+    segment_width=0.5,
     layer=Layers.metal1,
 ):
     """One period of a capacitively loaded trace.
@@ -42,33 +44,34 @@ def coplanar_segmented_electrode(
     """
     c = gf.Component()
 
-    x1 = segment_width/2
-    x2 =  (segment_pitch-segment_space)/2
+    x1 = segment_width / 2
+    x2 = (segment_pitch - segment_space) / 2
 
-    y1 = segment_gap/2
+    y1 = segment_gap / 2
     y2 = y1 + segment_width
-    y3 = gap/2
+    y3 = gap / 2
 
-    gap_center =  (width + gap) / 2
+    gap_center = (width + gap) / 2
 
     for m1 in [-1, 1]:
         for m2 in [-1, 1]:
             y = gap_center * m1
             c.add_polygon(
                 [
-                    (x2, y + m2*y1),
-                    (x2, y + m2*y2),
-                    (x1, y + m2*y2),
-                    (x1, y + m2*y3),
-                    (-x1, y + m2*y3),
-                    (-x1, y + m2*y2),
-                    (-x2, y + m2*y2),
-                    (-x2, y + m2*y1),
+                    (x2, y + m2 * y1),
+                    (x2, y + m2 * y2),
+                    (x1, y + m2 * y2),
+                    (x1, y + m2 * y3),
+                    (-x1, y + m2 * y3),
+                    (-x1, y + m2 * y2),
+                    (-x2, y + m2 * y2),
+                    (-x2, y + m2 * y1),
                 ],
-                layer=layer
+                layer=layer,
             )
 
     return c
+
 
 def get_rf_crosssection(
     width=50,
@@ -89,8 +92,7 @@ def get_rf_crosssection(
     gf.CrossSection
         Signal section named ``o1``/``o2``.
     """
-
-    offset = width/2 + gap + ground/2
+    offset = width / 2 + gap + ground / 2
 
     s0 = gf.Section(width=width, offset=0, layer=layer, port_names=("o1", "o2"))
     s1 = gf.Section(width=ground, offset=offset, layer=layer)
@@ -101,12 +103,14 @@ def get_rf_crosssection(
     )
     return cs
 
+
 rf_default = get_rf_crosssection()
+
 
 @gf.cell
 def coplanar_waveguide(
     length,
-    cross_section : CrossSectionSpec = rf_default,
+    cross_section: CrossSectionSpec = rf_default,
     inset=20,
     waveguide_width=2,
 ):
@@ -121,27 +125,27 @@ def coplanar_waveguide(
     c = gf.Component()
     # Center the trace on the origin so the ports below (at +-length/2) lie on the geometry.
     p = gf.path.straight(length=length)
-    c.add_ref(gf.path.extrude(p, cross_section=cross_section)).move((-length/2, 0))
+    c.add_ref(gf.path.extrude(p, cross_section=cross_section)).move((-length / 2, 0))
 
     width = cross_section.sections[0].width
     layer = cross_section.sections[0].layer
     ground_width = cross_section.sections[1].width
-    gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width/2 - ground_width/2)
-    offset = width/2 + gap/2
+    gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width / 2 - ground_width / 2)
+    offset = width / 2 + gap / 2
 
     segments = coplanar_segmented_electrode(width=width, gap=gap, layer=layer)
     pitch = segments.settings["segment_pitch"]
 
-    for x in np.arange(pitch/2, length - pitch/2 + .01, pitch):
-        c.add_ref(segments).move((x - length/2, 0))
+    for x in np.arange(pitch / 2, length - pitch / 2 + 0.01, pitch):
+        c.add_ref(segments).move((x - length / 2, 0))
 
     for x in [0, 1]:
         port = c.add_port(
-            name=f"rf{x+1}",
-            center=(-(2*x-1)*length/2, 0),
+            name=f"rf{x + 1}",
+            center=(-(2 * x - 1) * length / 2, 0),
             cross_section=cross_section,
             width=width,
-            orientation=x*180,
+            orientation=x * 180,
             port_type="electrical",
         )
         # rf1/rf2 terminate the coplanar trace; the wg*/corner ports below stay at pathlength 0.
@@ -150,28 +154,29 @@ def coplanar_waveguide(
     for x in [-1, 1]:
         for y in [-1, 1]:
             c.add_port(
-                name=f"wg{(x+1)//2*2 + (y+1)//2 +1}",
-                center=(x*(length - inset*2)/2, y*offset),
+                name=f"wg{(x + 1) // 2 * 2 + (y + 1) // 2 + 1}",
+                center=(x * (length - inset * 2) / 2, y * offset),
                 width=waveguide_width,
-                orientation=(1 - (x+1)//2)*180,
+                orientation=(1 - (x + 1) // 2) * 180,
                 layer=Layers.wg,
             )
 
     for x, y, label in [
         (-1, -1, "ll"),
-        (-1,  1, "ul"),
-        ( 1, -1, "lr"),
-        ( 1,  1, "ur"),
+        (-1, 1, "ul"),
+        (1, -1, "lr"),
+        (1, 1, "ur"),
     ]:
         c.add_port(
             name=label,
-            center=(x*(length - inset*2)/2, y*offset),
+            center=(x * (length - inset * 2) / 2, y * offset),
             width=waveguide_width,
-            orientation=(1 - (x+1)//2)*180,
+            orientation=(1 - (x + 1) // 2) * 180,
             layer=Layers.wg,
         )
 
     return c
+
 
 @gf.cell
 def coplanar_pads(
@@ -195,8 +200,7 @@ def coplanar_pads(
     """
     if "round" not in style and "square" not in style:
         raise ValueError(
-            f"coplanar_pads: unrecognized style {style!r}; "
-            "it must contain 'round' or 'square'."
+            f"coplanar_pads: unrecognized style {style!r}; it must contain 'round' or 'square'."
         )
 
     cross_section = gf.get_cross_section(cross_section)
@@ -206,31 +210,33 @@ def coplanar_pads(
     layer = cross_section.sections[0].layer
     signal_width = cross_section.sections[0].width
     ground_width = cross_section.sections[1].width
-    signal_gap = cross_section.sections[1].offset - ground_width/2 - signal_width/2
+    signal_gap = cross_section.sections[1].offset - ground_width / 2 - signal_width / 2
 
     # Pads
     if "round" in style:
-        back = -(length/2 + gap)
+        back = -(length / 2 + gap)
         back -= 60
-        g_rad = 10 + 250/2.
+        g_rad = 10 + 250 / 2.0
 
         signal = gf.components.rectangle(size=(150, 100), centered=True, layer=layer)
-        s_round = gf.components.circle(radius=150/2., angle_resolution=10, layer=layer)
+        s_round = gf.components.circle(radius=150 / 2.0, angle_resolution=10, layer=layer)
         g_round = gf.components.circle(radius=g_rad, angle_resolution=10, layer=layer)
         c.add_ref(signal).move((back, 0))
         c.add_ref(s_round).move((back, 50))
         c.add_ref(s_round).move((back, -50))
         # Each ground circle touches the trace's ground edge, clear of the signal.
-        g_y = signal_width/2 + signal_gap + g_rad
+        g_y = signal_width / 2 + signal_gap + g_rad
         c.add_ref(g_round).move((0, g_y))
         c.add_ref(g_round).move((0, -g_y))
 
         signal_connect2 = gf.components.rectangle(size=(100, 100), centered=True, layer=layer)
-        c.add_ref_off_grid(signal_connect2).drotate(45).move((back*.75+15, 0))
+        c.add_ref_off_grid(signal_connect2).drotate(45).move((back * 0.75 + 15, 0))
 
         # Connections
-        signal_connect = gf.components.rectangle(size=(-back, signal_width), centered=True, layer=layer)
-        c.add_ref(signal_connect).move((back/2, 0))
+        signal_connect = gf.components.rectangle(
+            size=(-back, signal_width), centered=True, layer=layer
+        )
+        c.add_ref(signal_connect).move((back / 2, 0))
     if "square" in style:
         signal = gf.components.rectangle(size=(width, width), centered=True, layer=layer)
         g_square = gf.components.rectangle(size=(width, width), centered=True, layer=layer)
@@ -238,51 +244,56 @@ def coplanar_pads(
         c.add_ref(g_square).move((-length, width + gap))
         c.add_ref(g_square).move((-length, -width - gap))
 
-        x = -length+width/2
+        x = -length + width / 2
 
         # Polygon for signal connection
         c.add_polygon(
             [
-                (x, width/2),
-                (-10, signal_width/2),
-                (0, signal_width/2),
-                (0, -signal_width/2),
-                (-10, -signal_width/2),
-                (x, -width/2),
+                (x, width / 2),
+                (-10, signal_width / 2),
+                (0, signal_width / 2),
+                (0, -signal_width / 2),
+                (-10, -signal_width / 2),
+                (x, -width / 2),
             ],
-            layer=layer
+            layer=layer,
         )
 
         # Polygons for ground connections
         for y in [-1, 1]:
             c.add_polygon(
                 [
-                    (x, y*(width/2 + gap)),
-                    (0, y*(signal_width/2 + signal_gap)),
-                    (ground_width/2, y*(signal_width/2 + signal_gap + ground_width/2)),
-                    (x, y*(3*width/2 + gap)),
+                    (x, y * (width / 2 + gap)),
+                    (0, y * (signal_width / 2 + signal_gap)),
+                    (ground_width / 2, y * (signal_width / 2 + signal_gap + ground_width / 2)),
+                    (x, y * (3 * width / 2 + gap)),
                 ],
-                layer=layer
+                layer=layer,
             )
-
 
         if "back" in style:
             back = 50
-            x = -length - width/2
-            y = width/2 + gap + back/2
+            x = -length - width / 2
+            y = width / 2 + gap + back / 2
             p1 = gf.Port(
                 name="back",
                 center=(x, y),
                 width=back,
                 orientation=180,
                 port_type="electrical",
-                layer=layer
+                layer=layer,
             )
 
             p2 = p1.copy(center=(x, -y))
 
-            connect(p1, p2, method="ata", bend=gf.components.bend_circular, radius=gap+back/2, add_to_component=c)
-
+            connect(
+                p1,
+                p2,
+                method="ata",
+                bend=gf.components.bend_circular,
+                radius=gap + back / 2,
+                add_to_component=c,
+            )
 
     c.add_port(
         name="rf1",
@@ -290,10 +301,11 @@ def coplanar_pads(
         width=signal_width,
         orientation=0,
         port_type="electrical",
-        layer=layer
+        layer=layer,
     )
 
     return c
+
 
 @gf.cell
 def coplanar(
@@ -304,7 +316,9 @@ def coplanar(
     waveguide_width=2,
 ):
     """A :func:`coplanar_waveguide` with :func:`coplanar_pads` landed on the ``sides`` asked for, and the waveguide's ports re-exported."""
-    waveguide = coplanar_waveguide(length=length, cross_section=cross_section, waveguide_width=waveguide_width)
+    waveguide = coplanar_waveguide(
+        length=length, cross_section=cross_section, waveguide_width=waveguide_width
+    )
     pads = gf.get_component(partial(pad_spec, cross_section=cross_section))
 
     c = gf.Component()
@@ -312,13 +326,14 @@ def coplanar(
 
     if len(sides) > 0:
         if np.min(sides) < 0:
-            c.add_ref(pads).move((-length/2,0))
+            c.add_ref(pads).move((-length / 2, 0))
         if np.max(sides) > 0:
-            c.add_ref(pads).mirror_x(x=0).move((length/2,0))
+            c.add_ref(pads).mirror_x(x=0).move((length / 2, 0))
 
     c.add_ports(waveguide.ports, prefix="")
 
     return c
+
 
 def get_electrode_length(electrode) -> float:
     """Span of a built :func:`coplanar` electrode, read off the pathlength its ``rf1`` port carries."""

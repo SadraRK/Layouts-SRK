@@ -1,4 +1,6 @@
-"""Tests for layout.resonators.phc."""
+"""
+Tests for layout.resonators.phc.
+"""
 
 from functools import partial
 
@@ -21,8 +23,25 @@ from layout.resonators.phc import (
 from tests.helpers import column, merged_region
 
 #: Holes each class draws at zero perturbation: the sum of its five cell counts.
-_HOLES = {"3": 86, "4": 86, "5": 85, "6": 95, "8": 95, "9": 95, "A": 86, "B": 86, "s1": 86,
-          "s2": 86, "a10": 87, "a11": 87, "a20": 81, "a21": 83, "a31": 88, "a33": 89, "a41": 87}
+_HOLES = {
+    "3": 86,
+    "4": 86,
+    "5": 85,
+    "6": 95,
+    "8": 95,
+    "9": 95,
+    "A": 86,
+    "B": 86,
+    "s1": 86,
+    "s2": 86,
+    "a10": 87,
+    "a11": 87,
+    "a20": 81,
+    "a21": 83,
+    "a31": 88,
+    "a33": 89,
+    "a41": 87,
+}
 
 
 def _holes(c, layer=(1, 0)):
@@ -33,7 +52,7 @@ def _holes(c, layer=(1, 0)):
 
 def _beam_width(c):
     """Drawn width of a cavity's beam, 10 nanometers in from its ``left`` end."""
-    (bottom, top), = column(merged_region(c, (1, 0)), c.ports["left"].center[0] + 0.01)
+    ((bottom, top),) = column(merged_region(c, (1, 0)), c.ports["left"].center[0] + 0.01)
     return top - bottom
 
 
@@ -53,28 +72,42 @@ class TestPhc:
                     phc._index2hex(bad)
 
     def test_get_class_name(self, subtests):
-        with subtests.test("the class is followed by one digit per axis: coupling, dilation, period"):
+        with subtests.test(
+            "the class is followed by one digit per axis: coupling, dilation, period"
+        ):
             assert phc._get_class_name("s1", 1, -1, 2) == "s11F2"
 
     def test_beam(self, subtests):
         for n_d, center in ((4, 4.5), (5, 5)):
-            with subtests.test(f"a uniform crystal sits on its lattice, centered on a {n_d}-cell defect"):
+            with subtests.test(
+                f"a uniform crystal sits on its lattice, centered on a {n_d}-cell defect"
+            ):
                 x, a, h = phc._beam((0, 3, n_d, 3, 0), [0.5] * 5, [0.2] * 5)
                 np.testing.assert_allclose(x, (np.arange(n_d + 6) - center) * 0.5, atol=1e-12)
                 assert set(a) == {0.5} and set(h) == {0.2}
 
-        with subtests.test("the defect blends as 1 - 3x^2 + 2x^3 from its center cell out to the mirror"):
+        with subtests.test(
+            "the defect blends as 1 - 3x^2 + 2x^3 from its center cell out to the mirror"
+        ):
             _, a, _ = phc._beam((0, 1, 7, 1, 0), [0.6, 0.6, 0.33, 0.6, 0.6], [0.3] * 5)
-            np.testing.assert_allclose(a, [0.6, 0.6, 0.53, 0.4, 0.33, 0.4, 0.53, 0.6, 0.6], atol=1e-12)
+            np.testing.assert_allclose(
+                a, [0.6, 0.6, 0.53, 0.4, 0.33, 0.4, 0.53, 0.6, 0.6], atol=1e-12
+            )
 
         with subtests.test("a taper runs linearly from its mirror out to its outermost cell"):
-            _, a, h = phc._beam((3, 1, 1, 1, 0), [0.4, 0.6, 0.6, 0.6, 0.6], [0.1, 0.3, 0.3, 0.3, 0.3])
+            _, a, h = phc._beam(
+                (3, 1, 1, 1, 0), [0.4, 0.6, 0.6, 0.6, 0.6], [0.1, 0.3, 0.3, 0.3, 0.3]
+            )
             np.testing.assert_allclose(a[:3], [0.4, 0.5, 0.6], atol=1e-12)
             np.testing.assert_allclose(h[:3], [0.1, 0.2, 0.3], atol=1e-12)
 
         for n_d in (6, 7):
-            with subtests.test(f"a mirror-symmetric design is symmetric about its {n_d}-cell defect"):
-                x, a, h = phc._beam((2, 3, n_d, 3, 2), [0.4, 0.6, 0.5, 0.6, 0.4], [0.1, 0.3, 0.2, 0.3, 0.1])
+            with subtests.test(
+                f"a mirror-symmetric design is symmetric about its {n_d}-cell defect"
+            ):
+                x, a, h = phc._beam(
+                    (2, 3, n_d, 3, 2), [0.4, 0.6, 0.5, 0.6, 0.4], [0.1, 0.3, 0.2, 0.3, 0.1]
+                )
                 np.testing.assert_allclose(x, -x[::-1], atol=1e-12)
                 np.testing.assert_allclose(h, h[::-1], atol=1e-12)
 
@@ -96,7 +129,9 @@ class TestPhc:
             assert set(_HOLES) == set(phc._DESIGNS)
 
         for k, n in _HOLES.items():
-            with subtests.test(f"class {k} is one guide with its {n} holes cut out, on layer and label_layer only"):
+            with subtests.test(
+                f"class {k} is one guide with its {n} holes cut out, on layer and label_layer only"
+            ):
                 c = get_modified_cavity(k, layer=(2, 1), label_layer=(2, 2))
                 assert merged_region(c, (2, 1)).count() == 1
                 assert len(_holes(c, (2, 1))) == n
@@ -107,19 +142,29 @@ class TestPhc:
                 get_modified_cavity("3", coupling_perturb=-1)
 
         for k, pitch in (("3", 0.6), ("s1", 0.29)):
-            with subtests.test(f"class {k}: coupling p adds p**2 left-mirror holes and leaves the right half"):
-                base, more = _holes(get_modified_cavity(k)), _holes(get_modified_cavity(k, coupling_perturb=2))
+            with subtests.test(
+                f"class {k}: coupling p adds p**2 left-mirror holes and leaves the right half"
+            ):
+                base, more = (
+                    _holes(get_modified_cavity(k)),
+                    _holes(get_modified_cavity(k, coupling_perturb=2)),
+                )
                 assert len(more) - len(base) == 4
                 np.testing.assert_allclose(more[more[:, 0] > 0], base[base[:, 0] > 0], atol=2e-3)
                 assert base[0, 0] - more[0, 0] == pytest.approx(4 * pitch, abs=2e-3)
 
         for k in ("3", "s1", "a10"):
             with subtests.test(f"class {k}: period p scales every hole position by 1 + p/100"):
-                base, scaled = _holes(get_modified_cavity(k)), _holes(get_modified_cavity(k, period_perturb=3))
+                base, scaled = (
+                    _holes(get_modified_cavity(k)),
+                    _holes(get_modified_cavity(k, period_perturb=3)),
+                )
                 np.testing.assert_allclose(scaled[:, 0], 1.03 * base[:, 0], atol=2e-3)
                 np.testing.assert_allclose(scaled[:, 2], base[:, 2], atol=2e-3)
 
-            with subtests.test(f"class {k}: dilation p widens the beam by p * 10 nm and shrinks every hole as much"):
+            with subtests.test(
+                f"class {k}: dilation p widens the beam by p * 10 nm and shrinks every hole as much"
+            ):
                 c0, c1 = get_modified_cavity(k), get_modified_cavity(k, dilation_perturb=-1)
                 np.testing.assert_allclose(_holes(c1)[:, 2], _holes(c0)[:, 2] + 0.01, atol=2e-3)
                 np.testing.assert_allclose(_holes(c1)[:, 0], _holes(c0)[:, 0], atol=2e-3)
@@ -138,14 +183,18 @@ class TestPhc:
 
     def test_make_taper(self, subtests):
         c = make_taper(w_max=0.8, w_min=0.2, length=10)
-        with subtests.test("freespace is the narrow end at -length, waveguide the wide end at zero"):
+        with subtests.test(
+            "freespace is the narrow end at -length, waveguide the wide end at zero"
+        ):
             assert c.ports["freespace"].center == pytest.approx((-10, 0))
             assert c.ports["freespace"].width == pytest.approx(0.2)
             assert c.ports["waveguide"].center == pytest.approx((0, 0))
             assert c.ports["waveguide"].width == pytest.approx(0.8)
 
-        with subtests.test("the width grows quadratically: a quarter of the way up at the midpoint"):
-            (bottom, top), = column(merged_region(c, (1, 0)), -5)
+        with subtests.test(
+            "the width grows quadratically: a quarter of the way up at the midpoint"
+        ):
+            ((bottom, top),) = column(merged_region(c, (1, 0)), -5)
             assert top - bottom == pytest.approx(0.2 + 0.6 / 4, abs=2e-3)
 
         with subtests.test("a nonpositive length is refused"):
@@ -155,7 +204,9 @@ class TestPhc:
     def test_edge_cavity(self, subtests):
         drawn = {}
         for flip in (True, False):
-            with subtests.test(f"flip_cavity={flip}: cavity, taper and bus are one guide from -100 to 30"):
+            with subtests.test(
+                f"flip_cavity={flip}: cavity, taper and bus are one guide from -100 to 30"
+            ):
                 c = edge_cavity(partial(get_modified_cavity, class_name="s1"), flip_cavity=flip)
                 region = merged_region(c, (1, 0))
                 box = region.bbox()
@@ -167,7 +218,9 @@ class TestPhc:
 
         with subtests.test("unflipped, every class tapers out to taper_x=40 as one guide"):
             for k in phc._DESIGNS:
-                c = edge_cavity(partial(get_modified_cavity, class_name=k), flip_cavity=False, taper_x=40)
+                c = edge_cavity(
+                    partial(get_modified_cavity, class_name=k), flip_cavity=False, taper_x=40
+                )
                 region = merged_region(c, (1, 0))
                 assert region.count() == 1, k
                 assert region.bbox().right * 1e-3 == pytest.approx(40, abs=1e-3), k
@@ -187,7 +240,9 @@ class TestPhc:
 
         with subtests.test("cavity_i sits on the dy pitch, centered on the bank"):
             c = cavity_bank(s1, N=3, dy=10, center_markers=False)
-            assert [c.ports[f"cavity_{i}"].center[1] for i in range(3)] == pytest.approx([-10, 0, 10])
+            assert [c.ports[f"cavity_{i}"].center[1] for i in range(3)] == pytest.approx(
+                [-10, 0, 10]
+            )
 
         with subtests.test("the rows sweep the period: hole spans in the ratio 0.99 : 1 : 1.01"):
             h = _holes(cavity_bank(s1, N=3, dy=10, center_markers=False))
@@ -204,7 +259,9 @@ class TestPhc:
                 cavity_bank(N=14)
 
     def test_cavity_resolution_test(self, subtests):
-        with subtests.test("every beam has its holes cut out, 18 gaps of each size under its width"):
+        with subtests.test(
+            "every beam has its holes cut out, 18 gaps of each size under its width"
+        ):
             # A hole as wide as its beam cuts it through: the 0.3 and 0.4 micron beams keep 14 and 19 of 20 sizes.
             assert len(_holes(cavity_resolution_test(), (2, 1))) == 18 * (14 + 19 + 4 * 20)
 
@@ -220,8 +277,12 @@ class TestPhc:
             assert len(_holes(fanout())) == 8 * _HOLES["3"]
 
         # The shifts and classes the phc tapeouts route.
-        for k, shifts in (("3", ((1600, 150), (-2050, 508))), ("4", ((1600, 150), (-2050, 508))),
-                          ("A", ((1600, -50), (-2050, -508))), ("B", ((1600, -50), (-2050, -508)))):
+        for k, shifts in (
+            ("3", ((1600, 150), (-2050, 508))),
+            ("4", ((1600, 150), (-2050, 508))),
+            ("A", ((1600, -50), (-2050, -508))),
+            ("B", ((1600, -50), (-2050, -508))),
+        ):
             with subtests.test(f"class {k}: every cavity gets its own guide out to its coupler"):
                 bank = partial(cavity_bank, cavity_spec=partial(get_modified_cavity, class_name=k))
                 c = fanout(N=8, bank=bank, bank_shift=shifts[0], coupler_shift=shifts[1])
@@ -232,12 +293,14 @@ class TestPhc:
     def test_grating_test(self, subtests):
         with subtests.test("the cavity is one guide with the stems of both gratings"):
             c = grating_test(partial(get_modified_cavity, class_name="3"))
-            guide, = [kdb.Region(p) for p in merged_region(c, (1, 0)).each() if p.holes()]
+            (guide,) = [kdb.Region(p) for p in merged_region(c, (1, 0)).each() if p.holes()]
             assert guide.holes().count() == _HOLES["3"]
             stems = [i.ports["o1"].center for i in c.insts if i.cell.name.startswith("grating")]
             assert len(stems) == 2
             for x, y in stems:
-                tip = kdb.Box(round(x * 1e3) - 2, round(y * 1e3) - 2, round(x * 1e3) + 2, round(y * 1e3) + 2)
+                tip = kdb.Box(
+                    round(x * 1e3) - 2, round(y * 1e3) - 2, round(x * 1e3) + 2, round(y * 1e3) + 2
+                )
                 assert not (guide & kdb.Region(tip)).is_empty()
 
         with subtests.test("cavity=None draws the grating pair alone, labeled with name"):
@@ -249,4 +312,6 @@ class TestPhc:
         with subtests.test("one guide, length plus each taper's 40 um extension end to end"):
             region = merged_region(thru_waveguide(length=4700), (1, 0))
             assert region.count() == 1
-            assert (region.bbox().left * 1e-3, region.bbox().right * 1e-3) == pytest.approx((-2390, 2390))
+            assert (region.bbox().left * 1e-3, region.bbox().right * 1e-3) == pytest.approx(
+                (-2390, 2390)
+            )

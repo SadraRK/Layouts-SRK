@@ -1,4 +1,5 @@
-"""Fixtures for layout.pdk tests: a throwaway PDK library in a tmp dir.
+"""
+Fixtures for layout.pdk tests: a throwaway PDK library in a tmp dir.
 
 Monkeypatches ``layout.pdk.LIBRARY`` so all path helpers resolve into a
 temporary technology folder, letting tests write and read components/elements
@@ -11,7 +12,6 @@ import pytest
 
 from layout import pdk
 from layout.coupling import grating
-
 
 TECH = {
     "__schema__": "layout.pdk.tech/1",

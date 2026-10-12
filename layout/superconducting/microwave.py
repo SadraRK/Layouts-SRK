@@ -5,15 +5,13 @@ Coplanar impedance and Klopfenstein tapers on ``metal1``.
 :func:`klopfenstein_widths` inverts it into the width profile of a matched taper and
 :func:`klopfenstein_taper` draws that profile, signal and ground, into a bond pad.
 """
+
+import gdsfactory as gf
 import numpy as np
 from scipy.special import ellipk
 
-import gdsfactory as gf
-
 from layout.core.layers import Layers
-
 from layout.electrooptics.rf import get_rf_crosssection
-
 
 feed_crosssection = get_rf_crosssection(
     width=160,  # Sized for NbTiN
@@ -67,7 +65,9 @@ def cpw_impedance(width, gap=5, permittivity=11.7, sheet_inductance=17e-12):
     permittivity_eff = (1 + permittivity) / 2
     impedance = 30 * np.pi / np.sqrt(permittivity_eff) * ellipk(1 - k**2) / ellipk(k**2)
     velocity = 299792458.0 / np.sqrt(permittivity_eff)
-    return np.sqrt((impedance / velocity + sheet_inductance / (width * 1e-6)) * impedance * velocity)
+    return np.sqrt(
+        (impedance / velocity + sheet_inductance / (width * 1e-6)) * impedance * velocity
+    )
 
 
 def _phi(u, a, terms=25):
@@ -129,7 +129,8 @@ def klopfenstein_widths(
     if width[1] <= width[0]:
         raise ValueError(
             f"width={width} must run narrow end first; the impedance inversion below "
-            "interpolates on a rising width and clamps flat on a falling one")
+            "interpolates on a rising width and clamps flat on a falling one"
+        )
 
     x = np.linspace(0, length, npoints)
     width_grid = np.linspace(*width, 1000)
@@ -200,8 +201,7 @@ def klopfenstein_taper(
     """
     c = gf.Component()
     x, w, g, gp = klopfenstein_widths(
-        length, width, ground, gap, pad_gap, pad, transition_length, reflection,
-        **impedance_kwargs
+        length, width, ground, gap, pad_gap, pad, transition_length, reflection, **impedance_kwargs
     )
 
     signal = taper_path(x, w, gap=gp, edge="signal").points
@@ -219,7 +219,7 @@ def klopfenstein_taper(
             orientation=orientation,
             port_type="electrical",
             cross_section=get_rf_crosssection(
-                width=gf.snap.snap_to_grid2x(w[i]),      # ports must sit on the 2 nm grid
+                width=gf.snap.snap_to_grid2x(w[i]),  # ports must sit on the 2 nm grid
                 gap=gp[i],
                 ground=gf.snap.snap_to_grid2x(g[i]),
                 layer=layer,
@@ -228,4 +228,3 @@ def klopfenstein_taper(
         port.info["pathlength"] = float(x[-1] - x[0])
 
     return c
-

@@ -12,8 +12,8 @@ is the contract between ``layout`` and ``photonicspipeline``.
 import json
 import numbers
 
-import numpy as np
 import gdsfactory as gf
+import numpy as np
 from gdsfactory import logger
 from slmsuite.misc.files import load_h5
 
@@ -24,8 +24,7 @@ _ELEMENT_SCHEMA = "pp.pdk.element/1"
 _ELEMENT_SUFFIXES = (".h5", ".json")
 
 #: The process biases each kind of element may be loaded with.
-_KNOBS = {"device": ("bias_width", "bias_spacing"),
-          "focusing_grating": ("bias_tooth", "bias_gap")}
+_KNOBS = {"device": ("bias_width", "bias_spacing"), "focusing_grating": ("bias_tooth", "bias_gap")}
 
 #: Element kind by (technology, stem), so the knobs can be checked before the cell cache.
 _KIND = {}
@@ -48,7 +47,6 @@ def _check_wavelength(meta, pdk_name, rtol=1e-3):
     legitimately reach beyond the band the stack was characterized at -- so what this catches
     is an element filed under an entirely unrelated stack.
     """
-
     if "wavelength" not in meta:
         return
     declared = pdk.load_tech(pdk_name).get("wavelengths")
@@ -60,7 +58,8 @@ def _check_wavelength(meta, pdk_name, rtol=1e-3):
         raise ValueError(
             "Element wavelength {} matches none the technology {!r} declares ({}); it was "
             "designed for a different stack.".format(
-                list(element_wl), pdk_name, ", ".join(sorted(declared)))
+                list(element_wl), pdk_name, ", ".join(sorted(declared))
+            )
         )
 
 
@@ -68,27 +67,34 @@ def _split_element(element_name):
     """``"gc_1550nm_invdes_f200[.h5|.json]"`` -> ``(stem, suffix or None)``."""
     for suffix in _ELEMENT_SUFFIXES:
         if element_name.endswith(suffix):
-            return element_name[:-len(suffix)], suffix
+            return element_name[: -len(suffix)], suffix
     return element_name, None
 
 
 def _read_element(folder, stem, suffix=None):
     """Read an element payload from ``<stem>.h5`` (preferred) or its ``<stem>.json`` copy."""
-    for candidate in ((suffix,) if suffix else _ELEMENT_SUFFIXES):
+    for candidate in (suffix,) if suffix else _ELEMENT_SUFFIXES:
         path = folder / (stem + candidate)
         if path.exists():
             return path, dict(load_h5(path)) if candidate == ".h5" else json.loads(path.read_text())
 
     if not folder.is_dir():
-        raise FileNotFoundError("No PDK technology folder {}.".format(folder))
+        raise FileNotFoundError(f"No PDK technology folder {folder}.")
     stored = [s for s in _ELEMENT_SUFFIXES if (folder / (stem + s)).exists()]
-    if suffix and stored:                # exists, just not in the filetype that was asked for
-        raise FileNotFoundError("No PDK element {!r} in {}; it is stored as {}.".format(
-            stem + suffix, folder, ", ".join(stem + s for s in stored)))
-    stems = sorted({p.stem for s in _ELEMENT_SUFFIXES for p in folder.glob("*" + s)
-                    if p.name != "tech.json"})
-    raise FileNotFoundError("No PDK element {!r} in {} (available: {}).".format(
-        stem, folder, ", ".join(stems) or "none"))
+    if suffix and stored:  # exists, just not in the filetype that was asked for
+        raise FileNotFoundError(
+            "No PDK element {!r} in {}; it is stored as {}.".format(
+                stem + suffix, folder, ", ".join(stem + s for s in stored)
+            )
+        )
+    stems = sorted(
+        {p.stem for s in _ELEMENT_SUFFIXES for p in folder.glob("*" + s) if p.name != "tech.json"}
+    )
+    raise FileNotFoundError(
+        "No PDK element {!r} in {} (available: {}).".format(
+            stem, folder, ", ".join(stems) or "none"
+        )
+    )
 
 
 def _check_knobs(kwargs, accepted, stem):
@@ -101,7 +107,9 @@ def _check_knobs(kwargs, accepted, stem):
     if unknown:
         raise TypeError(
             "Element {!r} takes no options {}; it accepts {}.".format(
-                stem, ", ".join(unknown), ", ".join(accepted)))
+                stem, ", ".join(unknown), ", ".join(accepted)
+            )
+        )
 
 
 def _render(renderer, params, kwargs, stem, kind, **fixed):
@@ -117,9 +125,13 @@ def _cache_suffix(kwargs):
     rather than a second copy of it -- ``coupler_element`` and the sweep helpers pass every
     bias on every call, and an unbiased placement should not mint ``..._bias_width0``.
     """
-    return "".join("_{}{}".format(k, repr(float(v)) if isinstance(v, numbers.Real) else v)
-                   .replace("-", "m").replace("+", "p").replace(".", "p")
-                   for k, v in sorted(kwargs.items()) if v)
+    return "".join(
+        f"_{k}{repr(float(v)) if isinstance(v, numbers.Real) else v}".replace("-", "m")
+        .replace("+", "p")
+        .replace(".", "p")
+        for k, v in sorted(kwargs.items())
+        if v
+    )
 
 
 def load_element(pdk_name, element_name, **kwargs):
@@ -149,7 +161,6 @@ def load_element(pdk_name, element_name, **kwargs):
         Cached by ``<pdk>_<element>[_<options>]`` cell name, so library files must not
         change in-process.
     """
-
     # The extension only chooses a file; naming the same element two ways must not mint two cells.
     element_name, suffix = _split_element(element_name)
     pdk_name = pdk_name.strip("/")
@@ -159,13 +170,14 @@ def load_element(pdk_name, element_name, **kwargs):
     if kind not in _KNOBS:
         raise ValueError(
             "Unknown element kind {!r} in {}/{} (known: {}).".format(
-                kind, pdk_name, element_name, ", ".join(sorted(_KNOBS))))
+                kind, pdk_name, element_name, ", ".join(sorted(_KNOBS))
+            )
+        )
     _check_knobs(kwargs, _KNOBS[kind], element_name)
     # One named cell per element *and option set*, so N placements reference one cell.
-    cell_name = "{}_{}{}".format(
-        pdk_name.replace("/", "_"), element_name, _cache_suffix(kwargs))
+    cell_name = "{}_{}{}".format(pdk_name.replace("/", "_"), element_name, _cache_suffix(kwargs))
     try:
-        return gf.Component(base=gf.kcl[cell_name].base)   # kcl yields a KCell; re-wrap it
+        return gf.Component(base=gf.kcl[cell_name].base)  # kcl yields a KCell; re-wrap it
     except (KeyError, ValueError):
         pass
 
@@ -174,17 +186,25 @@ def load_element(pdk_name, element_name, **kwargs):
     meta = data.get("__meta__", {})
     if meta.get("__schema__") != _ELEMENT_SCHEMA:
         raise ValueError(
-            "Wrong element schema: expected {!r}, got {!r}.".format(_ELEMENT_SCHEMA, meta.get("__schema__"))
+            "Wrong element schema: expected {!r}, got {!r}.".format(
+                _ELEMENT_SCHEMA, meta.get("__schema__")
+            )
         )
     pdk._ensure_active_pdk()
 
-    logger.debug("resolved pdk element {}/{} kind={} keys={}",
-                 pdk_name, element_name, kind, sorted(data.keys()))
-    pdk.parse_element(element_name)      # the naming contract, on the funnel every element passes
+    logger.debug(
+        "resolved pdk element {}/{} kind={} keys={}",
+        pdk_name,
+        element_name,
+        kind,
+        sorted(data.keys()),
+    )
+    pdk.parse_element(element_name)  # the naming contract, on the funnel every element passes
     _check_wavelength(meta, pdk_name)
     if kind == "device":
-        component = _render(pdk.render_device, data, kwargs, element_name, kind,
-                            element_name=element_name)
+        component = _render(
+            pdk.render_device, data, kwargs, element_name, kind, element_name=element_name
+        )
     else:
         params = dict(data)
         params["wavelength"] = float(meta["wavelength"])

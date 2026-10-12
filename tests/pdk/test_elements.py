@@ -1,4 +1,5 @@
-"""Tests for layout.pdk.photonicspipeline: loading pp element .h5 into gf components.
+"""
+Tests for layout.pdk.photonicspipeline: loading pp element .h5 into gf components.
 
 Synthesizes element files by hand with h5py (mirroring pp's save_h5 byte/str
 conventions) so the layout reader is tested independently of photonicspipeline.
@@ -59,12 +60,29 @@ def test_device_element_missing_ports_tolerated(tmp_lib):
 
 def _write_device_json(path, *, port_width, wavelength=1.55):
     """The readable ``.json`` copy of a device element; ``port_width`` marks which file was read."""
-    path.write_text(json.dumps({
-        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device", "wavelength": wavelength},
-        "polygons": {"wg": {"vertices": [[0, 0], [10, 0], [10, 1], [0, 1]], "offsets": [0, 4]}},
-        "ports": {"o1": {"center": [0.0, 0.5], "width": port_width, "orientation": 180.0,
-                         "layer": "wg", "port_type": "optical"}},
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "__meta__": {
+                    "__schema__": "pp.pdk.element/1",
+                    "kind": "device",
+                    "wavelength": wavelength,
+                },
+                "polygons": {
+                    "wg": {"vertices": [[0, 0], [10, 0], [10, 1], [0, 1]], "offsets": [0, 4]}
+                },
+                "ports": {
+                    "o1": {
+                        "center": [0.0, 0.5],
+                        "width": port_width,
+                        "orientation": 180.0,
+                        "layer": "wg",
+                        "port_type": "optical",
+                    }
+                },
+            }
+        )
+    )
 
 
 def test_element_name_may_carry_its_filetype(tmp_lib):
@@ -73,20 +91,23 @@ def test_element_name_may_carry_its_filetype(tmp_lib):
     folder = pdk.LIBRARY / tmp_lib
     # Distinct stems: elements are cached by cell name, so one stem can only be read once.
     for stem in ("dc_1550nm_bare", "dc_1550nm_ash5", "dc_1550nm_asjson"):
-        _write_device(folder / (stem + ".h5"))                      # port width 1.0
+        _write_device(folder / (stem + ".h5"))  # port width 1.0
         _write_device_json(folder / (stem + ".json"), port_width=2.0)
 
     assert ppl.load_element(tmp_lib, "dc_1550nm_bare").ports["o1"].width == pytest.approx(1.0)
     assert ppl.load_element(tmp_lib, "dc_1550nm_ash5.h5").ports["o1"].width == pytest.approx(1.0)
-    assert ppl.load_element(tmp_lib, "dc_1550nm_asjson.json").ports["o1"].width == pytest.approx(2.0)
+    assert ppl.load_element(tmp_lib, "dc_1550nm_asjson.json").ports["o1"].width == pytest.approx(
+        2.0
+    )
 
 
 def test_filetype_is_not_part_of_an_elements_identity(tmp_lib):
     """Spelling the same element three ways must not mint three cells."""
     pytest.importorskip("gdsfactory")
     _write_device(pdk.LIBRARY / tmp_lib / "dc_1550nm_onecell.h5")
-    names = [ppl.load_element(tmp_lib, "dc_1550nm_onecell" + ext).name
-             for ext in ("", ".h5", ".json")]      # .json: no such file, but the same element
+    names = [
+        ppl.load_element(tmp_lib, "dc_1550nm_onecell" + ext).name for ext in ("", ".h5", ".json")
+    ]  # .json: no such file, but the same element
     assert len(set(names)) == 1
 
 
@@ -95,7 +116,8 @@ def test_json_only_element_loads_either_way(tmp_lib):
     _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_jsononly.json", port_width=2.0)
     assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly").ports["o1"].width == pytest.approx(2.0)
     assert ppl.load_element(tmp_lib, "dc_1550nm_jsononly.json").ports["o1"].width == (
-        pytest.approx(2.0))
+        pytest.approx(2.0)
+    )
 
 
 def test_missing_filetype_names_the_one_it_is_stored_as(tmp_lib):
@@ -107,18 +129,30 @@ def test_missing_filetype_names_the_one_it_is_stored_as(tmp_lib):
 def test_missing_element_lists_the_available_stems(tmp_lib):
     _write_device_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_present.json", port_width=2.0)
     with pytest.raises(FileNotFoundError, match=r"available: dc_1550nm_present\)"):
-        ppl.load_element(tmp_lib, "dc_1550nm_absent")     # tech.json is not an element
+        ppl.load_element(tmp_lib, "dc_1550nm_absent")  # tech.json is not an element
 
 
 def _write_grating_json(path):
     """A ``focusing_grating`` element as its readable ``.json`` copy (no h5py needed)."""
-    path.write_text(json.dumps({
-        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "focusing_grating",
-                     "wavelength": 1.55},
-        "teeth": [[0.3, 0.2], [0.35, 0.22], [0.4, 0.25]],
-        "neff_slab": 2.0, "focus_distance": 10.0, "wg_width": 0.4,
-        "NA": 0.12, "adiabat": 30.0, "support_width": 0.0, "layer_name": "wg",
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "__meta__": {
+                    "__schema__": "pp.pdk.element/1",
+                    "kind": "focusing_grating",
+                    "wavelength": 1.55,
+                },
+                "teeth": [[0.3, 0.2], [0.35, 0.22], [0.4, 0.25]],
+                "neff_slab": 2.0,
+                "focus_distance": 10.0,
+                "wg_width": 0.4,
+                "NA": 0.12,
+                "adiabat": 30.0,
+                "support_width": 0.0,
+                "layer_name": "wg",
+            }
+        )
+    )
 
 
 def test_renderer_options_reach_the_renderer(tmp_lib):
@@ -134,15 +168,19 @@ def test_renderer_options_are_part_of_the_cell_identity(tmp_lib):
     """Two biases must be two cells: the name cache would otherwise serve the first geometry."""
     pytest.importorskip("gdsfactory")
     _write_grating_json(pdk.LIBRARY / tmp_lib / "gc_1550nm_invdes_ident.json")
-    names = {ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", **kw).name
-             for kw in ({}, {"bias_gap": 0.02}, {"bias_gap": 0.04}, {"bias_tooth": 0.02})}
+    names = {
+        ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", **kw).name
+        for kw in ({}, {"bias_gap": 0.02}, {"bias_gap": 0.04}, {"bias_tooth": 0.02})
+    }
     assert len(names) == 4
     # ...and the same options still hit the cache rather than minting a second cell.
     again = ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=0.02)
     assert again.name in names and "bias_gap0p02" in again.name
     # One bias spelled two ways is one bias, so it names one cell.
-    assert (ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1).name
-            == ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1.0).name)
+    assert (
+        ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1).name
+        == ppl.load_element(tmp_lib, "gc_1550nm_invdes_ident", bias_gap=1.0).name
+    )
 
 
 def test_element_rejects_a_renderer_default(tmp_lib):
@@ -174,16 +212,27 @@ def _write_coupler_json(path, width=0.7, pitch=1.35):
         top = np.column_stack([x, np.full(len(x), y + width / 2)])
         bottom = np.column_stack([x, np.full(len(x), y - width / 2)])
         polys.append(np.vstack([top, bottom[::-1]]))
-        ports[west] = {"center": [x[0], y], "width": width,
-                       "orientation": 180.0, "layer": "wg"}
-        ports[east] = {"center": [x[-1], y], "width": width,
-                       "orientation": 0.0, "layer": "wg"}
+        ports[west] = {"center": [x[0], y], "width": width, "orientation": 180.0, "layer": "wg"}
+        ports[east] = {"center": [x[-1], y], "width": width, "orientation": 0.0, "layer": "wg"}
     verts = np.vstack(polys)
-    path.write_text(json.dumps({
-        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device", "wavelength": 1.55},
-        "polygons": {"wg": {"vertices": verts.tolist(),
-                            "offsets": np.cumsum([0] + [len(p) for p in polys]).tolist()}},
-        "ports": ports}))
+    path.write_text(
+        json.dumps(
+            {
+                "__meta__": {
+                    "__schema__": "pp.pdk.element/1",
+                    "kind": "device",
+                    "wavelength": 1.55,
+                },
+                "polygons": {
+                    "wg": {
+                        "vertices": verts.tolist(),
+                        "offsets": np.cumsum([0] + [len(p) for p in polys]).tolist(),
+                    }
+                },
+                "ports": ports,
+            }
+        )
+    )
 
 
 def test_device_options_reach_the_renderer(tmp_lib):
@@ -198,9 +247,15 @@ def test_device_options_reach_the_renderer(tmp_lib):
 def test_device_options_are_part_of_the_cell_identity(tmp_lib):
     pytest.importorskip("gdsfactory")
     _write_coupler_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_ident.json")
-    names = {ppl.load_element(tmp_lib, "dc_1550nm_ident", **kw).name
-             for kw in ({}, {"bias_width": 0.05}, {"bias_spacing": 0.05},
-                        {"bias_width": 0.05, "bias_spacing": 0.05})}
+    names = {
+        ppl.load_element(tmp_lib, "dc_1550nm_ident", **kw).name
+        for kw in (
+            {},
+            {"bias_width": 0.05},
+            {"bias_spacing": 0.05},
+            {"bias_width": 0.05, "bias_spacing": 0.05},
+        )
+    }
     assert len(names) == 4
     assert any("bias_width0p05" in n and "bias_spacing0p05" in n for n in names)
 
@@ -210,15 +265,15 @@ def test_build_pdk_ignores_a_sidecar_json_beside_its_element(tmp_lib):
     That must not make the whole technology unbuildable -- but a stem with no .h5 still does."""
     pytest.importorskip("gdsfactory")
     folder = pdk.LIBRARY / tmp_lib
-    _write_coupler_json(folder / "dc_1550nm_sidecar.json")     # stands in for the .h5 payload
-    (folder / "dc_1550nm_sidecar.h5").write_bytes(b"")         # presence is what matters here
+    _write_coupler_json(folder / "dc_1550nm_sidecar.json")  # stands in for the .h5 payload
+    (folder / "dc_1550nm_sidecar.h5").write_bytes(b"")  # presence is what matters here
     (folder / "dc_1550nm_dump.json").write_text(json.dumps({"a": 0.55, "gap": 0.75}))
 
     with pytest.raises(ValueError, match="neither a component"):
-        pdk.build_pdk(tmp_lib)                                  # the dump has no .h5: still loud
+        pdk.build_pdk(tmp_lib)  # the dump has no .h5: still loud
 
     (folder / "dc_1550nm_dump.h5").write_bytes(b"")
-    assert "dc_1550nm_dump" in pdk.build_pdk(tmp_lib).cells     # now a sidecar, registered by .h5
+    assert "dc_1550nm_dump" in pdk.build_pdk(tmp_lib).cells  # a sidecar, registered by .h5
 
 
 def test_coupler_element_matches_the_library_port_convention(tmp_lib):
@@ -228,14 +283,14 @@ def test_coupler_element_matches_the_library_port_convention(tmp_lib):
 
     _write_coupler_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_conv.json")
     raw = ppl.load_element(tmp_lib, "dc_1550nm_conv")
-    assert raw.ports["o3"].center[1] < 0                    # the file's own numbering: lower right
+    assert raw.ports["o3"].center[1] < 0  # the file's own numbering: lower right
 
     c = couplers.coupler_element(tmp_lib, "dc_1550nm_conv")
     reference = couplers.directional_coupler(width=0.7, gap=0.65, length=40)
     for name in ("o1", "o2", "o3", "o4"):
         got, want = c.ports[name].center, reference.ports[name].center
         assert (got[0] > 0) == (want[0] > 0) and (got[1] > 0) == (want[1] > 0), name
-    assert {"ll", "ul", "ur", "lr"} <= {p.name for p in c.ports}   # what the consumers index
+    assert {"ll", "ul", "ur", "lr"} <= {p.name for p in c.ports}  # what the consumers index
 
 
 def test_coupler_element_carries_the_bias_through(tmp_lib):
@@ -250,8 +305,9 @@ def test_coupler_element_carries_the_bias_through(tmp_lib):
 def test_bad_schema_raises(tmp_lib, subtests):
     h5py = pytest.importorskip("h5py")
     for stem, schema, kind, match in (
-            ("dc_1550nm_badschema", b"pp.pdk.element/999", b"device", "Wrong element schema"),
-            ("dc_1550nm_badkind", b"pp.pdk.element/1", b"waveguide", "Unknown element kind")):
+        ("dc_1550nm_badschema", b"pp.pdk.element/999", b"device", "Wrong element schema"),
+        ("dc_1550nm_badkind", b"pp.pdk.element/1", b"waveguide", "Unknown element kind"),
+    ):
         with subtests.test(f"a file whose {match.split()[-1]} is unknown raises"):
             with h5py.File(pdk.LIBRARY / tmp_lib / (stem + ".h5"), "w") as f:
                 meta = f.create_group("__meta__")
@@ -279,7 +335,7 @@ def test_grating_wavelength_mismatch_raises(tmp_lib):
         meta = f.create_group("__meta__")
         meta["__schema__"] = b"pp.pdk.element/1"
         meta["kind"] = b"focusing_grating"
-        meta["wavelength"] = 0.78                    # tech declares 1550nm only
+        meta["wavelength"] = 0.78  # tech declares 1550nm only
         f["teeth"] = np.array([[0.3, 0.2]], dtype=float)
         f["neff_slab"] = 2.0
         f["focus_distance"] = 10.0

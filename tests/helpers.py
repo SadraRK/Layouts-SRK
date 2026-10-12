@@ -1,6 +1,7 @@
-"""Shared test helpers.
+"""
+Shared test helpers.
 
-Centralizes the boilerplate that was duplicated across the test modules:
+Centralizes boilerplate shared by the test modules:
 module loading by path, polygon counting, drawn-region reads, and the common component-contract
 assertions ("returns a component with geometry", "has ports X/Y/Z", port
 orientations).
@@ -51,13 +52,13 @@ def merged_region(c, layer):
 
 def drawn_length(c, layer, width):
     """Centerline length of a uniform-width guide on ``layer``: its merged area over ``width``."""
-    return merged_region(c, layer).area() * c.kcl.dbu ** 2 / width
+    return merged_region(c, layer).area() * c.kcl.dbu**2 / width
 
 
 def overlap_area(c, layer):
     """Area in um^2 that ``c`` draws more than once on ``layer``: zero unless two shapes stack."""
     region = drawn_region(c, layer)
-    return (sum(p.area() for p in region.each()) - region.merged().area()) * c.kcl.dbu ** 2
+    return (sum(p.area() for p in region.each()) - region.merged().area()) * c.kcl.dbu**2
 
 
 def clip(region, x0, x1, y0, y1, dbu=1e-3):
@@ -68,14 +69,15 @@ def clip(region, x0, x1, y0, y1, dbu=1e-3):
 
 def column(region, x, dbu=1e-3):
     """Sorted ``(bottom, top)`` of the material a vertical line at ``x`` crosses."""
-    col = region & kdb.Region(kdb.Box(round(x / dbu), -10**9, round(x / dbu) + 1, 10**9))
+    col = region & kdb.Region(kdb.Box(round(x / dbu), -(10**9), round(x / dbu) + 1, 10**9))
     return sorted((p.bbox().bottom * dbu, p.bbox().top * dbu) for p in col.each())
 
 
 def net_at(region, x, y, dbu=1e-3):
     """The merged piece of ``region`` covering the point ``(x, y)``, or None."""
-    probe = kdb.Region(kdb.Box(round(x / dbu) - 1, round(y / dbu) - 1,
-                               round(x / dbu) + 1, round(y / dbu) + 1))
+    probe = kdb.Region(
+        kdb.Box(round(x / dbu) - 1, round(y / dbu) - 1, round(x / dbu) + 1, round(y / dbu) + 1)
+    )
     hits = [p for p in region.merged().each() if not (kdb.Region(p) & probe).is_empty()]
     return hits[0] if hits else None
 

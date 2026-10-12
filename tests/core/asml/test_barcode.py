@@ -1,4 +1,6 @@
-"""Tests for layout.core.asml.barcode."""
+"""
+Tests for layout.core.asml.barcode.
+"""
 
 import pytest
 
@@ -28,8 +30,9 @@ class TestBarcode:
                 asml_barcode("abcdefghijklmno", layer=(1, 1))
 
         with subtests.test("uppercase encodes same as lowercase"):
-            assert _bar_area(asml_barcode("ABC12", layer=(1, 1))) == \
-                pytest.approx(_bar_area(asml_barcode("abc12", layer=(1, 1))))
+            assert _bar_area(asml_barcode("ABC12", layer=(1, 1))) == pytest.approx(
+                _bar_area(asml_barcode("abc12", layer=(1, 1)))
+            )
 
         with subtests.test("uppercase not collapsed to dots"):
             good = _bar_area(asml_barcode("ABC12", layer=(1, 1)))

@@ -1,24 +1,20 @@
-import numpy as np
-from functools import partial
+import os
+import sys
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-
-from layout.core import GDS
-from layout.core.markers import marker_ebl
-from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
-from layout.core.logos import get_cal, get_mj
-from layout.core.layers import Layers
-from layout.core.ports import Port
-from layout.core.routing import connect
-
-from layout.resonators.spiral import spiral_ring
-
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
 
+from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.routing import (
+    connect,
+)
+from layout.resonators.spiral import spiral_ring
+
 name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
+
 
 @gf.cell
 def offset_coupling_waveguide(
@@ -38,7 +34,7 @@ def offset_coupling_waveguide(
     c = gf.Component()
 
     height_coupler: float = 20
-    length_coupler_arm: float = height_coupler*5
+    length_coupler_arm: float = height_coupler * 5
 
     cs_coupler = gf.CrossSection(
         sections=[
@@ -46,7 +42,7 @@ def offset_coupling_waveguide(
                 width=width_coupler,
                 offset=0,
                 layer=layer,
-                port_names=("o1", "o2"),                
+                port_names=("o1", "o2"),
             )
         ]
     )
@@ -70,20 +66,36 @@ def offset_coupling_waveguide(
 
     straight_couple_low.rotate(90)
     straight_couple_up.rotate(90)
-    straight_couple_up.move((-height_coupler, length_coupler_arm + (length_main+length_couple)/2))
-    straight_couple_low.move((-height_coupler, -length_coupler_arm - (length_main+length_couple)/2))
+    straight_couple_up.move(
+        (-height_coupler, length_coupler_arm + (length_main + length_couple) / 2)
+    )
+    straight_couple_low.move(
+        (-height_coupler, -length_coupler_arm - (length_main + length_couple) / 2)
+    )
 
-    connect(straight_couple_up.ports["o1"], straight_main.ports["o2"], method="ata", radius=100, add_to_component=c)
-    connect(straight_couple_low.ports["o2"], straight_main.ports["o1"], method="ata", radius=100, add_to_component=c)
- 
+    connect(
+        straight_couple_up.ports["o1"],
+        straight_main.ports["o2"],
+        method="ata",
+        radius=100,
+        add_to_component=c,
+    )
+    connect(
+        straight_couple_low.ports["o2"],
+        straight_main.ports["o1"],
+        method="ata",
+        radius=100,
+        add_to_component=c,
+    )
+
     p = straight_couple_up.ports["o2"]
-    p = p.bend_east(add_to_component=c) 
-    p = p.bend_north(add_to_component=c) 
-    p = p.bend_west(add_to_component=c)   
- 
+    p = p.bend_east(add_to_component=c)
+    p = p.bend_north(add_to_component=c)
+    p = p.bend_west(add_to_component=c)
+
     p2 = straight_couple_low.ports["o1"]
-    p2 = p2.bend_east(add_to_component=c) 
-    p2 = p2.bend_south(add_to_component=c) 
+    p2 = p2.bend_east(add_to_component=c)
+    p2 = p2.bend_south(add_to_component=c)
 
     # Real optical ports of the coupling waveguide
     c.add_port("o1", port=p)
@@ -98,7 +110,7 @@ def offset_coupling_waveguide(
     y_main = (main_o1.center[1] + main_o2.center[1]) / 2
 
     align_center = (
-        x_main - (gap + height_coupler + width_coupler/2),
+        x_main - (gap + height_coupler + width_coupler / 2),
         y_main,
     )
 
@@ -113,6 +125,7 @@ def offset_coupling_waveguide(
 
     return c
 
+
 gf.gpdk.PDK.activate()
 
 spirl = gf.Component("BASE")
@@ -123,13 +136,12 @@ length_ring = 1000000
 length_contact_spiral = 100
 
 ring = spirl.add_ref(
-    spiral_ring(width_ring = width_ring, length_contact_spiral=length_contact_spiral, 
-                length_ring=length_ring)
+    spiral_ring(
+        width_ring=width_ring, length_contact_spiral=length_contact_spiral, length_ring=length_ring
+    )
 )
 
-coupler = spirl.add_ref(
-    offset_coupling_waveguide(width_coupler = width_coupler, gap=gap)
-)
+coupler = spirl.add_ref(offset_coupling_waveguide(width_coupler=width_coupler, gap=gap))
 
 coupler.connect(
     "align",

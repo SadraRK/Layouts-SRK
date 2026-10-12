@@ -1,19 +1,26 @@
-"""Tests for layout.devices.interferometers."""
+"""
+Tests for layout.devices.interferometers.
+"""
 
 import re
 import warnings
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-
-import gdsfactory as gf
 
 from layout.core.layers import Layers
 from layout.devices.couplers import directional_coupler, directional_coupler_straight, y_junction
 from layout.devices.interferometers import mzi, unbalance_fsr
-from tests.helpers import (assert_has_ports, assert_valid_component, drawn_length, drawn_region,
-                           merged_region, overlap_area)
+from tests.helpers import (
+    assert_has_ports,
+    assert_valid_component,
+    drawn_length,
+    drawn_region,
+    merged_region,
+    overlap_area,
+)
 
 
 def _no_warnings(coupler_spec=directional_coupler, **kwargs):
@@ -26,21 +33,25 @@ def _no_warnings(coupler_spec=directional_coupler, **kwargs):
 def _guides_east_of(c, x, width=0.8):
     """Lengths of the separate guides ``c`` draws east of ``x``, longest first: area over width."""
     dbu = c.kcl.dbu
-    east = gf.kdb.Region(gf.kdb.Box(round(x / dbu), -10**9, 10**9, 10**9))
-    return sorted((p.area() * dbu**2 / width for p in (merged_region(c, Layers.wg) & east).each()),
-                  reverse=True)
+    east = gf.kdb.Region(gf.kdb.Box(round(x / dbu), -(10**9), 10**9, 10**9))
+    return sorted(
+        (p.area() * dbu**2 / width for p in (merged_region(c, Layers.wg) & east).each()),
+        reverse=True,
+    )
 
 
 def test_unbalance_fsr(subtests):
     c = 299792458.0
     with subtests.test("a frequency FSR gives c / (n_g dnu)"):
         assert unbalance_fsr(0.1, is_thz=True, group_index=2.0) == pytest.approx(
-            c / (2.0 * 0.1e12) * 1e6)
+            c / (2.0 * 0.1e12) * 1e6
+        )
 
     with subtests.test("a wavelength FSR gives lambda^2 / (n_g dlambda)"):
-        assert unbalance_fsr(8e-4, group_index=2.0) == pytest.approx(1.55 ** 2 / (2.0 * 8e-4))
+        assert unbalance_fsr(8e-4, group_index=2.0) == pytest.approx(1.55**2 / (2.0 * 8e-4))
         assert unbalance_fsr(8e-4, wavelength=0.78, group_index=2.0) == pytest.approx(
-            0.78 ** 2 / (2.0 * 8e-4))
+            0.78**2 / (2.0 * 8e-4)
+        )
 
     with subtests.test("a non-positive FSR, or a wavelength given with THz, raises"):
         for kw in (dict(fsr=0), dict(fsr=-1e-3), dict(fsr=0.1, is_thz=True, wavelength=1.55)):
@@ -56,8 +67,17 @@ class TestMzi:
             assert_valid_component(mzi(directional_coupler, distance=1000))
 
         with subtests.test("keeps the couplers' port naming"):
-            assert_has_ports(mzi(directional_coupler, distance=1000),
-                             "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")
+            assert_has_ports(
+                mzi(directional_coupler, distance=1000),
+                "o1",
+                "o2",
+                "o3",
+                "o4",
+                "ll",
+                "ul",
+                "ur",
+                "lr",
+            )
 
         with subtests.test("couplers sit at +-distance/2: o1/o3 keep the bare coupler's offset"):
             distance = 1000
@@ -66,7 +86,9 @@ class TestMzi:
             for name, dx in (("o1", -distance / 2), ("o3", distance / 2)):
                 np.testing.assert_allclose(
                     np.array(c.ports[name].center),
-                    np.array(dc.ports[name].center) + [dx, 0], atol=1e-3)
+                    np.array(dc.ports[name].center) + [dx, 0],
+                    atol=1e-3,
+                )
 
         with subtests.test("distance=None fits the couplers back to back"):
             auto = mzi(directional_coupler)
@@ -77,8 +99,11 @@ class TestMzi:
             _no_warnings(distance=1000)
 
         with subtests.test("coupler_spec2 defaults to coupler_spec but can be overridden"):
-            c = mzi(directional_coupler, distance=1000,
-                    coupler_spec2=partial(directional_coupler, width=1.2))
+            c = mzi(
+                directional_coupler,
+                distance=1000,
+                coupler_spec2=partial(directional_coupler, width=1.2),
+            )
             assert c.ports["o1"].width == pytest.approx(0.8)
             assert c.ports["o3"].width == pytest.approx(1.2)
 
@@ -126,8 +151,9 @@ class TestMzi:
                 _no_warnings(distance=1000, unbalance_length=u)
 
         with subtests.test("the drawn arm-length difference equals the unbalance"):
-            flat = drawn_length(mzi(directional_coupler, distance=1000, unbalance_length=(0, 0)),
-                                Layers.wg, 0.8)
+            flat = drawn_length(
+                mzi(directional_coupler, distance=1000, unbalance_length=(0, 0)), Layers.wg, 0.8
+            )
             for u in ((150, 0), (0, 150), (300, 0)):
                 c = mzi(directional_coupler, distance=1000, unbalance_length=u)
                 lengths = c.info["arm_lengths"]
@@ -135,15 +161,17 @@ class TestMzi:
                 assert drawn_length(c, Layers.wg, 0.8) - flat == pytest.approx(sum(u), abs=0.05), u
 
         with subtests.test("an arm bent opposite a straight one adds exactly its unbalance"):
-            straight = drawn_length(mzi(directional_coupler, distance=1000, unbalance_length=None),
-                                    Layers.wg, 0.8)
+            straight = drawn_length(
+                mzi(directional_coupler, distance=1000, unbalance_length=None), Layers.wg, 0.8
+            )
             for u in ((300, None), (None, 300), (50, None)):
                 c = _no_warnings(distance=1000, unbalance_length=u)
                 want = (u[0] or 0) - (u[1] or 0)
                 lengths = c.info["arm_lengths"]
                 assert lengths[0] - lengths[1] == pytest.approx(want, abs=1e-2), u
                 assert drawn_length(c, Layers.wg, 0.8) - straight == pytest.approx(
-                    abs(want), abs=0.05), u
+                    abs(want), abs=0.05
+                ), u
             for kw in (dict(coupler_spec2=y_junction), dict(bend_kwargs=dict(radius=40))):
                 lengths = _no_warnings(unbalance_length=(300, None), **kw).info["arm_lengths"]
                 assert lengths[0] - lengths[1] == pytest.approx(300, abs=1e-2), kw
@@ -153,7 +181,9 @@ class TestMzi:
                 for u in ((0, 0), (150, 0), (0, 150), None):
                     c = mzi(distance=1000, arrangement=arrangement, unbalance_length=u)
                     assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3), (
-                        arrangement, u)
+                        arrangement,
+                        u,
+                    )
 
     def test_unbalance_width(self, subtests):
         with subtests.test("equal to the coupler width: no taper, no extra back-to-back room"):
@@ -178,8 +208,11 @@ class TestMzi:
             assert (c.ports["o1"].center[1] - c.ports["o3"].center[1]) == pytest.approx(1000)
 
         unbalances = {50: 50, (150, 0): 150, (300, 100): 200}
-        pairs = ((directional_coupler_straight, directional_coupler_straight),
-                 (directional_coupler, directional_coupler), (y_junction, directional_coupler))
+        pairs = (
+            (directional_coupler_straight, directional_coupler_straight),
+            (directional_coupler, directional_coupler),
+            (y_junction, directional_coupler),
+        )
         for coupler, coupler2 in pairs:
             for distance in (None, 400):
                 kw = dict(coupler_spec2=coupler2, arrangement="vertical", distance=distance)
@@ -201,20 +234,27 @@ class TestMzi:
                         assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3), u
 
         with subtests.test("the default distance fits the route's radius, however it is given"):
-            for bend_kwargs in (dict(radius=40),
-                                dict(bend=partial(gf.components.bend_euler_all_angle, radius=40),
-                                     radius=200),
-                                dict(bend=gf.components.bend_circular_all_angle, radius=40)):
-                c = _no_warnings(arrangement="vertical", unbalance_length=200,
-                                 bend_kwargs=bend_kwargs)
+            for bend_kwargs in (
+                dict(radius=40),
+                dict(bend=partial(gf.components.bend_euler_all_angle, radius=40), radius=200),
+                dict(bend=gf.components.bend_circular_all_angle, radius=40),
+            ):
+                c = _no_warnings(
+                    arrangement="vertical", unbalance_length=200, bend_kwargs=bend_kwargs
+                )
                 lengths = c.info["arm_lengths"]
                 assert lengths[0] - lengths[1] == pytest.approx(200, abs=1e-2), bend_kwargs
                 assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3), bend_kwargs
 
         with subtests.test("the upper arm must enclose the lower one at the couplers' spacing"):
             # Both couplers' port spacings separate the loops, once at each end of the U.
-            spacing = np.ptp([p.center[1] for p in directional_coupler_straight().ports
-                              if p.name in ("o3", "o4")])
+            spacing = np.ptp(
+                [
+                    p.center[1]
+                    for p in directional_coupler_straight().ports
+                    if p.name in ("o3", "o4")
+                ]
+            )
             kw = dict(arrangement="vertical", distance=400)
             for u in (0, (0, 150), -150, None, 4 * spacing - 0.01):
                 with pytest.raises(ValueError, match="upper arm must be at least"):
@@ -266,8 +306,12 @@ class TestMzi:
 
         with subtests.test("asymmetric couplers warn about their unequal joins"):
             with pytest.warns(UserWarning, match="asymmetric"):
-                mzi(directional_coupler, **kw, unbalance_length=200,
-                    coupler_spec2=partial(directional_coupler, width=1.2))
+                mzi(
+                    directional_coupler,
+                    **kw,
+                    unbalance_length=200,
+                    coupler_spec2=partial(directional_coupler, width=1.2),
+                )
 
     def test_y_junction(self, subtests):
         with subtests.test("two junctions give a 1x1 with ports o1 (west) and o2 (east)"):
@@ -293,12 +337,17 @@ class TestMzi:
 
         with subtests.test("the arms still meet the unbalance, including horizontal-1arm"):
             for kw in (dict(), dict(arrangement="horizontal-1arm")):
-                lengths = mzi(y_junction, distance=1000, unbalance_length=300, **kw).info["arm_lengths"]
+                lengths = mzi(y_junction, distance=1000, unbalance_length=300, **kw).info[
+                    "arm_lengths"
+                ]
                 assert lengths[0] - lengths[1] == pytest.approx(300, abs=1e-2)
 
         with subtests.test("a Y-2x2 mzi is itself a 1x2 coupler_spec"):
-            c = mzi(partial(mzi, y_junction, coupler_spec2=directional_coupler, distance=500),
-                    distance=1200, unbalance_length=200)
+            c = mzi(
+                partial(mzi, y_junction, coupler_spec2=directional_coupler, distance=500),
+                distance=1200,
+                unbalance_length=200,
+            )
             assert [p.name for p in c.ports] == ["o1", "o2"]
 
         with subtests.test("built without a routing fallback"):
@@ -327,7 +376,8 @@ class TestMzi:
             near = mzi(directional_coupler, distance=1000, heater_width=5, heater_offset=0)
             far = mzi(directional_coupler, distance=1000, heater_width=5, heater_offset=20)
             assert far.ports["e1"].center[0] == pytest.approx(
-                near.ports["e1"].center[0] - 20, abs=1e-3)
+                near.ports["e1"].center[0] - 20, abs=1e-3
+            )
 
         with subtests.test("combines with an unbalance without raising"):
             _no_warnings(distance=1000, unbalance_length=300, heater_width=5)
@@ -336,10 +386,13 @@ class TestMzi:
             return drawn_region(c, Layers.metal2).merged()
 
         # The last case turns tightly enough for the inner contacts to crowd the inner U-turn.
-        cases = (dict(unbalance_length=150, heater_width=3, heater_offset=2),
-                 dict(unbalance_length=300, heater_width=3, heater_offset=2),
-                 dict(unbalance_length=150, heater_width=2, heater_offset=25,
-                      bend_kwargs=dict(radius=40)))
+        cases = (
+            dict(unbalance_length=150, heater_width=3, heater_offset=2),
+            dict(unbalance_length=300, heater_width=3, heater_offset=2),
+            dict(
+                unbalance_length=150, heater_width=2, heater_offset=25, bend_kwargs=dict(radius=40)
+            ),
+        )
         for kw in cases:
             c = mzi(directional_coupler_straight, arrangement="vertical", **kw)
             strip = metal2(c)
@@ -350,7 +403,8 @@ class TestMzi:
                 dbu = c.kcl.dbu
                 x = directional_coupler_straight().ports["o3"].center[0] + 1
                 arms = merged_region(c, Layers.wg) & gf.kdb.Region(
-                    gf.kdb.Box(round(x / dbu), -10**9, 10**9, 10**9))
+                    gf.kdb.Box(round(x / dbu), -(10**9), 10**9, 10**9)
+                )
                 # Every point of a 0.8 um guide lies within heater_offset + 0.4 of its strip.
                 reach = round((kw["heater_offset"] + 0.4 + 0.05) / dbu)
                 assert not arms.is_empty()
@@ -359,14 +413,18 @@ class TestMzi:
             with subtests.test("no heater strip or contact overlaps another", **case):
                 assert overlap_area(c, Layers.metal2) == pytest.approx(0, abs=1e-3)
 
-            with subtests.test("each vertical heater is one strip carrying its own two contacts",
-                               **case):
+            with subtests.test(
+                "each vertical heater is one strip carrying its own two contacts", **case
+            ):
                 pieces = list(strip.each())
 
                 def holders(name):
                     x, y = (round(v / c.kcl.dbu) for v in c.ports[name].center)
-                    return [k for k, p in enumerate(pieces)
-                            if p.touches(gf.kdb.Box(x - 2, y - 2, x + 2, y + 2))]
+                    return [
+                        k
+                        for k, p in enumerate(pieces)
+                        if p.touches(gf.kdb.Box(x - 2, y - 2, x + 2, y + 2))
+                    ]
 
                 assert len(pieces) == 2
                 assert holders("e1") == holders("e2")
@@ -379,10 +437,15 @@ class TestMzi:
         with subtests.test("a vertical inner heater past the U-turn's tightest radius raises"):
             euler_min = gf.path.euler(radius=40, angle=90, use_eff=True).info["Rmin"]
             for bend_kwargs, tightest in (
-                    (dict(radius=40), euler_min),
-                    (dict(bend=gf.components.bend_circular_all_angle, radius=40), 40)):
-                kw = dict(arrangement="vertical", unbalance_length=150, heater_width=2,
-                          bend_kwargs=bend_kwargs)
+                (dict(radius=40), euler_min),
+                (dict(bend=gf.components.bend_circular_all_angle, radius=40), 40),
+            ):
+                kw = dict(
+                    arrangement="vertical",
+                    unbalance_length=150,
+                    heater_width=2,
+                    bend_kwargs=bend_kwargs,
+                )
                 with pytest.raises(ValueError, match="tightest radius") as err:
                     mzi(directional_coupler_straight, heater_offset=tightest - 1, **kw)
                 limit = float(re.search(r"radius, ([\d.]+) um", str(err.value))[1])
@@ -399,9 +462,14 @@ class TestMzi:
             assert loose.dxsize > tight.dxsize
 
         with subtests.test("the turnouts take radius over the bend's own, as the route does"):
-            c = _no_warnings(bend_kwargs=dict(
-                bend=partial(gf.components.bend_euler_all_angle, radius=40), radius=200))
-            ref = mzi(directional_coupler, bend_kwargs=dict(
-                bend=partial(gf.components.bend_euler_all_angle, radius=200)))
+            c = _no_warnings(
+                bend_kwargs=dict(
+                    bend=partial(gf.components.bend_euler_all_angle, radius=40), radius=200
+                )
+            )
+            ref = mzi(
+                directional_coupler,
+                bend_kwargs=dict(bend=partial(gf.components.bend_euler_all_angle, radius=200)),
+            )
             assert c.info["arm_lengths"] == pytest.approx(ref.info["arm_lengths"], abs=1e-3)
             assert (merged_region(c, Layers.wg) ^ merged_region(ref, Layers.wg)).is_empty()

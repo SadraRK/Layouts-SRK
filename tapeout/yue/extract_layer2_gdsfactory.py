@@ -17,7 +17,6 @@ from pathlib import Path
 
 import gdsfactory as gf
 
-
 LAYER_NUMBER = 2
 
 
@@ -70,8 +69,7 @@ def read_layer_polygons(
         elif record_type == 0x10 and current is not None:  # XY
             integers = struct.unpack(f">{len(payload) // 4}i", payload)
             current["points"] = [
-                (integers[i] * dbu_um, integers[i + 1] * dbu_um)
-                for i in range(0, len(integers), 2)
+                (integers[i] * dbu_um, integers[i + 1] * dbu_um) for i in range(0, len(integers), 2)
             ]
         elif record_type == 0x11 and current is not None:  # ENDEL
             if current.get("layer") == layer_number:

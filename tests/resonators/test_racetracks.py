@@ -1,16 +1,22 @@
-"""Tests for layout.resonators.racetracks."""
+"""
+Tests for layout.resonators.racetracks.
+"""
 
 from functools import partial
 
-import pytest
-import numpy as np
 import gdsfactory as gf
+import numpy as np
+import pytest
 from kfactory import kdb
 
-from layout.resonators.racetracks import (
-    cascade, coupler_pulley, nonuniform_ring_racetrack_v4, racetrack)
-from layout.devices.bragg import bragg
 from layout.core.layers import Layers
+from layout.devices.bragg import bragg
+from layout.resonators.racetracks import (
+    cascade,
+    coupler_pulley,
+    nonuniform_ring_racetrack_v4,
+    racetrack,
+)
 from tests.helpers import assert_has_ports, assert_valid_component, merged_region
 
 _V_KW = dict(bend_width=1.2, arm_width=1.6, ring_x_len=100, taper_length=50, radius=50)
@@ -36,8 +42,14 @@ class TestRacetracks:
             spans = []
             for n in (1, 2, 3):
                 c = cascade(device_spec=bragg, num_devices=n)
-                spans.append(np.hypot(*(np.asarray(c.ports["o2"].center, float)
-                                        - np.asarray(c.ports["o1"].center, float))))
+                spans.append(
+                    np.hypot(
+                        *(
+                            np.asarray(c.ports["o2"].center, float)
+                            - np.asarray(c.ports["o1"].center, float)
+                        )
+                    )
+                )
             assert spans[0] > 0
             assert spans[1] == pytest.approx(2 * spans[0], abs=1e-3)
             assert spans[2] == pytest.approx(3 * spans[0], abs=1e-3)
@@ -55,7 +67,9 @@ class TestRacetracks:
             assert_has_ports(coupler_pulley(width=1, radius=30, angle=20), "base")
 
         for radius, angle in ((30, 20), (80, 12)):
-            with subtests.test(f"base reports the drawn length of the four arcs at radius={radius}"):
+            with subtests.test(
+                f"base reports the drawn length of the four arcs at radius={radius}"
+            ):
                 c = coupler_pulley(width=1, radius=radius, angle=angle)
                 drawn = merged_region(c, Layers.wg).area() * c.kcl.dbu**2
                 assert drawn == pytest.approx(4 * radius * np.deg2rad(angle), rel=1e-3)
@@ -69,8 +83,14 @@ class TestRacetracks:
         with subtests.test("bbox helpers are placement ports; base and the bus ends are optical"):
             c = coupler_pulley(width=1, radius=30, angle=20)
             assert {p.name: p.port_type for p in c.ports} == {
-                "base": "optical", "l": "optical", "r": "optical", "u": "placement",
-                "d": "placement", "center_up": "placement", "gap_center": "placement"}
+                "base": "optical",
+                "l": "optical",
+                "r": "optical",
+                "u": "placement",
+                "d": "placement",
+                "center_up": "placement",
+                "gap_center": "placement",
+            }
 
     def test_nonuniform_ring_racetrack_v4(self, subtests):
         with subtests.test("returns component (not a tuple) with geometry and ports"):
@@ -88,7 +108,8 @@ class TestRacetracks:
             short = nonuniform_ring_racetrack_v4(**dict(flat, ring_x_len=50))
             long = nonuniform_ring_racetrack_v4(**dict(flat, ring_x_len=200))
             assert _loop_length(long, Layers.ring, w) - _loop_length(short, Layers.ring, w) == (
-                pytest.approx(2 * 150, abs=0.05))
+                pytest.approx(2 * 150, abs=0.05)
+            )
 
         with subtests.test("its ports are floating placement helpers"):
             for port in nonuniform_ring_racetrack_v4(**_V_KW).ports:
@@ -97,28 +118,51 @@ class TestRacetracks:
 
     def test_racetrack(self, subtests):
         base = dict(radius=80, taper_length=50, coupler_length=20)
-        with subtests.test("o1/o2 are the optical bus and u/d placement helpers, none with a "
-                           "pathlength"):
+        with subtests.test(
+            "o1/o2 are the optical bus and u/d placement helpers, none with a pathlength"
+        ):
             c = racetrack(**base)
-            for name, port_type in (("o1", "optical"), ("o2", "optical"),
-                                    ("u", "placement"), ("d", "placement")):
+            for name, port_type in (
+                ("o1", "optical"),
+                ("o2", "optical"),
+                ("u", "placement"),
+                ("d", "placement"),
+            ):
                 assert c.ports[name].pathlength == 0
                 assert c.ports[name].port_type == port_type, name
 
         w = 1.2
         for length, radius, taper in ((3000, 150, 100), (5000, 80, 50), (2500, 60, 0.0)):
             with subtests.test(f"the drawn loop is length={length} long at radius={radius}"):
-                c = racetrack(length=length, radius=radius, taper_length=taper,
-                              bend_width=w, arm_width=w, bus_width=w, coupler_length=20)
+                c = racetrack(
+                    length=length,
+                    radius=radius,
+                    taper_length=taper,
+                    bend_width=w,
+                    arm_width=w,
+                    bus_width=w,
+                    coupler_length=20,
+                )
                 assert _loop_length(c, Layers.wg, w) == pytest.approx(length, abs=0.05)
                 assert c.info["length"] == pytest.approx(length, abs=1e-6)
 
-        device = partial(gf.components.straight, length=60,
-                         cross_section=gf.cross_section.cross_section(width=w, layer=Layers.wg))
+        device = partial(
+            gf.components.straight,
+            length=60,
+            cross_section=gf.cross_section.cross_section(width=w, layer=Layers.wg),
+        )
         for n in (1, 2):
             with subtests.test(f"an interrupter chained {n} deep keeps the loop at length"):
-                c = racetrack(length=4000, radius=100, taper_length=50, bend_width=w,
-                              arm_width=w, bus_width=w, device_spec=device, num_devices=n)
+                c = racetrack(
+                    length=4000,
+                    radius=100,
+                    taper_length=50,
+                    bend_width=w,
+                    arm_width=w,
+                    bus_width=w,
+                    device_spec=device,
+                    num_devices=n,
+                )
                 assert _loop_length(c, Layers.wg, w) == pytest.approx(4000, abs=0.05)
                 assert c.info["length"] == pytest.approx(4000, abs=1e-6)
 
@@ -151,5 +195,6 @@ class TestRacetracks:
                 wg = merged_region(c, Layers.wg)
                 row = kdb.Region(kdb.Box(round(bb.left / dbu) - 1, 0, round(bb.right / dbu) + 1, 1))
                 (_, bus_right), (ring_left, _) = sorted(
-                    (p.bbox().left * dbu, p.bbox().right * dbu) for p in (wg & row).each())[:2]
+                    (p.bbox().left * dbu, p.bbox().right * dbu) for p in (wg & row).each()
+                )[:2]
                 assert ring_left - bus_right == pytest.approx(gap, abs=2e-3)

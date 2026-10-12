@@ -22,10 +22,11 @@ report their input coupler's guide alone.  Litho bias follows the package algebr
 ``width = width + bias_width``, ``gap = gap + bias_spacing - bias_width``;
 :func:`directional_coupler` is the reference implementation.
 """
-import numpy as np
+
 from functools import partial
 
 import gdsfactory as gf
+import numpy as np
 from kfactory import kdb
 
 from layout.core.layers import Layers
@@ -33,11 +34,12 @@ from layout.core.ports import Port
 
 # Port helpers (bend_*, ...) are methods on every gf.Port; see layout.core.ports.
 
+
 @gf.cell
 def crossing(
     layer=Layers.wg,
     width=2,
-    base_width=.8,
+    base_width=0.8,
     length=14,
     taper_length=4,
     base_length=50,
@@ -61,38 +63,47 @@ def crossing(
     taper_length : float
         Length, in microns, of the taper between *base_width* and *width*.
     base_length : float
-        Tip-to-tip span of each guide, in microns, so the ports sit at
-        ``+-base_length/2``.
+        Tip-to-tip span of each guide, in microns, so the ports sit at plus or minus
+        half *base_length*.
     """
-    x = np.array([-base_length/2, -length/2-taper_length, -length/2, length/2, length/2+taper_length, base_length/2])
-    y = np.array([base_width/2, base_width/2, width/2, width/2, base_width/2, base_width/2])
+    x = np.array(
+        [
+            -base_length / 2,
+            -length / 2 - taper_length,
+            -length / 2,
+            length / 2,
+            length / 2 + taper_length,
+            base_length / 2,
+        ]
+    )
+    y = np.array(
+        [base_width / 2, base_width / 2, width / 2, width / 2, base_width / 2, base_width / 2]
+    )
 
     x = np.concatenate((x, -x))
     y = np.concatenate((y, -y))
 
     c = gf.Component()
 
-    c.add_polygon(
-        list(zip(x, y)),
-        layer=layer
-    )
-    c.add_polygon(
-        list(zip(y, x)),
-        layer=layer
-    )
+    c.add_polygon(list(zip(x, y)), layer=layer)
+    c.add_polygon(list(zip(y, x)), layer=layer)
 
     for i in range(4):
         port = c.add_port(
-            name=f"o{i+1}",
-            center=(np.cos(i*np.pi/2)*base_length/2, np.sin(i*np.pi/2)*base_length/2),
+            name=f"o{i + 1}",
+            center=(
+                np.cos(i * np.pi / 2) * base_length / 2,
+                np.sin(i * np.pi / 2) * base_length / 2,
+            ),
             width=base_width,
-            orientation=i*90,
-            layer=layer
+            orientation=i * 90,
+            layer=layer,
         )
         # Each port spans the whole crossing (o1-o3, o2-o4), so it reports that length.
         port.info["pathlength"] = float(base_length)
 
     return c
+
 
 @gf.cell
 def crossing_bent(
@@ -118,17 +129,19 @@ def crossing_bent(
     # Each chained port carries the crossing waveguide plus two equal bends: its own and its
     # partner's across the crossing.
     for name, port in [("o1", p1), ("o2", p2), ("o3", p3), ("o4", p4)]:
-        c.add_ports([port.copy(pathlength=base.pathlength + 2*dlength, name=name)])
+        c.add_ports([port.copy(pathlength=base.pathlength + 2 * dlength, name=name)])
 
     return c
+
 
 # Alias kept for the tapeout scripts.
 crossing_tapered = crossing_bent
 
+
 @gf.cell
 def y_junction(
     layer=Layers.wg,
-    width=.8,
+    width=0.8,
     gap=0,
     taper_length=20,
     radius=100,
@@ -160,27 +173,31 @@ def y_junction(
     bend = partial(gf.components.bend_circular_all_angle, radius=radius)
 
     stem = Port((-taper_length, 0), 0, width=width, layer=layer)
-    stem.extend(taper_length, new_width=2*width + gap, add_to_component=c)
+    stem.extend(taper_length, new_width=2 * width + gap, add_to_component=c)
 
     # Each branch leaves the taper's end on its own side of the axis.
     branches = {}
     for sign, name in [(+1, "o2"), (-1, "o3")]:
-        branches[name] = (Port((0, sign * (gap + width) / 2), 0, width=width, layer=layer)
-                          .bend_by(sign * bend_angle, bend=bend, add_to_component=c))
+        branches[name] = Port((0, sign * (gap + width) / 2), 0, width=width, layer=layer).bend_by(
+            sign * bend_angle, bend=bend, add_to_component=c
+        )
 
     # Every port reports stem-to-branch; add_ports so the pathlength survives.
     total = taper_length + branches["o2"].pathlength
-    c.add_ports([stem.flipped().copy(pathlength=total, name="o1")]
-                + [p.copy(pathlength=total, name=n) for n, p in branches.items()])
+    c.add_ports(
+        [stem.flipped().copy(pathlength=total, name="o1")]
+        + [p.copy(pathlength=total, name=n) for n, p in branches.items()]
+    )
     for alias, name in [("ur", "o2"), ("lr", "o3")]:
         c.add_ports([c.ports[name].copy(name=alias)])
 
     return c
 
+
 @gf.cell
 def directional_coupler(
     layer=Layers.wg,
-    width=.8,
+    width=0.8,
     gap=1,
     length=58.5,
     radius=100,
@@ -205,9 +222,9 @@ def directional_coupler(
     bend_angle : float
         Angle, in degrees, each guide turns away from the axis at the fan-out.
     bias_width : float
-        Litho bias: an under-etch fattening both guides about their own centerlines.
+        Litho bias, in microns: an under-etch fattening both guides about their own centerlines.
     bias_spacing : float
-        Litho bias: moves the guides apart at fixed width.
+        Litho bias, in microns: moves the guides apart at fixed width.
     """
     c = gf.Component()
 
@@ -219,23 +236,30 @@ def directional_coupler(
 
     for sign, name_east, name_west in [(+1, "o3", "o2"), (-1, "o4", "o1")]:
         start = Port((0, sign * (gap + width) / 2), 0, width=width, layer=layer)
-        east = (start
-            .extend(length/2, add_to_component=c)
-            .bend_by(sign * bend_angle, bend=bend, add_to_component=c))
-        west = (start.flipped()
-            .extend(length/2, add_to_component=c)
-            .bend_by(-sign * bend_angle, bend=bend, add_to_component=c))
+        east = start.extend(length / 2, add_to_component=c).bend_by(
+            sign * bend_angle, bend=bend, add_to_component=c
+        )
+        west = (
+            start.flipped()
+            .extend(length / 2, add_to_component=c)
+            .bend_by(-sign * bend_angle, bend=bend, add_to_component=c)
+        )
 
         # add_ports, not add_port: the latter also stamps a cross_section key into .info.
         total = east.pathlength + west.pathlength
-        c.add_ports([east.copy(pathlength=total, name=name_east),
-                     west.copy(pathlength=total, name=name_west)])
+        c.add_ports(
+            [
+                east.copy(pathlength=total, name=name_east),
+                west.copy(pathlength=total, name=name_west),
+            ]
+        )
 
     # Corner aliases for the o-numbered ports.
     for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
         c.add_ports([c.ports[name].copy(name=alias)])
 
     return c
+
 
 @gf.cell
 def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
@@ -251,8 +275,9 @@ def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
     """
     from layout import pdk
 
-    element = pdk.load_element(pdk_name, element_name,
-                               bias_width=bias_width, bias_spacing=bias_spacing)
+    element = pdk.load_element(
+        pdk_name, element_name, bias_width=bias_width, bias_spacing=bias_spacing
+    )
     c = gf.Component()
     ref = c.add_ref(element)
 
@@ -263,17 +288,19 @@ def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
         optical = numbered
     if len(optical) != 4:
         raise ValueError(
-            "Element {!r} has {} optical ports; a 2x2 coupler needs 4.".format(
-                element_name, len(optical)))
+            f"Element {element_name!r} has {len(optical)} optical ports; a 2x2 coupler needs 4."
+        )
     middle = np.mean([p.center for p in optical], axis=0)
     corners = {}
     for port in optical:
-        corner = ("u" if port.center[1] > middle[1] else "l") + \
-                 ("r" if port.center[0] > middle[0] else "l")
+        corner = ("u" if port.center[1] > middle[1] else "l") + (
+            "r" if port.center[0] > middle[0] else "l"
+        )
         if corner in corners:
             raise ValueError(
-                "Element {!r} puts two ports in the {} corner; its ports are not a 2x2 "
-                "grid.".format(element_name, corner))
+                f"Element {element_name!r} puts two ports in the {corner} corner; its ports are not a 2x2 "
+                "grid."
+            )
         corners[corner] = port
 
     # A guide's drawn length: half its ribbon's perimeter, less the caps at its two ends.
@@ -281,7 +308,8 @@ def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
     for row in "lu":
         west, east = corners[row + "l"], corners[row + "r"]
         guide = kdb.Region(element.kdb_cell.begin_shapes_rec(west.layer)).interacting(
-            kdb.Region(kdb.Box(2).moved(west.trans.disp)))
+            kdb.Region(kdb.Box(2).moved(west.trans.disp))
+        )
         length[row] = (guide.perimeter() * c.kcl.dbu - west.width - east.width) / 2
 
     # The same o-numbering directional_coupler assigns, so either can stand in for the other.
@@ -319,8 +347,7 @@ def directional_coupler_straight(
 
     if dy is None:
         # Coupler-arm pathlength each fan-out chain starts from.
-        start = {name: cross.ports[name].pathlength
-                 for name in ("lr", "ll", "ur", "ul")}
+        start = {name: cross.ports[name].pathlength for name in ("lr", "ll", "ur", "ul")}
 
         lr = lr.bend_by(-angle_out, add_to_component=c)
         ll = ll.bend_by(angle_out, add_to_component=c)
@@ -337,10 +364,14 @@ def directional_coupler_straight(
         bent = {"lr": lr, "ll": ll, "ur": ur, "ul": ul}
         for name, port in bent.items():
             other = partner[name]
-            c.add_ports([port.copy(
-                pathlength=port.pathlength + bent[other].pathlength - start[other],
-                name=name,
-            )])
+            c.add_ports(
+                [
+                    port.copy(
+                        pathlength=port.pathlength + bent[other].pathlength - start[other],
+                        name=name,
+                    )
+                ]
+            )
 
         # Corner aliases for the o-numbered ports.
         for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
@@ -351,8 +382,9 @@ def directional_coupler_straight(
     else:
         raise NotImplementedError(
             "directional_coupler_straight: dy= (fan-out to a target port "
-            "separation) is not implemented; use angle_out= instead")
-    
+            "separation) is not implemented; use angle_out= instead"
+        )
+
 
 @gf.cell
 def directional_coupler_rotated(
@@ -367,8 +399,12 @@ def directional_coupler_rotated(
     """
     c = gf.Component()
     ref = c.add_ref(coupler_spec(**kwargs)).rotate(180)
-    for new, o, old, old_o in [("ll", "o1", "ur", "o3"), ("ul", "o2", "lr", "o4"),
-                               ("ur", "o3", "ll", "o1"), ("lr", "o4", "ul", "o2")]:
+    for new, o, old, old_o in [
+        ("ll", "o1", "ur", "o3"),
+        ("ul", "o2", "lr", "o4"),
+        ("ur", "o3", "ll", "o1"),
+        ("lr", "o4", "ul", "o2"),
+    ]:
         port = ref.ports[old if old in ref.ports else old_o]
         c.add_ports([port.copy(name=new), port.copy(name=o)])
     return c

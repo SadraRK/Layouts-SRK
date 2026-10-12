@@ -5,17 +5,18 @@ Bragg gratings and related structures.
 callables (customize with ``functools.partial``) and follows the 2x2 numbering and
 pathlength contract defined in :mod:`layout.devices.couplers`, without the corner aliases.
 """
+
 from functools import partial
 
-import numpy as np
-
 import gdsfactory as gf
+import numpy as np
 from gdsfactory import logger
 
-from layout.devices.couplers import directional_coupler
 from layout.core.layers import Layers
+from layout.devices.couplers import directional_coupler
 
 # Port helpers (bend_*, ...) are methods on every gf.Port; see layout.core.ports.
+
 
 def bragg(
     width=0.8,
@@ -23,7 +24,7 @@ def bragg(
     length=500,
     length_padding=1,
     ramp_length=10,
-    period=.407,
+    period=0.407,
     duty_cycle=0.25,
     layer=Layers.wg,
     markers=True,
@@ -42,6 +43,7 @@ def bragg(
         markers=markers,
     )
 
+
 @gf.cell
 def bragg_ramped_chirped(
     width=0.8,
@@ -49,8 +51,8 @@ def bragg_ramped_chirped(
     length=1600,
     length_padding=1,
     ramp_length=50,
-    period_center=.405,
-    period_span=.016,
+    period_center=0.405,
+    period_span=0.016,
     duty_cycle=0.25,
     layer=Layers.wg,
     markers=False,
@@ -89,11 +91,11 @@ def bragg_ramped_chirped(
     """
     c = gf.Component()
 
-    period_start = period_center - length_padding*period_span/2
-    period_end = period_center + length_padding*period_span/2
+    period_start = period_center - length_padding * period_span / 2
+    period_end = period_center + length_padding * period_span / 2
     length = length_padding * length
 
-    period_avg = (period_start + period_end)/2
+    period_avg = (period_start + period_end) / 2
 
     fin_length = period_avg * duty_cycle
 
@@ -102,30 +104,39 @@ def bragg_ramped_chirped(
     if num_periods < 1:
         raise ValueError(
             f"bragg_ramped_chirped: length={length:g} um is shorter than one period "
-            f"({period_avg:.4f} um); the grating has no periods to span.")
+            f"({period_avg:.4f} um); the grating has no periods to span."
+        )
     if ramp_periods < 1:
         raise ValueError(
             f"bragg_ramped_chirped: ramp_length={ramp_length:g} um is shorter than one period "
-            f"({period_avg:.4f} um); the apodization ramp has no periods to span.")
+            f"({period_avg:.4f} um); the apodization ramp has no periods to span."
+        )
 
     step_size = (period_end - period_start) / num_periods
 
     logger.debug(
         "bragg_ramped_chirped num_periods={} ramp_periods={} period_avg={:.4f}",
-        num_periods, ramp_periods, period_avg)
+        num_periods,
+        ramp_periods,
+        period_avg,
+    )
 
     i = np.arange(-ramp_periods, num_periods + ramp_periods)
-    ramp = 1 - (np.clip(-i-1, 0, ramp_periods) + np.clip(i - num_periods, 0, ramp_periods)) / ramp_periods
-    ramp = np.clip(ramp / .9, 0, 1)
-    centers = period_start*i + step_size*(i*(i+1))/2
+    ramp = (
+        1
+        - (np.clip(-i - 1, 0, ramp_periods) + np.clip(i - num_periods, 0, ramp_periods))
+        / ramp_periods
+    )
+    ramp = np.clip(ramp / 0.9, 0, 1)
+    centers = period_start * i + step_size * (i * (i + 1)) / 2
 
-    x = np.zeros(len(centers)*4)
-    x[0::4] = centers - fin_length/2
-    x[1::4] = centers - fin_length/2
-    x[2::4] = centers + fin_length/2
-    x[3::4] = centers + fin_length/2
+    x = np.zeros(len(centers) * 4)
+    x[0::4] = centers - fin_length / 2
+    x[1::4] = centers - fin_length / 2
+    x[2::4] = centers + fin_length / 2
+    x[3::4] = centers + fin_length / 2
 
-    y = width * np.ones(len(centers)*4)
+    y = width * np.ones(len(centers) * 4)
     y[1::4] += 2 * perturbation * ramp
     y[2::4] += 2 * perturbation * ramp
 
@@ -142,7 +153,9 @@ def bragg_ramped_chirped(
         c.ports[name].info["pathlength"] = float(np.max(x) - np.min(x))
 
     if True:
-        marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer if markers else Layers.outline)
+        marker = gf.c.rectangle(
+            size=(5, 1), centered=True, layer=layer if markers else Layers.outline
+        )
 
         rampx = -np.min(x)
 
@@ -151,6 +164,7 @@ def bragg_ramped_chirped(
                 c.add_ref(marker).move((xpos, ypos))
 
     return c
+
 
 @gf.cell
 def dispersive_element(
@@ -204,14 +218,13 @@ def dispersive_element(
             p1 = coup.ports["o1"].bend_south(add_to_component=c)
             p2 = coup.ports["o2"].bend_north(add_to_component=c)
         elif outcoupling == "testing":
-            p1 = (coup.ports["o1"]
-                .bend_south(add_to_component=c)
-                .bend_east(add_to_component=c))
+            p1 = coup.ports["o1"].bend_south(add_to_component=c).bend_east(add_to_component=c)
             p2 = coup.ports["o2"].bend_west(add_to_component=c)
         else:
             raise ValueError(
                 f"dispersive_element: unknown outcoupling {outcoupling!r}; "
-                "expected 'left', 'updown', 'testing' or None")
+                "expected 'left', 'updown', 'testing' or None"
+            )
 
     # A port's waveguide includes its partner across the coupler plus the far-side Bragg.
     bragg_length = b.ports["o2"].pathlength
@@ -220,13 +233,18 @@ def dispersive_element(
 
     logger.debug(
         "dispersive_element lower={:.4f} upper={:.4f} bragg_length={:.4f}",
-        lower, upper, bragg_length)
+        lower,
+        upper,
+        bragg_length,
+    )
 
-    c.add_ports([
-        p1.copy(pathlength=lower),
-        p2.copy(pathlength=upper),
-        p3.copy(pathlength=upper),
-        p4.copy(pathlength=lower),
-    ])
+    c.add_ports(
+        [
+            p1.copy(pathlength=lower),
+            p2.copy(pathlength=upper),
+            p3.copy(pathlength=upper),
+            p4.copy(pathlength=lower),
+        ]
+    )
 
     return c

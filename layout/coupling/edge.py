@@ -1,16 +1,18 @@
 """
 Facet edge couplers: a wide straight out to the cleave, tapered down to the chip guide.
 """
+
 import gdsfactory as gf
 
 from layout.core.layers import Layers
+
 
 @gf.cell
 def edge_coupler(
     length=1e3,
     width=3,
     taper_length=100,
-    taper_width=.8,
+    taper_width=0.8,
 ):
     """Facet edge coupler: a straight of *width* over *length*, tapered down to
     *taper_width*.
@@ -21,7 +23,7 @@ def edge_coupler(
 
     p = gf.Port(
         name="o1",
-        center=(-length/2, 0),
+        center=(-length / 2, 0),
         width=width,
         orientation=0,
         layer=Layers.wg,

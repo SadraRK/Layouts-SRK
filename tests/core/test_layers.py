@@ -1,4 +1,6 @@
-"""Tests for layout.core.layers."""
+"""
+Tests for layout.core.layers.
+"""
 
 import re
 
@@ -25,8 +27,9 @@ class TestLayers:
 
         with subtests.test("layer numbers are unique"):
             numbers = [lay[0] for lay in _LAYERS.values()]
-            assert len(numbers) == len(set(numbers)), \
+            assert len(numbers) == len(set(numbers)), (
                 f"Duplicate layer numbers: {[n for n in numbers if numbers.count(n) > 1]}"
+            )
 
 
 class TestModuleFunctions:
@@ -60,26 +63,36 @@ class TestGenericLayerAliases:
 
     def test_the_known_aliases_are_still_the_only_ones(self, subtests):
         import gdsfactory as gf
+
         from layout.core.layers import GENERIC_ALIASES
 
         expected = {
-            "aligncheck": "DEEPTRENCH", "apolemarker": "M1", "apolewindow": "VIA2",
-            "dieetch": "GE", "globalmarker": "SLAB150", "heater": "NP", "label": "WG",
-            "metal1": "N", "metal2": "P", "metal_remove": "PP",
-            "patternmarker": "SLAB90", "poleetchwindow": "WGN", "title": "UNDERCUT",
+            "aligncheck": "DEEPTRENCH",
+            "apolemarker": "M1",
+            "apolewindow": "VIA2",
+            "dieetch": "GE",
+            "globalmarker": "SLAB150",
+            "heater": "NP",
+            "label": "WG",
+            "metal1": "N",
+            "metal2": "P",
+            "metal_remove": "PP",
+            "patternmarker": "SLAB90",
+            "poleetchwindow": "WGN",
+            "title": "UNDERCUT",
         }
         with subtests.test("the alias set has not drifted"):
             assert GENERIC_ALIASES == expected
         with subtests.test("each alias really resolves to one layer"):
             for ours, generic in GENERIC_ALIASES.items():
-                assert gf.get_layer(generic) == gf.get_layer(
-                    gf.gpdk.PDK.layers[ours]), ours
+                assert gf.get_layer(generic) == gf.get_layer(gf.gpdk.PDK.layers[ours]), ours
 
     def test_the_generic_strip_lands_on_a_layer_we_use(self):
         """The hazard the aliases create: gdsfactory's default cross-section draws on
         ``label``, not on ``wg``, so a route that does not name a PDK cross-section is
         not merely the wrong width -- it is on the wrong mask level."""
         import gdsfactory as gf
+
         from layout.core.layers import Layers
 
         strip_layer = gf.get_layer(gf.get_cross_section("strip").sections[0].layer)

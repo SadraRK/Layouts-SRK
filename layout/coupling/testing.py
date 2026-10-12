@@ -4,16 +4,18 @@ Test-structure builders: grating-to-grating loopbacks and facet fan-outs.
 `connect_grating_couplers` routes a device between two gratings; `connect_edge_couplers` runs
 every port of a device out to the chip facets and caps each one with an `edge_coupler`.
 """
+
 import warnings
 
-import numpy as np
 import gdsfactory as gf
+import numpy as np
 
 from layout.core.layers import Layers
 from layout.core.routing import connect
 from layout.core.text import text
 from layout.coupling.edge import edge_coupler
 from layout.coupling.grating import grating
+
 
 @gf.cell
 def connect_edge_couplers(
@@ -24,7 +26,7 @@ def connect_edge_couplers(
     label="",
     dy=None,
     stub_length=20,
-    routing_width=.8,
+    routing_width=0.8,
     radius=200,
     taper_length=500,
     edge_length=1e3,
@@ -34,7 +36,7 @@ def connect_edge_couplers(
     """Run each optical port of *component* out to a chip facet, capped with an `edge_coupler`.
 
     *component* is placed at *position* and each of its ports is bent toward a facet at
-    ``+-chip_length/2``, routed out with an ``ata`` route and terminated in an
+    plus or minus half *chip_length*, routed out with an ``ata`` route and terminated in an
     `edge_coupler` straddling that facet. A port already on the *horizontal* axis runs
     straight out to its own side; a port on the other axis takes a quarter turn, putting
     the two ends of that axis into a Z: with *horizontal* unset the west-facing ports go
@@ -50,7 +52,8 @@ def connect_edge_couplers(
         Placement of *component*, in microns.
     chip_length : float
         Facet-to-facet span, in microns. Each coupler's cell origin lands at
-        ``+-chip_length/2``, putting its facet end half an *edge_length* beyond.
+        plus or minus half *chip_length*, putting its facet end half an *edge_length*
+        beyond.
     horizontal : bool
         Axis the couplers run along.
     label : str
@@ -76,8 +79,11 @@ def connect_edge_couplers(
     # A 2x2 device names each port twice; route each guide once, under its o-number.
     physical = {}
     for port in (p for p in ref.ports if p.port_type == "optical"):
-        key = (round(float(port.center[0]), 3), round(float(port.center[1]), 3),
-               round(float(port.orientation), 3))
+        key = (
+            round(float(port.center[0]), 3),
+            round(float(port.center[1]), 3),
+            round(float(port.orientation), 3),
+        )
         numbered = port.name[:1] == "o" and port.name[1:].isdigit()
         kept = physical.get(key)
         if kept is None or (numbered and not (kept.name[:1] == "o" and kept.name[1:].isdigit())):
@@ -90,13 +96,12 @@ def connect_edge_couplers(
         if abs(turns - round(turns)) > 1e-6:
             raise ValueError(
                 f"connect_edge_couplers: port {port.name!r} at {port.orientation:g} deg is "
-                "off the 90 deg grid")
+                "off the 90 deg grid"
+            )
         axis = int(round(turns)) % 4
         out = axis if (axis % 2 == 0) == bool(horizontal) else 3 - axis
         p = port.extend(stub_length, new_width=routing_width, add_to_component=c)
-        routes.append(
-            (out, port.name, p.bend_towards(90*out, radius=radius, add_to_component=c))
-        )
+        routes.append((out, port.name, p.bend_towards(90 * out, radius=radius, add_to_component=c)))
 
     for out in sorted({r[0] for r in routes}):
         lat = 1 - out % 2
@@ -105,11 +110,11 @@ def connect_edge_couplers(
 
         offsets = [r[2].center[lat] for r in group]
         if dy is not None:
-            offsets = np.mean(offsets) + dy*(np.arange(len(group)) - (len(group) - 1)/2)
+            offsets = np.mean(offsets) + dy * (np.arange(len(group)) - (len(group) - 1) / 2)
 
         for (_, name, p), offset in zip(group, offsets):
             facet = np.zeros(2)
-            facet[out % 2] = sign * chip_length/2
+            facet[out % 2] = sign * chip_length / 2
             facet[lat] = offset
 
             ec = c.add_ref(
@@ -119,7 +124,7 @@ def connect_edge_couplers(
                     taper_length=taper_length,
                     taper_width=routing_width,
                 )
-            ).rotate((90*out + 180) % 360)
+            ).rotate((90 * out + 180) % 360)
             ec.move(tuple(float(v) for v in facet))
 
             q = p.route_to(
@@ -129,21 +134,24 @@ def connect_edge_couplers(
                 routing_width=routing_width,
                 radius=radius,
             )
-            c.add_ports([
-                ec.ports["o1"].copy(
-                    name=f"ec_{name}",
-                    pathlength=q.pathlength + edge_length + taper_length,
-                )
-            ])
+            c.add_ports(
+                [
+                    ec.ports["o1"].copy(
+                        name=f"ec_{name}",
+                        pathlength=q.pathlength + edge_length + taper_length,
+                    )
+                ]
+            )
 
             text_position = facet.copy()
-            text_position[out % 2] -= sign * edge_length/2
-            text_position[lat] += 2*label_size
-            c.add_ref(
-                text(text=label + str(name), size=label_size, justify="center")
-            ).move(tuple(float(v) for v in text_position))
+            text_position[out % 2] -= sign * edge_length / 2
+            text_position[lat] += 2 * label_size
+            c.add_ref(text(text=label + str(name), size=label_size, justify="center")).move(
+                tuple(float(v) for v in text_position)
+            )
 
     return c
+
 
 @gf.cell
 def connect_grating_couplers(
@@ -182,8 +190,8 @@ def connect_grating_couplers(
           device wider than six radii spans its own gratings -- and the two ports route
           straight to them. ``shift_grating_x`` moves them back toward ``+x``.
     separation : (float, float)
-        *Added* to the output grating's offset from the input one -- the opposite sign to
-        :func:`layout.coupling.grating.grating_loopback`, which subtracts it, so
+        *Added*, in microns, to the output grating's offset from the input one -- the
+        opposite sign to :func:`layout.coupling.grating.grating_loopback`, which subtracts it, so
         ``separation=(0, 100)`` moves the output grating *up*. Where the device ports are
         vertical, ``dx`` displaces the input grating along ``-x`` instead.
     shape : (float, float), optional
@@ -194,11 +202,10 @@ def connect_grating_couplers(
         Drawn beside the input grating; its default names the grating and device cells
         instead.
     """
-    bend_kwargs = dict(bend_kwargs)      # the branches below fill in defaults
+    bend_kwargs = dict(bend_kwargs)  # the branches below fill in defaults
 
     c = gf.Component()
     sub = gf.Component(label + c.name)
-
 
     if device_spec is None:
         gra = grating_spec(**kwargs)
@@ -232,9 +239,8 @@ def connect_grating_couplers(
                 g2.move(np.array(g1.center) - c1 + np.array(separation))
                 connect(g2.ports["o1"], p1, add_to_component=c, **bend_kwargs)
 
-            elif (
-                (p1.orientation == 90 and p2.orientation == 270) or
-                (p2.orientation == 90 and p1.orientation == 270)
+            elif (p1.orientation == 90 and p2.orientation == 270) or (
+                p2.orientation == 90 and p1.orientation == 270
             ):
                 # Ports are vertical: the bounding box gives how far to move the second grating.
                 padding = 8
@@ -247,8 +253,8 @@ def connect_grating_couplers(
                     g1.move((base[0] - separation[0], base[1]))
                     g2.move((base[0], base[1] + separation[1]))
 
-                    pright = p1.copy(orientation=90, center=(bbox.right+padding, bbox.center().y))
-                    ptop = p1.copy(orientation=180, center=(bbox.center().x, bbox.top+padding))
+                    pright = p1.copy(orientation=90, center=(bbox.right + padding, bbox.center().y))
+                    ptop = p1.copy(orientation=180, center=(bbox.center().x, bbox.top + padding))
 
                     connect(g1.ports["o1"], pright.flipped(), add_to_component=c, **bend_kwargs)
                     connect(pright, ptop.flipped(), add_to_component=c, **bend_kwargs)
@@ -262,7 +268,7 @@ def connect_grating_couplers(
                     # Gratings stay entirely on the left side.
                     radius = bend_kwargs.setdefault("radius", 50)
                     base[0] -= 3 * radius - shift_grating_x
-                    base[1] += 2*padding
+                    base[1] += 2 * padding
                     g1.move((base[0] - separation[0], base[1]))
                     g2.move((base[0], base[1] + separation[1]))
 
@@ -278,15 +284,16 @@ def connect_grating_couplers(
                 warnings.warn(
                     f"connect_grating_couplers: ports {ports} face {p1.orientation:g} and "
                     f"{p2.orientation:g} deg, a pair no branch routes, so both gratings stack on "
-                    "the device with no route. Pass ports= facing west or north/south, or shape=.")
+                    "the device with no route. Pass ports= facing west or north/south, or shape=."
+                )
         else:
             g1.move((-separation[0], 0))
             g2.move((0, separation[1]))
 
-            pright = p1.copy(orientation=90, center=(shape[0], shape[1]/2))
-            ptop = p1.copy(orientation=180, center=(shape[0]/2, shape[1]))
+            pright = p1.copy(orientation=90, center=(shape[0], shape[1] / 2))
+            ptop = p1.copy(orientation=180, center=(shape[0] / 2, shape[1]))
 
-            d.move((g1.ports["o1"].x+40, 0))
+            d.move((g1.ports["o1"].x + 40, 0))
 
             p1 = d.ports[ports[0]]
             p2 = d.ports[ports[1]]

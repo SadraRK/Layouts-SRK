@@ -3,8 +3,8 @@ Spiral ring resonator: two stacked spirals closed into one long loop.
 """
 
 import gdsfactory as gf
-from kfactory import kdb
 from gdsfactory import logger
+from kfactory import kdb
 
 from layout.core.layers import Layers
 from layout.core.routing import connect
@@ -45,7 +45,6 @@ def spiral_ring(
     gf.Component
         Placement port ``ring_coupler_center`` at the coupler face.
     """
-
     c = gf.Component()
 
     cs = gf.CrossSection(
@@ -83,11 +82,7 @@ def spiral_ring(
     trial_total_2 = float(trial_spiral_2.info["length"])
 
     # Spiral length is affine in the straight length: total = slope * straight + intercept.
-    slope = (
-        trial_total_2 - trial_total_1
-    ) / (
-        trial_straight_2 - trial_straight_1
-    )
+    slope = (trial_total_2 - trial_total_1) / (trial_straight_2 - trial_straight_1)
 
     intercept = trial_total_1 - slope * trial_straight_1
 
@@ -95,9 +90,7 @@ def spiral_ring(
     target_spiral_length = length_ring / 2
 
     # Solve for the required straight-length input
-    required_straight_length = (
-        target_spiral_length - intercept
-    ) / slope
+    required_straight_length = (target_spiral_length - intercept) / slope
 
     if required_straight_length <= 0:
         raise ValueError(
@@ -120,21 +113,14 @@ def spiral_ring(
     upper_ref = c << spiral
     lower_ref = c << spiral
 
-    lower_ref.movey(
-        upper_ref.ymin
-        - length_contact_spiral
-        - lower_ref.ymax
-    )
+    lower_ref.movey(upper_ref.ymin - length_contact_spiral - lower_ref.ymax)
 
     up1 = upper_ref.ports["o1"]
     up2 = upper_ref.ports["o2"]
     lo1 = lower_ref.ports["o1"]
     lo2 = lower_ref.ports["o2"]
 
-    dx = abs(
-        spiral.ports["o2"].center[0]
-        - spiral.ports["o1"].center[0]
-    )
+    dx = abs(spiral.ports["o2"].center[0] - spiral.ports["o1"].center[0])
 
     # Close the ring; these extensions are deliberately left out of length_ring.
     up1 = up1.extend(
@@ -185,7 +171,7 @@ def spiral_ring(
 
     # Length bookkeeping.
     region = kdb.Region(c.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
-    drawn_round_trip = region.area() * c.kcl.dbu ** 2 / width_ring
+    drawn_round_trip = region.area() * c.kcl.dbu**2 / width_ring
 
     c.info["length"] = float(drawn_round_trip)
     c.info["target_two_spiral_length"] = length_ring
@@ -196,10 +182,16 @@ def spiral_ring(
 
     logger.debug(
         "spiral_ring fit slope={:.6f} intercept={:.3f} straight_input={:.3f}",
-        slope, intercept, required_straight_length)
+        slope,
+        intercept,
+        required_straight_length,
+    )
     logger.debug(
         "spiral_ring target={:.3f} per_spiral={:.3f} actual={:.3f} error={:.3f}",
-        length_ring, actual_spiral_length, actual_two_spiral_length,
-        actual_two_spiral_length - length_ring)
+        length_ring,
+        actual_spiral_length,
+        actual_two_spiral_length,
+        actual_two_spiral_length - length_ring,
+    )
 
     return c

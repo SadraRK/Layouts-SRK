@@ -7,11 +7,9 @@ from functools import partial
 import gdsfactory as gf
 
 from layout.core.layers import Layers
-from layout.core.routing import connect, bend_circular
-
-from layout.pdk import load_component
+from layout.core.routing import bend_circular, connect
 from layout.devices.interferometers import mzi
-
+from layout.pdk import load_component
 
 mux_spec = partial(
     load_component,
@@ -19,6 +17,7 @@ mux_spec = partial(
     "mux_780+1550nm_adiabatic.json",
     bias_width=0,
 )
+
 
 @gf.cell
 def mux_rep(
@@ -75,18 +74,14 @@ def mux_rep(
         bias_spacing=bias_spacing,
     )
 
-    mux = c.add_ref(
-        mux_spec_()
-    ).mirror_y()
+    mux = c.add_ref(mux_spec_()).mirror_y()
 
     mux_length = mux.xmax - mux.xmin
-    gap = 2*taper_length + length + mux_length
+    gap = 2 * taper_length + length + mux_length
 
-    mux.move((-gap/2, 0))
+    mux.move((-gap / 2, 0))
 
-    mux2 = c.add_ref(
-        mux_spec_()
-    ).mirror_x().mirror_y().move((gap/2, 0))
+    mux2 = c.add_ref(mux_spec_()).mirror_x().mirror_y().move((gap / 2, 0))
 
     port_join = "o3" if small_join == cross else "o4"
     port_dump1 = "o4" if small_join == cross else "o3"
@@ -107,16 +102,17 @@ def mux_rep(
         for s2, p in zip([1 if cross else -1, 1], [port_dump1, port_dump2]):
             if terminate_visible or p == port_dump1:
                 p = dev.ports[p]
-                p = p.bend_by(-20*s*s2, bend=partial(bend_circular, radius=40), add_to_component=c)
-                p.extend(10, new_width=.1, add_to_component=c)
-
+                p = p.bend_by(
+                    -20 * s * s2, bend=partial(bend_circular, radius=40), add_to_component=c
+                )
+                p.extend(10, new_width=0.1, add_to_component=c)
 
     for i, dev in enumerate([mux, mux2]):
-        c.add_port("o" + str(i+1), port=dev.ports[port_export])
+        c.add_port("o" + str(i + 1), port=dev.ports[port_export])
 
     if not terminate_visible:
         for i, dev in enumerate([mux, mux2]):
-            c.add_port("oo" + str(i+1), port=dev.ports[port_dump2])
+            c.add_port("oo" + str(i + 1), port=dev.ports[port_dump2])
 
     return c
 
@@ -156,9 +152,7 @@ def opo(
     c = gf.Component()
 
     # Baseline: PPLN wg + mux
-    mux = c.add_ref(
-        mux_wg_spec()
-    )
+    mux = c.add_ref(mux_wg_spec())
 
     ports = []
 
@@ -170,7 +164,7 @@ def opo(
     )
 
     for i in range(2):
-        p = mux.ports["o" + str(i+1)]
+        p = mux.ports["o" + str(i + 1)]
 
         if p.width != bend_width:
             p = p.extend(20, new_width=bend_width, add_to_component=c)
@@ -185,9 +179,7 @@ def opo(
         ports.append(ref.ports["o2"])
 
     # Extra: coupler port
-    coupler = c.add_ref(
-        coupler_spec()
-    )
+    coupler = c.add_ref(coupler_spec())
 
     coupler.connect("o4", ports[1], allow_width_mismatch=True)
     coupler.move((-20, 0))

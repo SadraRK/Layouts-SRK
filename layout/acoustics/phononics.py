@@ -8,10 +8,11 @@ it along a curve, leaving a band of tethers either side of whatever it suspends.
 :func:`phononic_test` is the lithography test structure for the band. Everything here
 is drawn on ``wg_doubleetch``.
 """
+
 import inspect
-import numpy as np
 
 import gdsfactory as gf
+import numpy as np
 from gdsfactory.cross_section import ComponentAlongPath
 
 from layout.core.layers import Layers
@@ -19,10 +20,7 @@ from layout.core.layers import Layers
 
 @gf.cell
 def phononic_tether(
-    width=0.25,
-    segments=(0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
-    gaps=0.25,
-    overshoot=1
+    width=0.25, segments=(0.626, 0.6, 0.56, 0.54, 0.516, 0.504), gaps=0.25, overshoot=1
 ):
     """One unit cell of the phononic crystal: a chain of square masses on a beam.
 
@@ -45,7 +43,6 @@ def phononic_tether(
     """
     c = gf.Component()
 
-
     if segments is None or gaps is None:
         x = width
     else:
@@ -53,24 +50,45 @@ def phononic_tether(
             raise ValueError("Segments and gaps cannot both be scalars.")
 
         if np.isscalar(gaps):
-            gaps = [gaps]*(len(segments)+1)
+            gaps = [gaps] * (len(segments) + 1)
 
         if np.isscalar(segments):
-            segments = [segments]*(len(gaps)-1)
+            segments = [segments] * (len(gaps) - 1)
 
         x = gaps[0]
-        for segment, gap in zip(segments, gaps[1:]):    # Currently hard-code square
-            rect = gf.components.rectangle(size=(segment, segment), centered=True, layer=Layers.wg_doubleetch)
-            c.add_ref(rect).move((x + segment/2, 0))
+        for segment, gap in zip(segments, gaps[1:]):  # Currently hard-code square
+            rect = gf.components.rectangle(
+                size=(segment, segment), centered=True, layer=Layers.wg_doubleetch
+            )
+            c.add_ref(rect).move((x + segment / 2, 0))
             x += segment + gap
 
-    c.add_ref(gf.components.rectangle(size=(overshoot*2 + x, width), centered=True, layer=Layers.wg_doubleetch)).move((x/2, 0))
-    c.add_port(name="a1", port_type="anchor", center=(0, 0), width=width, orientation=180, layer=Layers.wg_doubleetch)
-    c.add_port(name="a2", port_type="anchor", center=(x, 0), width=width, orientation=0, layer=Layers.wg_doubleetch)
+    c.add_ref(
+        gf.components.rectangle(
+            size=(overshoot * 2 + x, width), centered=True, layer=Layers.wg_doubleetch
+        )
+    ).move((x / 2, 0))
+    c.add_port(
+        name="a1",
+        port_type="anchor",
+        center=(0, 0),
+        width=width,
+        orientation=180,
+        layer=Layers.wg_doubleetch,
+    )
+    c.add_port(
+        name="a2",
+        port_type="anchor",
+        center=(x, 0),
+        width=width,
+        orientation=0,
+        layer=Layers.wg_doubleetch,
+    )
 
     c.flatten()
 
     return c
+
 
 def get_phononic_tether_length(
     tether_spec=phononic_tether,
@@ -84,8 +102,11 @@ def get_phononic_tether_length(
 def _phononic_unit_cell(tether_spec, pitch, slab_width, side):
     """One ``pitch`` of a straight :func:`phononic_shield`: the slab with a tether cut out at each end."""
     tether = tether_spec()
-    slab = gf.components.rectangle(size=(pitch, get_phononic_tether_length(tether_spec)),
-                                   centered=False, layer=Layers.wg_doubleetch)
+    slab = gf.components.rectangle(
+        size=(pitch, get_phononic_tether_length(tether_spec)),
+        centered=False,
+        layer=Layers.wg_doubleetch,
+    )
     tethers = gf.Component()
     tethers.add_ref(tether).rotate(90)
     tethers.add_ref(tether).rotate(90).move((pitch, 0))
@@ -93,9 +114,9 @@ def _phononic_unit_cell(tether_spec, pitch, slab_width, side):
 
     c = gf.Component()
     if side != "left":
-        c.add_ref(void).move((0, slab_width/2)).mirror_y()
+        c.add_ref(void).move((0, slab_width / 2)).mirror_y()
     if side != "right":
-        c.add_ref(void).move((0, slab_width/2))
+        c.add_ref(void).move((0, slab_width / 2))
     c.flatten()
     return c
 
@@ -104,8 +125,8 @@ def _phononic_unit_cell(tether_spec, pitch, slab_width, side):
 def phononic_shield(
     path=None,
     tether_spec=phononic_tether,
-    pitch=1.,
-    slab_width=15.,
+    pitch=1.0,
+    slab_width=15.0,
     side="both",
 ):
     """Bands of phononic tethers either side of a path, suspending what runs between them.
@@ -168,7 +189,7 @@ def phononic_shield(
 
         c = gf.Component()
         for i in range(n):
-            c.add_ref(unit_cell).move((i*pitch_, 0))
+            c.add_ref(unit_cell).move((i * pitch_, 0))
         return c
 
     offset = (slab_width + tether_length) / 2
@@ -177,8 +198,12 @@ def phononic_shield(
 
     cs_from = gf.CrossSection(
         sections=tuple(
-            gf.Section(width=tether_length, offset=s*offset, layer=layer,
-                       **({"port_names": ("o1", "o2")} if i == 0 else {}))
+            gf.Section(
+                width=tether_length,
+                offset=s * offset,
+                layer=layer,
+                **({"port_names": ("o1", "o2")} if i == 0 else {}),
+            )
             for i, s in enumerate(sides)
         ),
     )
@@ -190,7 +215,7 @@ def phononic_shield(
     tethers = gf.Component()
     for s in sides:
         # Negated: the s section above sits at -s in y, else the boolean leaves a solid bar.
-        tethers.add_ref(tether).rotate(-90*s).move((0, -s*slab_width/2))
+        tethers.add_ref(tether).rotate(-90 * s).move((0, -s * slab_width / 2))
 
     cs_with = gf.CrossSection(
         sections=(s0,),
@@ -201,10 +226,11 @@ def phononic_shield(
     # Cut the tethers out of the slab.
     return gf.boolean(A=subtract_from, B=subtract_with, operation="not", layer=layer)
 
+
 @gf.cell
 def phononic_cap(
     tether_spec=phononic_tether,
-    slab_width=15.,
+    slab_width=15.0,
     inset=-0.5,
     outset=1,
     offset=2,
@@ -229,16 +255,16 @@ def phononic_cap(
     if False:
         c.add_polygon(
             [
-                (outset+offset, -tether_length-slab_width/2),
-                (inset, -tether_length-slab_width/2),
-                (inset, -slab_width/2),
-                (outset, -slab_width/2),
-                (outset, slab_width/2),
-                (inset, slab_width/2),
-                (inset, tether_length+slab_width/2),
-                (outset+offset, tether_length+slab_width/2),
+                (outset + offset, -tether_length - slab_width / 2),
+                (inset, -tether_length - slab_width / 2),
+                (inset, -slab_width / 2),
+                (outset, -slab_width / 2),
+                (outset, slab_width / 2),
+                (inset, slab_width / 2),
+                (inset, tether_length + slab_width / 2),
+                (outset + offset, tether_length + slab_width / 2),
             ],
-            layer=Layers.wg_doubleetch
+            layer=Layers.wg_doubleetch,
         )
 
     return c
@@ -255,11 +281,11 @@ def phononic_test(
     """
     c = gf.Component()
 
-    c.add_ref(phononic_shield_spec(length)).move((-length/2, 0))
+    c.add_ref(phononic_shield_spec(length)).move((-length / 2, 0))
 
     tether_spec = inspect.signature(phononic_shield_spec).parameters["tether_spec"].default
 
-    c.add_ref(phononic_cap(tether_spec=tether_spec)).rotate(180).move((-length/2, 0))
-    c.add_ref(phononic_cap(tether_spec=tether_spec)).move((length/2, 0))
+    c.add_ref(phononic_cap(tether_spec=tether_spec)).rotate(180).move((-length / 2, 0))
+    c.add_ref(phononic_cap(tether_spec=tether_spec)).move((length / 2, 0))
 
     return c

@@ -1,11 +1,13 @@
-"""Tests for layout.core.qrcodes."""
+"""
+Tests for layout.core.qrcodes.
+"""
 
 import re
 
 import cv2
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 from kfactory import kdb
 
 from layout.core.layers import Layers
@@ -25,10 +27,13 @@ def _label_count(component):
 
 def _label_texts(component):
     import klayout.db as kdb
+
     cell = component.kdb_cell
-    return [t.text.string
-            for li in cell.layout().layer_indexes()
-            for t in cell.shapes(li).each(kdb.Shapes.STexts)]
+    return [
+        t.text.string
+        for li in cell.layout().layer_indexes()
+        for t in cell.shapes(li).each(kdb.Shapes.STexts)
+    ]
 
 
 def _decode(component, layer, scale):
@@ -36,8 +41,9 @@ def _decode(component, layer, scale):
     bb, dbu = component.dbbox(), component.kcl.dbu
     n, step = round(bb.width() / scale), round(scale / dbu)
     cover = merged_region(component, layer).rasterize(
-        kdb.Point(round(bb.left / dbu), round(bb.bottom / dbu)), kdb.Vector(step, step), n, n)
-    dark = np.array([[cover[j][i] for i in range(n)] for j in range(n)], float) > 0.2 * step ** 2
+        kdb.Point(round(bb.left / dbu), round(bb.bottom / dbu)), kdb.Vector(step, step), n, n
+    )
+    dark = np.array([[cover[j][i] for i in range(n)] for j in range(n)], float) > 0.2 * step**2
     modules = np.pad(np.where(dark[::-1], 0, 255).astype(np.uint8), 4, constant_values=255)
     image = cv2.resize(modules, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST)
     return cv2.QRCodeDetector().detectAndDecode(image)[0]
@@ -72,10 +78,15 @@ class TestQrcodes:
 
     def test_qrcode(self, subtests):
         # A third-party decoder reads the drawn geometry, independent of the qrcode library.
-        for layer, pixel_type in ((Layers.wg, None), (Layers.label, None),
-                                  (Layers.metal1, None), (Layers.wg, "lines")):
-            with subtests.test("the drawn code decodes to its payload",
-                               layer=str(layer), pixel_type=pixel_type):
+        for layer, pixel_type in (
+            (Layers.wg, None),
+            (Layers.label, None),
+            (Layers.metal1, None),
+            (Layers.wg, "lines"),
+        ):
+            with subtests.test(
+                "the drawn code decodes to its payload", layer=str(layer), pixel_type=pixel_type
+            ):
                 data = get_coordinate_qrcode_data(scale=5, pattern_name="decode")
                 c = qrcode(data=data, scale=5, layer=layer, pixel_type=pixel_type)
                 n = round(c.dbbox().width() / 5)
@@ -96,8 +107,7 @@ class TestQrcodes:
 
         with subtests.test("d= stamp matches the placed matrix dimension"):
             scale = 5
-            data = get_coordinate_qrcode_data(scale=scale,
-                                              pattern_name="dim_check")
+            data = get_coordinate_qrcode_data(scale=scale, pattern_name="dim_check")
             c = qrcode(data=data, scale=scale, layer=Layers.label)
             label = next(t for t in _label_texts(c) if t.startswith("__qr__"))
             stamped = int(re.search(r"d=(\d+)", label).group(1))
@@ -139,20 +149,30 @@ class TestQrcodes:
 
     def test_qrcode_array(self, subtests):
         def placements(c):
-            return sorted((round(i.dcplx_trans.disp.x, 6), round(i.dcplx_trans.disp.y, 6))
-                          for i in c.insts)
+            return sorted(
+                (round(i.dcplx_trans.disp.x, 6), round(i.dcplx_trans.disp.y, 6)) for i in c.insts
+            )
 
         def serials(c):
-            return [re.search(r"n=(\d+)", text).group(1)
-                    for inst in c.insts for text in _label_texts(inst.cell)
-                    if text.startswith("__qr__")]
+            return [
+                re.search(r"n=(\d+)", text).group(1)
+                for inst in c.insts
+                for text in _label_texts(inst.cell)
+                if text.startswith("__qr__")
+            ]
 
-        kw = dict(array_shape=(3, 2), array_pitch=(500, 400), array_offset=(1000, -200),
-                  pattern_name="lattice", scale=5)
+        kw = dict(
+            array_shape=(3, 2),
+            array_pitch=(500, 400),
+            array_offset=(1000, -200),
+            pattern_name="lattice",
+            scale=5,
+        )
         lattice = qrcode_array(**kw)
         with subtests.test("placements sit on the pitch lattice centered on the offset"):
             assert placements(lattice) == sorted(
-                (1000 + dx, -200 + dy) for dx in (-500, 0, 500) for dy in (-200, 200))
+                (1000 + dx, -200 + dy) for dx in (-500, 0, 500) for dy in (-200, 200)
+            )
 
         with subtests.test("the serials within one array are distinct"):
             assert len(serials(lattice)) == 6 and len(set(serials(lattice))) == 6
@@ -167,19 +187,37 @@ class TestQrcodes:
             assert len(names) == 2 and all(len(n) <= gf.CONF.max_cellname_length for n in names)
 
         host = gf.Component()
-        host.add_polygon([(3000, 1000), (5000, 1000), (5000, 2000), (3000, 2000)],
-                         layer=Layers.metal1)
+        host.add_polygon(
+            [(3000, 1000), (5000, 1000), (5000, 2000), (3000, 2000)], layer=Layers.metal1
+        )
         with subtests.test("an inferred array covers and centers on the component"):
-            c = qrcode_array(array_shape=None, array_pitch=(1000, 1000), component=host,
-                             pattern_name="inferred", scale=5, avoid_layers=[Layers.wg])
+            c = qrcode_array(
+                array_shape=None,
+                array_pitch=(1000, 1000),
+                component=host,
+                pattern_name="inferred",
+                scale=5,
+                avoid_layers=[Layers.wg],
+            )
             assert placements(c) == sorted(
-                (4000 + dx, 1500 + dy) for dx in (-1000, 0, 1000) for dy in (-500, 500))
+                (4000 + dx, 1500 + dy) for dx in (-1000, 0, 1000) for dy in (-500, 500)
+            )
 
         with subtests.test("avoid_layers blocks only its own layers"):
-            kept = {avoid.name: len(qrcode_array(
-                array_shape=(3, 3), array_pitch=(1000, 1000), array_offset=(4000, 1500),
-                component=host, pattern_name=f"avoid_{avoid.name}", scale=5,
-                avoid_layers=[avoid]).insts) for avoid in (Layers.metal1, Layers.wg)}
+            kept = {
+                avoid.name: len(
+                    qrcode_array(
+                        array_shape=(3, 3),
+                        array_pitch=(1000, 1000),
+                        array_offset=(4000, 1500),
+                        component=host,
+                        pattern_name=f"avoid_{avoid.name}",
+                        scale=5,
+                        avoid_layers=[avoid],
+                    ).insts
+                )
+                for avoid in (Layers.metal1, Layers.wg)
+            }
             assert kept == {"metal1": 6, "wg": 9}
 
         with subtests.test("none shape and none component raises"):
@@ -188,9 +226,17 @@ class TestQrcodes:
 
         with subtests.test("overlap avoidance suppresses placements"):
             blocker = gf.Component("qrarray_test_blocker")
-            blocker.add_polygon([(-1e4, -1e4), (1e4, -1e4), (1e4, 1e4), (-1e4, 1e4)], layer=Layers.wg)
-            c_blocked = qrcode_array(array_shape=(3, 3), array_pitch=(500, 500), scale=5,
-                                     component=blocker, pattern_name="overlap_blocked")
-            c_free = qrcode_array(array_shape=(3, 3), array_pitch=(500, 500), scale=5,
-                                  pattern_name="overlap_free")
+            blocker.add_polygon(
+                [(-1e4, -1e4), (1e4, -1e4), (1e4, 1e4), (-1e4, 1e4)], layer=Layers.wg
+            )
+            c_blocked = qrcode_array(
+                array_shape=(3, 3),
+                array_pitch=(500, 500),
+                scale=5,
+                component=blocker,
+                pattern_name="overlap_blocked",
+            )
+            c_free = qrcode_array(
+                array_shape=(3, 3), array_pitch=(500, 500), scale=5, pattern_name="overlap_free"
+            )
             assert len(c_blocked.insts) == 0 and len(c_free.insts) == 9

@@ -1,29 +1,28 @@
-import inspect
-import numpy as np
+import os
+import sys
 from functools import partial
 
-import sys, os
+import numpy as np
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
 
 from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.logos import get_cal
+from layout.core.markers import calipermarker_array
+from layout.core.ports import Port
+from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
+from layout.core.routing import connect
+from layout.core.sweep import sweep
+from layout.core.text import text
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.couplers import y_junction
+from layout.devices.interferometers import mzi
 from layout.pdk import load_component
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
-from layout.core.sweep import sweep
-from layout.coupling.testing import connect_grating_couplers
-from layout.devices.interferometers import mzi
-from layout.devices.couplers import y_junction
-
-from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
-from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
-from layout.core.ports import Port
-from layout.core.text import text
-from layout.core.logos import get_cal
-from layout.core.routing import connect
 
 name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
@@ -35,17 +34,18 @@ gf.gpdk.PDK.activate()
 #     ("2511_inspired_poling_sqz_v7", ((-4, 4), (-1, 1)), (5e3, 6e3), (0, -250)),
 # ]
 
+
 @gf.cell
 def lc_electrodes(
-    length : float,
-    segments : int,
-    gap : float = 10,
-    wire_base_length : float = 16.05e3,
-    resistive : bool = True,
-    output_left : bool = True,
-    wire_shift : float = 0,
-    wire_end_off : float = 0,
-    electrode_output_centered : int = 0,
+    length: float,
+    segments: int,
+    gap: float = 10,
+    wire_base_length: float = 16.05e3,
+    resistive: bool = True,
+    output_left: bool = True,
+    wire_shift: float = 0,
+    wire_end_off: float = 0,
+    electrode_output_centered: int = 0,
 ):
     c = gf.Component()
 
@@ -57,19 +57,19 @@ def lc_electrodes(
     electrode_width = 3
 
     segment_pitch = length / segments
-    segment_length = segment_pitch - (0 if resistive else gap/2)
+    segment_length = segment_pitch - (0 if resistive else gap / 2)
 
     segment_centers = np.arange(segments) * segment_pitch
     segment_centers -= np.mean(segment_centers)
 
     if resistive:
-        wire_centers = np.arange(segments+1) * segment_pitch
+        wire_centers = np.arange(segments + 1) * segment_pitch
         wire_centers -= np.mean(wire_centers)
     else:
         wire_centers = segment_centers
 
     for y in [-1, 1]:
-        width = (electrode_width if y == 1 else gnd_width)
+        width = electrode_width if y == 1 else gnd_width
         ycen = y * (gap + width) / 2
         s_length = segment_pitch if resistive else segment_length
 
@@ -84,21 +84,24 @@ def lc_electrodes(
             rect.y = ycen
 
         # Make connecting wire
-        x_fin = wire_base_length - length/2
-        x_dist = x_fin - length/2
-        if not resistive: x_dist += segment_pitch/2
+        x_fin = wire_base_length - length / 2
+        x_dist = x_fin - length / 2
+        if not resistive:
+            x_dist += segment_pitch / 2
         if y == 1:
             if electrode_output_centered:
                 N = len(wire_centers)
                 for i, x in enumerate(wire_centers):
-                    ii = i - (N - 1) / 2.
+                    ii = i - (N - 1) / 2.0
                     dx = x_fin - x
                     path = []
                     path.append((x, ycen))
-                    path.append((x, ycen + wire_shift + 30 + 10*np.abs(ii)))
-                    yfin = wire_shift + 38 + (x_dist/1e3)*bus_pitch + i * bus_pitch + wire_end_off
-                    path.append((ii*bus_pitch, ycen + 100 + bus_pitch*np.abs(ii)))
-                    fin = (ii*bus_pitch, ycen + electrode_output_centered)
+                    path.append((x, ycen + wire_shift + 30 + 10 * np.abs(ii)))
+                    yfin = (
+                        wire_shift + 38 + (x_dist / 1e3) * bus_pitch + i * bus_pitch + wire_end_off
+                    )
+                    path.append((ii * bus_pitch, ycen + 100 + bus_pitch * np.abs(ii)))
+                    fin = (ii * bus_pitch, ycen + electrode_output_centered)
                     path.append(fin)
 
                     path = gf.path.Path(path)
@@ -126,9 +129,11 @@ def lc_electrodes(
                     path = []
                     path.append((x, ycen))
                     path.append((x, ycen + wire_shift + 30))
-                    yfin = wire_shift + 38 + (x_dist/1e3)*bus_pitch + i * bus_pitch + wire_end_off
-                    path.append((-x_fin + i*wire_end_off, yfin))
-                    fin = (-x_fin-bus_width, yfin)
+                    yfin = (
+                        wire_shift + 38 + (x_dist / 1e3) * bus_pitch + i * bus_pitch + wire_end_off
+                    )
+                    path.append((-x_fin + i * wire_end_off, yfin))
+                    fin = (-x_fin - bus_width, yfin)
                     path.append(fin)
 
                     path = gf.path.Path(path)
@@ -151,7 +156,6 @@ def lc_electrodes(
                         port_type="electrical",
                     )
 
-
         # Make bent tapers out at ends.
         for s in [-1, 1]:
             bend = gf.components.bend_circular(
@@ -169,12 +173,12 @@ def lc_electrodes(
             if s == -1:
                 bent.mirror_x()
 
-            print(s*(length-(0 if resistive else gap))/2)
+            print(s * (length - (0 if resistive else gap)) / 2)
 
             p = Port(
                 name="o" + str(s),
                 orientation=0 if s == 1 else 180,
-                center=(s*(length-(0 if resistive else gap))/2, ycen),
+                center=(s * (length - (0 if resistive else gap)) / 2, ycen),
                 width=width,
                 layer=Layers.metal1,
                 port_type="electrical",
@@ -197,23 +201,24 @@ def lc_electrodes(
         )
         for s in [-1, 1]:
             via = gf.components.rectangle(
-                size=(40, 55-20),
+                size=(40, 55 - 20),
                 layer=Layers.metal_remove,
                 centered=True,
             )
             v = c.add_ref(via)
-            v.move((s*(length/2 + 40), -10+10))
+            v.move((s * (length / 2 + 40), -10 + 10))
 
     return c
 
+
 @gf.cell
 def waveguide(
-    width : float = 1.6,
-    length : float = 10e3,
-    edge_width : float = 3,
-    edge_length : float = 1.5e3,
-    taper_length : float = 100,
-    layer : tuple = Layers.wg,
+    width: float = 1.6,
+    length: float = 10e3,
+    edge_width: float = 3,
+    edge_length: float = 1.5e3,
+    taper_length: float = 100,
+    layer: tuple = Layers.wg,
 ):
     c = gf.Component()
 
@@ -225,7 +230,7 @@ def waveguide(
             width=width,
             layer=layer,
         )
-        p = p.extend(length/2, add_to_component=c)
+        p = p.extend(length / 2, add_to_component=c)
         p = p.extend(taper_length, new_width=edge_width, add_to_component=c)
         p = p.extend(edge_length, new_width=edge_width, add_to_component=c)
 
@@ -237,8 +242,7 @@ def waveguide(
     )
 
     for s in [-1, 1]:
-        c.add_ref(t).move((s*(length+edge_length)/2, -100))
-
+        c.add_ref(t).move((s * (length + edge_length) / 2, -100))
 
     return c
 
@@ -246,11 +250,12 @@ def waveguide(
 c = gf.Component("FIN")
 fname_out = os.path.join(GDS, name + ".gds")
 
+
 @gf.cell
 def lc_nonlinear(
-    width : float = 1.6,
-    length : float = 15e3,
-    pad_offset : float = 2.9e3,
+    width: float = 1.6,
+    length: float = 15e3,
+    pad_offset: float = 2.9e3,
 ):
     c = gf.Component()
 
@@ -261,7 +266,7 @@ def lc_nonlinear(
             # gap=6,
             resistive=1,
             # output_left=rotated,
-            electrode_output_centered=300
+            electrode_output_centered=300,
         ),
     )
 
@@ -271,13 +276,13 @@ def lc_nonlinear(
         route_x = -8.25e3
         route_y = 2e3 - 560
         pad_pitch = 200
-        pad_x = pad_pitch * (i-(N-1)/2)
+        pad_x = pad_pitch * (i - (N - 1) / 2)
         pad_y = pad_offset
         pad = (pad_x, pad_y)
         path = []
         path.append(port.center)
-        path.append((port.center[0], pad_y-300-abs((N-1)/2-i)*20))
-        path.append((pad_x, pad_y-250))
+        path.append((port.center[0], pad_y - 300 - abs((N - 1) / 2 - i) * 20))
+        path.append((pad_x, pad_y - 250))
         path.append(pad)
 
         path = gf.path.Path(path)
@@ -290,7 +295,7 @@ def lc_nonlinear(
         c.add_ref(wire)
 
         marker = gf.components.rectangle(
-            size=(pad_pitch-40, 2*pad_pitch),
+            size=(pad_pitch - 40, 2 * pad_pitch),
             layer=Layers.metal1,
             centered=True,
         )
@@ -307,15 +312,11 @@ def lc_nonlinear(
     )
     c.add_ref(
         gf.components.rectangle(
-            size=(length+100, 500),
+            size=(length + 100, 500),
             layer=Layers.via,
             centered=True,
         )
-    ).move((0,0))
-
-
-
-
+    ).move((0, 0))
 
     return c
 
@@ -327,7 +328,9 @@ def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
         port_ = port.extend(100).translated((0, dy))
 
         connect(
-            port_.flipped(), port, method="circular",
+            port_.flipped(),
+            port,
+            method="circular",
             add_to_component=add_to_component,
             routing_width=routing_width,
         )
@@ -340,10 +343,12 @@ def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
         distance = (chip_edge - 1e3) + port.center[0]
     else:
         raise ValueError("Port orientation must be 0 or 180 for edge coupler.")
-    p = port.extend(distance) #, new_width=1)
+    p = port.extend(distance)  # , new_width=1)
 
     connect(
-        p.flipped(), port, method="ata",
+        p.flipped(),
+        port,
+        method="ata",
         add_to_component=add_to_component,
         routing_width=routing_width,
     )
@@ -368,7 +373,7 @@ def lc_nonlinear_chip(
             chip_shape=(15e3, 4000),
             arm_length=100,
             layer1=Layers.wg,
-            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+            layer2=None,  # If this layer is filled in caliper verniers will also be drawn
         )
     )
 
@@ -378,7 +383,7 @@ def lc_nonlinear_chip(
             chip_shape=(17e3, 7000),
             arm_length=100,
             layer1=Layers.wg,
-            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+            layer2=None,  # If this layer is filled in caliper verniers will also be drawn
         )
     )
 
@@ -397,18 +402,18 @@ def lc_nonlinear_chip(
             nonlinear_spec(
                 width=widths[i],
             )
-        ).rotate(180*i).move((0, -250 * (2*i-1)))
+        ).rotate(180 * i).move((0, -250 * (2 * i - 1)))
 
     M = 14
 
-    gaps = np.arange(M) * .05 + 0.5
+    gaps = np.arange(M) * 0.05 + 0.5
 
     invdes_dir = "ln600/etch300/cladSiO2/"
 
     files = {
         # 1.0 : "gc_1000nm_invdes_f250_bw100.json",
-        1.3 : "gc_1300nm_invdes_f250_bw100.json",
-        1.55 : "gc_1550nm_invdes_f300_bw100.json",
+        1.3: "gc_1300nm_invdes_f250_bw100.json",
+        1.55: "gc_1550nm_invdes_f300_bw100.json",
     }
 
     for i, (wl, invdes_file) in enumerate(files.items()):
@@ -430,11 +435,11 @@ def lc_nonlinear_chip(
                         ports=("o2", "o1"),
                         bend_kwargs=dict(radius=50, taper_length=40),
                     ),
-                    pitch=(1e3/3, 1e3/3),
+                    pitch=(1e3 / 3, 1e3 / 3),
                     sweep=({"gap": gaps}),
-                    label=name_+(f"\n" + f"wavelength={wl}\nlc={not j}"),
+                    label=name_ + ("\n" + f"wavelength={wl}\nlc={not j}"),
                 )
-            ).move((2.5e3 * (2*i-1), j * (1e3)))
+            ).move((2.5e3 * (2 * i - 1), j * (1e3)))
 
     # Racetracks
     race = connect_grating_couplers(
@@ -445,28 +450,21 @@ def lc_nonlinear_chip(
         grating_spec=invdes,
         ports=("o2", "o1"),
         bend_kwargs=dict(radius=50, taper_length=40),
-        label=name_+(f"\n" + f"wavelength={wl}"),
+        label=name_ + ("\n" + f"wavelength={wl}"),
     )
 
     for j in [-1, 1]:
-        i = (1+j)//2
+        i = (1 + j) // 2
         x = 6400
         # Center
-        c.add_ref(
-            race
-        ).move((j*x, 0))
+        c.add_ref(race).move((j * x, 0))
 
         # Above
-        c.add_ref(
-            race
-        ).move((j*x, j*(1000*2/3)))
+        c.add_ref(race).move((j * x, j * (1000 * 2 / 3)))
 
         # Below
-        for i in range(-1,2):
-            c.add_ref(
-                race
-            ).move((j*x, j*(-1000 - i*1e3/3)))
-
+        for i in range(-1, 2):
+            c.add_ref(race).move((j * x, j * (-1000 - i * 1e3 / 3)))
 
         # Other waveguides
         length = 15e3
@@ -476,12 +474,12 @@ def lc_nonlinear_chip(
                 length=length,
                 taper_length=50,
             )
-        ).move((0, j*(2500)))
+        ).move((0, j * (2500)))
 
     c.add_ref(
         gf.components.rectangle(
             size=(17e3, 7e3),
-            layer=(0,0),
+            layer=(0, 0),
             centered=True,
         )
     )
@@ -495,9 +493,7 @@ def lc_nonlinear_chip(
         )
     )
 
-    c.add_ref(
-        get_cal()
-    )
+    c.add_ref(get_cal())
 
     # MZI
     mzi_ = mzi(
@@ -507,27 +503,24 @@ def lc_nonlinear_chip(
         distance=1e3,
         bend_kwargs=dict(radius=200, taper_length=40),
     )
-    mzi1 = c.add_ref(mzi_).move((4e3, -1e3+1e3/6))
-    mzi2 = c.add_ref(mzi_).move((4e3, -1e3-1e3/6))
+    mzi1 = c.add_ref(mzi_).move((4e3, -1e3 + 1e3 / 6))
+    mzi2 = c.add_ref(mzi_).move((4e3, -1e3 - 1e3 / 6))
 
     for dev in [mzi1, mzi2]:
         for port in dev.ports:
-            make_ec(port, add_to_component=c, dy=0, chip_edge=17e3/2, routing_width=0.8)
-
+            make_ec(port, add_to_component=c, dy=0, chip_edge=17e3 / 2, routing_width=0.8)
 
     t = text(
-        text=f"MZI",
+        text="MZI",
         size=50,
         layer=Layers.label,
         justify="center",
     )
 
     for s in [-1, 1]:
-        c.add_ref(t).move((s*(16.5e3)/2, -1e3-25))
-
+        c.add_ref(t).move((s * (16.5e3) / 2, -1e3 - 25))
 
     return c
-
 
 
 # c.add_ref(
@@ -542,7 +535,7 @@ def lc_nonlinear_chip(
 c.add_ref(
     gf.components.rectangle(
         size=(30e3, 30e3),
-        layer=(0,0),
+        layer=(0, 0),
         centered=True,
     )
 )
@@ -560,7 +553,7 @@ for i in range(3):
             widths=widths[i],
             chip_name=names[i],
         )
-    ).move((0, (i-1)*7e3))
+    ).move((0, (i - 1) * 7e3))
 
 c.write_gds(fname_out)
 
@@ -587,7 +580,7 @@ if False:
         rect2 = c.add_ref(r1).move((0, 60))
         connect = c.add_ref(c1)
 
-        c.add_label(text=label, position=(0,0), layer=(Layers.metal1[0], 2))
+        c.add_label(text=label, position=(0, 0), layer=(Layers.metal1[0], 2))
 
         return c
 
@@ -595,26 +588,26 @@ if False:
     fname = "qr_test_wafer_v1"
     fname_out = os.path.join(GDS, "ichr_" + fname + ".gds")
 
-    c.add_ref(gf.components.circle(radius=100/2*1e3, layer=(0,0)))
+    c.add_ref(gf.components.circle(radius=100 / 2 * 1e3, layer=(0, 0)))
 
     i = 0
 
     for x in np.arange(-80, 80, 10):
         for y in np.arange(-80, 80, 10):
             r = np.sqrt(x**2 + y**2)
-            if r < 90/2:
+            if r < 90 / 2:
                 add_coordinate_qrcode(
                     c,
-                    (x*1e3, y*1e3),
+                    (x * 1e3, y * 1e3),
                     pattern_name=fname,
                     layer=Layers.metal1,
                     scale=5,
                 )
 
-                for yy in np.arange(-4.5, 5, .5):
-                    xx = np.random.uniform(-.05, .05)
-                    rr = np.sqrt((x+xx)**2 + (y+yy)**2)
-                    if np.abs(yy) >= .5 and rr < 90/2:
+                for yy in np.arange(-4.5, 5, 0.5):
+                    xx = np.random.uniform(-0.05, 0.05)
+                    rr = np.sqrt((x + xx) ** 2 + (y + yy) ** 2)
+                    if np.abs(yy) >= 0.5 and rr < 90 / 2:
                         i += 1
 
                         test = c.add_ref(
@@ -622,7 +615,6 @@ if False:
                                 s=50 if np.random.uniform() < 0.5 else 100,
                                 label="pads_" + str(i),
                             )
-                        ).move((x*1e3 + xx*1e3, y*1e3 + yy*1e3))
-
+                        ).move((x * 1e3 + xx * 1e3, y * 1e3 + yy * 1e3))
 
     c.write_gds(fname_out)

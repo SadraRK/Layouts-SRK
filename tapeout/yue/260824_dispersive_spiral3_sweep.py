@@ -1,5 +1,3 @@
-
-
 import os
 import sys
 from pathlib import Path
@@ -11,12 +9,10 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import gdsfactory as gf
-
-
 from coiled_same_x_facets import coiled_same_x_facets as spiral_with_same_x_facets
-from layout.core.layers import Layers
-from layout.core import GDS
 
+from layout.core import GDS
+from layout.core.layers import Layers
 
 gf.gpdk.PDK.activate()
 
@@ -24,7 +20,7 @@ gf.gpdk.PDK.activate()
 @gf.cell
 def spiral_sweep(
     lengths: tuple[float, ...] = (5000, 7000, 9000, 11000),
-    widths: tuple[float, ...] = ( 0.6, 0.7, 0.8, 0.9),
+    widths: tuple[float, ...] = (0.6, 0.7, 0.8, 0.9),
     arm_length: float = 2000,
     min_bend_radius: float = 120,
     radius_step: float = 5,
@@ -69,9 +65,7 @@ def spiral_sweep(
                 )
                 # The requested length excludes the two terminal facet straights.
                 # Those straights remain in the GDS but are not counted in L5/L7/etc.
-                counted_external_length = (
-                    2 * end_extension_length + 2 * bend90_length
-                )
+                counted_external_length = 2 * end_extension_length + 2 * bend90_length
                 spiral_length = length - counted_external_length
                 if spiral_length <= 0:
                     raise ValueError(
@@ -123,9 +117,7 @@ def spiral_sweep(
 
 if __name__ == "__main__":
     component = spiral_sweep()
-    filepath = os.path.join(
-        GDS, f"spiral_sweep_{component.info['device_count']}_devices.gds"
-    )
+    filepath = os.path.join(GDS, f"spiral_sweep_{component.info['device_count']}_devices.gds")
     component.write_gds(filepath)
     print(f"Wrote {filepath}")
     print(f"Devices: {component.info['device_count']}")
