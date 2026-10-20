@@ -195,12 +195,13 @@ def coplanar_pads(
         Clearance between the signal pad and each ground pad, in microns, for the square
         styles; the round style sets its ground circles on the trace's own signal gap.
     style : str
-        Any string containing ``"round"`` or ``"square"``; a ``"square"`` style also
-        containing ``"back"`` bridges the two ground pads behind the signal pad.
+        Any string containing exactly one of ``"round"`` and ``"square"``; a ``"square"``
+        style also containing ``"back"`` bridges the two ground pads behind the signal pad.
     """
-    if "round" not in style and "square" not in style:
+    if ("round" in style) == ("square" in style):
         raise ValueError(
-            f"coplanar_pads: unrecognized style {style!r}; it must contain 'round' or 'square'."
+            f"coplanar_pads: unrecognized style {style!r}; it must contain exactly one of "
+            "'round' and 'square'."
         )
 
     cross_section = gf.get_cross_section(cross_section)

@@ -80,7 +80,7 @@ def mux():
     """The single PDK element every :func:`mux_rep` default is built from."""
     try:
         return mux_spec()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 -- skipped with the reason.
         pytest.skip(f"default PDK mux is unavailable: {error}")
 
 

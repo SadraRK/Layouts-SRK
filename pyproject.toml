@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests", "opencv-python"]
+test = ["pytest", "pytest-subtests", "opencv-python", "ruff==0.17.*"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]
@@ -61,6 +61,7 @@ select = [
     "PGH",      # pygrep-hooks
     "PLE",      # pylint errors
     "RSE",      # raise
+    "BLE",      # blind except
     "PT006", "PT007", "PT011",  # pytest parametrize style, `raises` needs `match=`
 ]
 ignore = [

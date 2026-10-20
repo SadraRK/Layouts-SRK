@@ -302,10 +302,13 @@ for j in range(3):
 
 
 try:
-    y = -12e3
-    x = 1000
     horz = gf.import_gds(os.path.join(GDS, "2608_yfa_duv_horz.gds"))
     loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
+    y = -12e3
+    x = 1000
     loss2 = loss.copy()
     loss2.flatten()
     # loss2.remap_layers({Layers.label: Layers.wg})
@@ -318,8 +321,6 @@ try:
     fin.add_ref(horz).move((x + 1e3, y))
     fin.add_ref(loss).move((x - 4e3, y))
     fin.add_ref(loss2).move((x - 6e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
 
 
 # OPOs
@@ -482,9 +483,10 @@ print(unbalance_fsr(0.01, 1.3))
 
 try:
     footprint = gf.import_gds(os.path.join(GDS, "20260809_broadband_SHG.gds"))
-    fin.add_ref(footprint)
-except:
+except RuntimeError:
     print("Could not find footprint gds/20260809_broadband_SHG.gds. Continuing without it.")
+else:
+    fin.add_ref(footprint)
 
 
 fin.write_gds(os.path.join(GDS, f"{name}.gds"))

@@ -2060,7 +2060,8 @@ def connect(
     routing_width : float, optional
         Wide width on long straights, in microns.
     taper_length : float, optional
-        Straight-taper length, in microns; ``None`` tapers along the curve instead.
+        Straight-taper length, in microns; ``None`` tapers along the curve instead,
+        except under ``"intersection"``, which draws a 100 micron straight taper.
     radius : float, optional
         Bend radius, in microns: fixed for ``"ata"``, ``"aaa"`` and ``"manhattan"``, the
         fillet radius for ``"intersection"``, a *maximum* for ``"spline"``,

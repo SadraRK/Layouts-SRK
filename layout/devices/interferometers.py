@@ -87,7 +87,8 @@ def mzi(
         inner loop just room for a clean U-turn at the route's radius, or for
         its heater contacts to peel in.
     unbalance_length : float or (float or None, float or None), optional
-        ``(upper, lower)``: the straight each arm gets over a direct join.  A
+        ``(upper, lower)``: the straight each arm gets over a direct join, in
+        microns; a negative entry raises.  A
         horizontal arm turns off the axis out of its coupler, rises by half of
         it, and is routed back over the top; a vertical one takes it in line.
         ``0`` still bends the arm and just adds nothing, so both arms bend the
@@ -167,6 +168,11 @@ def mzi(
             (None, None)
             if unbalance_length is None
             else (max(unbalance_length, 0), max(-unbalance_length, 0))
+        )
+    if any(u is not None and u < 0 for u in unbalance_length):
+        raise ValueError(
+            f"mzi: unbalance_length entries must be >= 0, got {unbalance_length}; "
+            "put the excess on the other arm"
         )
 
     bent = [u is not None for u in unbalance_length]  # arms that turn off the axis
@@ -258,10 +264,6 @@ def mzi(
         for i, u in enumerate(unbalance_length):
             angle = 90
             if bent[i] and (one_arm or not bent[1 - i]):
-                if u < 0:
-                    raise ValueError(
-                        f"mzi: a solved {arrangement} unbalance_length entry must be >= 0, got {u}"
-                    )
                 # Riser room above the 90 deg turnouts' excess, else bisect the tilt.
                 target = (arm_length(i) if one_arm else arm_length(1 - i, 90)) + u
                 over = arm_length(i, 90)

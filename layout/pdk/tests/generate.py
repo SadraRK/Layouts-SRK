@@ -110,7 +110,7 @@ def make_components():
         from layout import pdk
         from layout.devices.bragg import bragg_ramped_chirped
         from layout.devices.couplers import directional_coupler
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:  # pragma: no cover  # noqa: BLE001 -- printed; the specs are skipped.
         print("skipping component specs (layout/gdsfactory unavailable):", exc)
         return
 

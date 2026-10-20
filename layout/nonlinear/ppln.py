@@ -154,7 +154,7 @@ def ppln_electrode(
             f"ppln_electrode: component with name {cell_name} already exists. "
             "Please choose a different name for your PPLN electrode. "
             "Generally, try passing the index of the device in the name to ensure uniqueness."
-        )
+        ) from None
 
     # Parse label_text: a dict is accepted as well as a string.
     if label_text is None or isinstance(label_text, str):
@@ -326,7 +326,8 @@ def ppln_electrode(
 
             # Make a new component for the next segment.
             i += 1
-            c = gf.Component(cell_name + f"_segment{i}")
+            if x < range_x[1]:
+                c = gf.Component(cell_name + f"_segment{i}")
             segment_start = None
 
     return cc

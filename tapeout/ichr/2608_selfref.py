@@ -562,9 +562,12 @@ if False:
     fin.add_ref(get_alp(width=3000, layer=(32, 0)))
 
 try:
+    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
     y = 9e3
     x = 0
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
     loss2 = loss.copy()
     loss2.flatten()
     loss2.remap_layers({Layers.wg: Layers.label})
@@ -574,16 +577,15 @@ try:
     # y = 8e3
     # fin.add_ref(loss).move((x+1e3, y))
     # fin.add_ref(loss2).move((x-1e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
 
 
 try:
     footprint = gf.import_gds(os.path.join(GDS, "20260116_Inspired_v9_Sqz_array.gds"))
+except RuntimeError:
+    print("Could not find footprint gds/20260116_Inspired_v9_Sqz_array.gds. Continuing without it.")
+else:
     footprint.remove_layers([l for l in footprint.layers if l[0] not in [2, 17]])
     fin.add_ref(footprint)
-except:
-    print("Could not find footprint gds/20260116_Inspired_v9_Sqz_array.gds. Continuing without it.")
 
 
 fin.write_gds(os.path.join(GDS, f"{name}.gds"))

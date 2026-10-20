@@ -759,9 +759,12 @@ fin.add_ref(marker_ebl2(chip_shape=(32000, 15000)))
 
 
 try:
+    loss = gf.import_gds(os.path.join(GDS, "2608_loss_1550.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
     y = 0
     x = 0
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss_1550.gds"))
     # loss2 = loss.copy()
     # loss2.flatten()
     # loss2.remap_layers({Layers.wg: Layers.label})
@@ -789,8 +792,6 @@ try:
     # # y = 8e3
     # # fin.add_ref(loss).move((x+1e3, y))
     # # fin.add_ref(loss2).move((x-1e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
 
 
 fin.flatten()

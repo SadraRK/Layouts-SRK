@@ -557,18 +557,6 @@ def _baked_radius(bend) -> "float | None":
     return None if radius is None else float(radius)
 
 
-def _with_radius(bend, radius: float):
-    """*bend* with its ``radius=`` overridden.
-
-    Flattened rather than nested (``partial(partial(f, radius=200),
-    radius=50)`` resolves correctly but hides the effective radius from the
-    ``keywords["radius"]`` lookups that read a factory's baked radius).
-    """
-    if isinstance(bend, partial):
-        return partial(bend.func, *bend.args, **{**bend.keywords, "radius": radius})
-    return partial(bend, radius=radius)
-
-
 def bend_towards(
     port,
     orientation: float = 0,
@@ -632,7 +620,7 @@ def bend_towards(
     if radius is not None:
         if float(radius) <= 0:
             raise ValueError(f"bend_towards: radius must be positive, got {radius!r}")
-        bend = _with_radius(bend, float(radius))
+        bend = partial(bend, radius=float(radius))
     if cross_section is None:
         cross_section = _bound_value(port, "bind_cross_section")
 

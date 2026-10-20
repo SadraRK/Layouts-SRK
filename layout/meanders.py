@@ -361,6 +361,7 @@ def interleaved_euler_meander_bundle(
     values for exactly ``n_turns`` bends. The initial y offsets make
     corresponding turns concentric, so the waveguides interleave without
     crossing while keeping the same target centerline length.
+    ``facet_straight_length`` is raised to twice the largest bend radius when shorter.
     """
     widths = _resolve_widths(
         n_meanders=n_meanders,

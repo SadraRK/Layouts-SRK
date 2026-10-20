@@ -82,7 +82,8 @@ def bragg_ramped_chirped(
     layer : LayerSpec
         Waveguide layer.
     markers : bool
-        Draws a rectangle pair at each ramp end.
+        Draws a rectangle pair at each ramp end on *layer*; ``False`` moves them to
+        ``Layers.outline``.
 
     Returns
     -------
@@ -152,16 +153,13 @@ def bragg_ramped_chirped(
     for name in ("o1", "o2"):
         c.ports[name].info["pathlength"] = float(np.max(x) - np.min(x))
 
-    if True:
-        marker = gf.c.rectangle(
-            size=(5, 1), centered=True, layer=layer if markers else Layers.outline
-        )
+    marker = gf.c.rectangle(size=(5, 1), centered=True, layer=layer if markers else Layers.outline)
 
-        rampx = -np.min(x)
+    rampx = -np.min(x)
 
-        for xpos in [0, np.max(x) - rampx]:
-            for ypos in [-7, 7]:
-                c.add_ref(marker).move((xpos, ypos))
+    for xpos in [0, np.max(x) - rampx]:
+        for ypos in [-7, 7]:
+            c.add_ref(marker).move((xpos, ypos))
 
     return c
 

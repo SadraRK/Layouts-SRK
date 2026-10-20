@@ -17,14 +17,14 @@ gf.gpdk.PDK.activate()
 
 name = __file__.split(os.sep)[-1].split(".")[0]
 
-reticle = Reticle.from_gds(os.path.join(GDS, "2608_harq_duv.gds"))
-print(reticle)
+# reticle = Reticle.from_gds(os.path.join(GDS, "2608_harq_duv.gds"))
+# print(reticle)
 
-wafer = Wafer(reticle, edge_clearance=15e3, name=name, energy=21.0, focus=-0.1)
+# wafer = Wafer(reticle, edge_clearance=15e3, name=name, energy=21.0, focus=-0.1)
 
-radius = wafer.diameter / 2 - wafer.edge_clearance
+# radius = wafer.diameter / 2 - wafer.edge_clearance
 
-patch = "Tapered"
+# patch = "Tapered"
 
 X = [-10.5e3, 10.5e3]
 
@@ -50,7 +50,7 @@ ii = 0
 
 for x in X:
     for y in Y:
-        wafer.place(patch, (x, y))
+        # wafer.place(patch, (x, y))
 
         for yy in YY:
             fin.add_ref(
@@ -137,9 +137,9 @@ fin.add_ref(
 
 
 fin.write_gds(os.path.join(GDS, f"{name}_ppln.gds"))
-wafer.write_gds(os.path.join(GDS, f"{name}.gds"))
-for job in wafer.export(os.path.join(GDS, f"{name}.txt")):
-    print(f"wrote {os.path.basename(job)}")
+# wafer.write_gds(os.path.join(GDS, f"{name}.gds"))
+# for job in wafer.export(os.path.join(GDS, f"{name}.txt")):
+#     print(f"wrote {os.path.basename(job)}")
 
 # Don't display plots
 
