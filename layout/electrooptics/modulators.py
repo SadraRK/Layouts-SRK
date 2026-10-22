@@ -1,15 +1,17 @@
 """
-Coplanar-driven amplitude and phase modulators.
+Amplitude and phase modulators driven by :func:`~layout.electrooptics.rf.coplanar` electrodes.
 
-Every device here is one or more coplanar electrodes
-(:func:`layout.electrooptics.rf.coplanar`) with optical arms woven through their
-gaps, so the RF port naming carries over unchanged: ``rf1``/``rf2`` terminate
-an electrode and ``wg1``..``wg4`` (with the ``ll``/``ul``/``lr``/``ur``
-aliases) only mark where a waveguide attaches.  Composite pieces take
-``coupler_spec``/``crossing_spec``/``coplanar_spec`` factories in the
-package's ``*_spec`` convention, customized with :func:`functools.partial`.
+:func:`am` closes one electrode's arm pair on a coupler at each end, and :func:`am_cascaded`
+chains unbalanced stages under one electrode; :func:`am_bent` folds the pair back so all four
+optical ports leave its west face. :func:`am_pm_pm` feeds an amplitude
+section into two phase modulators on a pair of electrodes, and :func:`pm_pm` is the phase
+modulators alone. :func:`recycler` is an unbalanced two-coupler loop that stands in for a 2x2
+coupler in either amplitude section.
 
-Woven assemblies built on these live in :mod:`layout.electrooptics.weaving`.
+Optical arms run down the middle of each signal-ground gap, between the electrode's ``wg*``
+ports, and each electrode's ``rf*`` ports are re-exported. Every ``*_spec`` is a factory,
+customized with :func:`functools.partial`. Assemblies built on these live in
+:mod:`layout.electrooptics.weaving`.
 """
 from functools import partial
 import numpy as np
@@ -17,7 +19,8 @@ import numpy as np
 import gdsfactory as gf
 from gdsfactory import logger
 
-from layout.devices.couplers import crossing, directional_coupler
+from layout.devices.couplers import crossing, directional_coupler, directional_coupler_straight
+from layout.devices.interferometers import mzi
 from layout.electrooptics.rf import coplanar, get_electrode_length
 from layout.core.routing import (bend_euler, connect_intersection, connect,
                                  _connect_intersection_strict, _FallbackToAta)
@@ -32,16 +35,28 @@ def am_bent(
     coplanar_spec=coplanar,
     arm_gap=400,
 ):
-    """Folded amplitude modulator: a driven arm pair and the return pair above it.
+    """Folded amplitude modulator: a driven arm pair and an undriven return pair above it.
 
-    Light runs east through the lower arm pair, down the electrode's two
-    signal-ground gaps, then folds back and returns west through the upper pair,
-    which sits clear of the ground planes and is undriven.  A directional coupler
-    closes each pair at the west face, where all four optical ports sit, numbered
-    ``o1``..``o4`` up that face: ``o3``/``o4`` on the upper (``coupler_spec``)
-    coupler and ``o1``/``o2`` on the lower (``coupler_spec2``) one, alongside the
-    electrode's ``rf1``/``rf2``.  Passing :func:`recycler` as ``coupler_spec2``
-    swaps a recycling loop in for the lower coupler.
+    Light enters the lower coupler, runs east down the electrode's two gaps, U-turns north,
+    and returns west through the upper pair to the upper coupler. Both couplers sit 250
+    microns west of the electrode's ``wg1``/``wg2``.
+
+    Parameters
+    ----------
+    coupler_spec, coupler_spec2 : ComponentSpec
+        2x2 couplers closing the upper (return) and lower (driven) pair; :func:`recycler`
+        fits either.
+    coplanar_spec : ComponentSpec
+        Drive electrode.
+    arm_gap : float
+        Centerline gap between the driven pair's upper arm and the return pair's lower arm,
+        in microns; the inner U-turn's diameter.
+
+    Returns
+    -------
+    gf.Component
+        ``o1``..``o4`` up the west face, ``o1``/``o2`` on ``coupler_spec2`` and ``o3``/``o4``
+        on ``coupler_spec``; ``rf1``/``rf2`` drive the electrode.
     """
     c = gf.Component()
 
@@ -114,25 +129,205 @@ def am_bent(
 
 
 @gf.cell(check_instances="ignore")
+def am(
+    coupler_spec=directional_coupler,
+    coupler_spec2=None,
+    coplanar_spec=coplanar,
+):
+    """Amplitude modulator: a balanced :func:`~layout.devices.interferometers.mzi` whose arms run down one electrode.
+
+    Each coupler is a :func:`~layout.devices.couplers.directional_coupler_straight` fanned out
+    to the electrode's gap spacing, and the arms run straight between the electrode's ``wg*``
+    ports.
+
+    Parameters
+    ----------
+    coupler_spec, coupler_spec2 : ComponentSpec
+        West and east couplers, each a 2x2 or a 1x2 :func:`~layout.devices.couplers.y_junction`.
+        ``coupler_spec2`` defaults to ``coupler_spec``.
+    coplanar_spec : ComponentSpec
+        Drive electrode.
+
+    Returns
+    -------
+    gf.Component
+        The :func:`~layout.devices.interferometers.mzi` optical ports, so a 2x2-2x2 ``am`` is
+        itself a ``coupler_spec``; ``rf1``/``rf2`` drive the electrode.
+    """
+    coupler_spec2 = coupler_spec2 or coupler_spec
+    cpw = coplanar_spec()
+    span = cpw.ports["wg3"].center[0] - cpw.ports["wg1"].center[0]
+    dy = cpw.ports["wg2"].center[1] - cpw.ports["wg1"].center[1]
+
+    # Fan out the face each coupler turns to the arms; mzi mirrors an output 1x2.
+    face2 = -1 if "o4" in gf.get_component(coupler_spec2).ports else 1
+    fan1 = partial(directional_coupler_straight, coupler_spec, dy=dy, sides=(1,))
+    fan2 = partial(directional_coupler_straight, coupler_spec2, dy=dy, sides=(face2,))
+    reach1 = fan1().ports["ur"].center[0]
+    reach2 = face2*fan2().ports["ul" if face2 < 0 else "ur"].center[0]
+
+    c = gf.Component()
+    interferometer = c.add_ref(mzi(coupler_spec=fan1, coupler_spec2=fan2, unbalance_length=None,
+                                   distance=span + reach1 + reach2,
+                                   bend_kwargs={"routing_width": 2}))
+    pm = c.add_ref(cpw).move(((reach1 - reach2)/2, 0))
+    c.add_ports(interferometer.ports)
+    c.add_port("rf1", port=pm.ports["rf1"])
+    c.add_port("rf2", port=pm.ports["rf2"])
+
+    return c
+
+
+@gf.cell(check_instances="ignore")
+def am_cascaded(
+    coupler_spec=directional_coupler,
+    coplanar_spec=coplanar,
+    unbalance_length=(1e3, 2e3),
+):
+    """Cascade of unbalanced Mach-Zehnders whose arms share one electrode.
+
+    The electrode's span is split evenly between the stages. The couplers between stages sit on
+    the electrode's centerline, fanned out by
+    :func:`~layout.devices.couplers.directional_coupler_straight` to its two gaps, so the arms
+    weave out of the gaps at each coupler and back in. Each stage's unbalance is a trombone
+    straight out across the ground plane and back, right after the stage's input coupler.
+
+    Parameters
+    ----------
+    coupler_spec : ComponentSpec OR list of ComponentSpec
+        One coupler for every position, or one per position, west to east. The two ends may
+        be 1x2s; any position may be an unbalanced 2x2 such as
+        :func:`~layout.devices.interferometers.mzi` to set its coupling ratio.
+    coplanar_spec : ComponentSpec
+        Drive electrode.
+    unbalance_length : float OR list of float
+        Each stage's extra path, in microns, one stage per entry. Positive draws the trombone
+        on the upper arm, negative on the lower, ``0`` none.
+
+    Returns
+    -------
+    gf.Component
+        Optical ports numbered west to east as :func:`~layout.devices.interferometers.mzi`
+        numbers them, ``info["arm_lengths"]`` the drawn (upper, lower) arms of each stage, and
+        ``rf1``/``rf2`` driving the electrode.
+    """
+    unbalance = np.atleast_1d(unbalance_length)
+    n = len(unbalance)
+    specs = list(coupler_spec) if isinstance(coupler_spec, (list, tuple)) else [coupler_spec]*(n + 1)
+    if len(specs) != n + 1:
+        raise ValueError(f"am_cascaded: {n} stages take {n + 1} couplers, not {len(specs)}")
+
+    c = gf.Component()
+    pm = c.add_ref(coplanar_spec())
+    c.add_port("rf1", port=pm.ports["rf1"])
+    c.add_port("rf2", port=pm.ports["rf2"])
+    x_west, x_east = pm.ports["wg1"].center[0], pm.ports["wg3"].center[0]
+    dy = pm.ports["wg2"].center[1] - pm.ports["wg1"].center[1]
+
+    # Couplers: each fans out the faces it turns to the arms; an output 1x2 is mirrored.
+    refs, arms = [], []
+    for k, spec in enumerate(specs):
+        two_by_two = "o4" in gf.get_component(spec).ports
+        if 0 < k < n and not two_by_two:
+            raise ValueError(f"am_cascaded: coupler {k} sits between two stages and must be a 2x2")
+        sides = (1,) if k == 0 or not two_by_two else (-1,) if k == n else (-1, 1)
+        ref = c.add_ref(directional_coupler_straight(spec, dy=dy, sides=sides))
+        west = ("ur", "lr") if k == n and not two_by_two else ("ul", "ll")
+        if k == n and not two_by_two:
+            ref.mirror_x()
+        x = x_west + k*(x_east - x_west)/n
+        if k == 0:
+            x -= ref.ports["ur"].center[0]
+        elif k == n:
+            x -= ref.ports[west[0]].center[0]
+        ref.move((x, 0))
+        refs.append(ref)
+        arms.append((west, ("ur", "lr")))
+
+    # Arms, the unbalanced one taking its trombone off its input coupler.
+    arm_lengths = []
+    for k, u in enumerate(unbalance):
+        lengths = []
+        for i, (start, end) in enumerate(zip(arms[k][1], arms[k + 1][0])):
+            p = refs[k].ports[start]
+            length = 0
+            if u and i == (0 if u > 0 else 1):
+                out, back = (p.bend_north, p.bend_south) if u > 0 else (p.bend_south, p.bend_north)
+                dry = out().bend_east()
+                dry = (dry.bend_south if u > 0 else dry.bend_north)().bend_east()
+                excess = dry.pathlength - p.pathlength - (dry.center[0] - p.center[0])
+                if abs(u) < excess:
+                    raise ValueError(f"am_cascaded: unbalance_length={u:g} is shorter than the "
+                                     f"{excess:.0f} um a trombone's bends add")
+                rise = (abs(u) - excess) / 2
+                q = out(add_to_component=c).extend(rise, add_to_component=c).bend_east(add_to_component=c)
+                q = (q.bend_south if u > 0 else q.bend_north)(add_to_component=c)
+                q = q.extend(rise, add_to_component=c).bend_east(add_to_component=c)
+                length, p = q.pathlength - p.pathlength, q
+            lengths.append(float(length + connect_intersection(c, p, refs[k + 1].ports[end], routing_width=2)))
+        arm_lengths.append(lengths)
+    c.info["arm_lengths"] = arm_lengths
+
+    # Outer ports west to east; a 2x2 end keeps its corner names as aliases.
+    ends = [(refs[0], ("ll", "ul")), (refs[-1], ("ur", "lr"))]
+    outer = [(ref, name) for ref, names in ends for name in (names if "ul" in ref.ports else ("o1",))]
+    for k, (ref, name) in enumerate(outer):
+        c.add_port(f"o{k + 1}", port=ref.ports[name])
+        if name != "o1":
+            c.add_port(name, port=ref.ports[name])
+
+    return c
+
+
+@gf.cell(check_instances="ignore")
 def pm_pm(**kwargs):
-    """:func:`am_pm_pm` with no amplitude section: the two phase modulators alone."""
+    """Two phase modulators in series: :func:`am_pm_pm` with ``am_length=0``."""
     return am_pm_pm(am_length=0, **kwargs)
 
 
 def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
-                          direction=0, side=1, fold=1, radius=150, cap_side=1, lead=0, **kwargs):
-    """Draw a delay arm of ``length`` between two couplers, returning its drawn length.
+                          side=1, fold=0, cap_side=1, lead=0, **kwargs):
+    """Draw the delay arm of a :func:`recycler` between its couplers ``dc1`` and ``dc2``.
 
-    The arm leaves the couplers' inner ports on ``side`` (``1`` above, ``-1``
-    below).  ``direction=0`` folds it straight out; ``1``/``-1`` turn both arms
-    over to run east/west 20 um apart, turn the pair back on itself ``fold - 1``
-    times, the first pass ``lead`` longer than the rest, and close it with a turnback
-    bulging outward (``cap_side=1``) or back toward the couplers (``-1``).  ``kwargs`` go to each :func:`connect_intersection`.
-    Raises ``ValueError`` when ``length`` is too short for the fold to close.
+    The arm leaves both couplers through 100 micron circular bends and is solved to a drawn
+    length of ``length``.
+
+    Parameters
+    ----------
+    component : gf.Component
+        Drawn into.
+    length : float
+        Target drawn length, in microns, entry bends included.
+    width : float
+        Width of the guide, in microns.
+    side : int
+        ``1`` leaves through the couplers' upper inner ports, ``-1`` the lower.
+    fold : int
+        ``0`` folds the arm straight out; ``n`` turns the pair to run east, 20 microns
+        apart, in ``n`` passes, each after the first doubling back outward; ``-n`` runs west.
+    cap_side : int
+        ``1`` bulges the closing turnback outward, ``-1`` back toward the couplers.
+    lead : float
+        Extra length of the first sideways pass, in microns.
+    **kwargs
+        Forwarded to each :func:`connect_intersection`.
+
+    Returns
+    -------
+    float
+        Drawn length of the arm, in microns.
+
+    Raises
+    ------
+    ValueError
+        On an invalid ``side``/``fold``/``cap_side``, or a ``length`` too short for the fold
+        to close.
     """
-    if direction not in (-1, 0, 1) or side not in (-1, 1) or cap_side not in (-1, 1) or int(fold) != fold or fold < 1:
-        raise ValueError(f"direction must be -1, 0 or 1, side -1 or 1 and fold a positive integer, "
-                         f"not {direction!r}, {side!r}, {fold!r}")
+    if side not in (-1, 1) or cap_side not in (-1, 1) or int(fold) != fold:
+        raise ValueError(f"side and cap_side must be -1 or 1 and fold an integer, "
+                         f"not {side!r}, {cap_side!r}, {fold!r}")
+    direction, fold = int(np.sign(fold)), max(abs(int(fold)), 1)
+    radius = 150
 
     out = 90*side
     draw = dict(add_to_component=component, bend=partial(bend_euler, radius=radius))
@@ -144,8 +339,6 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
     entry = delay1.pathlength - start1.pathlength + delay2.pathlength - start2.pathlength
 
     if direction == 0:
-        if fold > 1:
-            raise ValueError("fold > 1 needs direction 1 or -1")
         delay_center = (np.array(delay1.center) + np.array(delay2.center)) / 2
 
         def draw_out(target, reach):
@@ -181,16 +374,14 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
     outer_turn = outer.extend(rise, add_to_component=component).bend_towards(heading, **draw)
     turns = (inner_turn.pathlength - inner.pathlength) + (outer_turn.pathlength - outer.pathlength)
 
-    # Each extra fold turns the pair back on itself, outward; a U-turn's height scales
-    # with its radius, so the outer arm's radius keeps the pair gap apart.
+    # Each extra fold is a U-turn; the outer arm's larger radius keeps the pair gap apart.
     probe = gf.Port("probe", center=(0, 0), width=width, orientation=heading, layer=layer)
     euler = lambda r: partial(bend_euler, radius=r)
     height = abs(probe.bend_towards(90, bend=euler(radius)).bend_towards(heading + 180, bend=euler(radius)).center[1])
     uturns = [euler(radius), euler(radius + 2*gap*radius/height)]
     uturn = sum(probe.bend_towards(90, bend=b).bend_towards(heading + 180, bend=b).pathlength for b in uturns)
 
-    # A 270 - 90 turnback closes the pair, bulging toward cap from one arm onto the
-    # other, which stops short by the turnback's setback.
+    # A 270 - 90 turnback closes the pair; the arm it lands on stops short by its setback.
     cap = side*cap_side
     h_last = heading + 180*((fold - 1) % 2)
     turn = cap*round(np.cos(np.deg2rad(h_last)))
@@ -245,36 +436,52 @@ def recycler(
     unbalance_length=2.8e3,
     pitch=300,
     unbalance_width=None,
-    direction=0,
-    side=1,
-    fold=1,
-    radius=150,
+    fold=0,
     cap_side=1,
-    swap_center=False,
     lead=0,
     **kwargs,
 ):
-    """Unbalanced two-coupler loop that recirculates light through a delay arm.
+    """Unbalanced two-coupler loop: a short arm and a folded delay arm between two couplers.
 
-    Two angled directional couplers ``pitch`` apart, the first at the origin (the
-    second with ``swap_center``), are joined by a short arm and by a delay arm
-    ``unbalance_length`` longer, drawn by :func:`_draw_recycling_delay`: on
-    ``side`` (``1`` above, ``-1`` below), straight out (``direction=0``) or turned
-    east/west (``1``/``-1``) in ``fold`` passes, the first ``lead`` longer, closed
-    by an end cap on ``cap_side``.  The fold is ``unbalance_width`` wide (default: the coupler's
-    port width), with euler bends of ``radius`` on the sideways folds past 100 um circular bends
-    off the couplers;
-    ``kwargs`` (e.g. ``routing_width``) go to every :func:`connect_intersection`.
-    The arms' drawn difference lands on ``c.info["unbalance_length"]``.
-    Drops in wherever a 2x2 coupler is expected -- ``o1``..``o4`` and the
-    ``ll``/``ul``/``ur``/``lr`` aliases keep the package's corner convention --
-    which is how :func:`am_bent` takes it as ``coupler_spec2``.
+    Parameters
+    ----------
+    coupler_spec : ComponentSpec
+        2x2 coupler, called with ``bend_angle=12``.
+    unbalance_length : float
+        Drawn length of the delay arm over the short arm, in microns. Positive draws the
+        delay above the couplers, negative below; the short arm takes the other side.
+    pitch : float
+        Center-to-center coupler spacing, in microns.
+    unbalance_width : float, optional
+        Width of the delay arm, in microns. ``None`` takes the coupler's port width.
+    fold : int
+        ``0`` folds the delay straight out; ``n`` runs it east in ``n`` passes, each after
+        the first doubling back outward, and ``-n`` west. The coupler the delay runs away
+        from sits at the origin.
+    cap_side : int
+        ``1`` bulges the closing turnback outward, ``-1`` back toward the couplers.
+    lead : float
+        Extra length of the first sideways pass, in microns.
+    **kwargs
+        Forwarded to every :func:`connect_intersection`, e.g. ``routing_width``.
+
+    Returns
+    -------
+    gf.Component
+        2x2 ports ``o1``..``o4`` with corner aliases, so it drops in as a ``coupler_spec``;
+        ``info["unbalance_length"]`` holds the drawn arm difference, signed as given.
+
+    Raises
+    ------
+    ValueError
+        When ``unbalance_length`` is too short for the fold to close.
     """
     c = gf.Component()
 
     dc = coupler_spec(bend_angle=12)
 
-    x0 = -pitch if swap_center else 0
+    side = 1 if unbalance_length >= 0 else -1
+    x0 = -pitch if fold < 0 else 0
     dc1 = c.add_ref(dc).move((x0, 0))
     dc2 = c.add_ref(dc).move((x0 + pitch, 0))
 
@@ -284,11 +491,11 @@ def recycler(
     arm2 = connect_intersection(c, short1, short2, **{"bend": connect_bend, **kwargs})
 
     # Delay line: both entry bends sit on the long arm.
-    arm1 = _draw_recycling_delay(c, dc1, dc2, unbalance_length + arm2,
+    arm1 = _draw_recycling_delay(c, dc1, dc2, abs(unbalance_length) + arm2,
                                  unbalance_width or dc1.ports["o1"].width, dc1.ports["o1"].layer,
-                                 direction, side, fold, radius, cap_side, lead, **kwargs)
+                                 side, fold, cap_side, lead, **kwargs)
 
-    c.info["unbalance_length"] = float(arm1 - arm2)
+    c.info["unbalance_length"] = float(side*(arm1 - arm2))
     logger.debug("recycler dl={}", c.info["unbalance_length"])
 
     # add_ports, not add_port: the latter drops each port's pathlength.
@@ -310,25 +517,39 @@ def am_pm_pm(
     pad_pitch=1.35e3,
     coupler_spec2=recycler,
 ):
-    r"""Time-lens modulator: an amplitude section feeding two phase modulators.
+    """Time-lens modulator: an amplitude section feeding two phase modulators.
 
-    Two coplanar electrodes sit ``pad_pitch`` apart, each carrying an arm pair,
-    and a crossing (``crossing_spec``) at their east end weaves the pairs
-    together so light traverses both electrodes.  ``am_length`` prepends an
-    amplitude section on the upper electrode, with ``am_unbalance`` of extra
-    path woven into its upper arm; ``am_length=0`` degenerates to the plain
-    two-modulator device (:func:`pm_pm`) and ignores ``coupler_spec2``.  The
-    amplitude section opens on a coupler 250 um east of its arms, which climb
-    200 um to meet it, and closes on ``coupler_spec2``, a :func:`recycler` called with this
-    device's coupler ``pitch`` and arm width as ``unbalance_width``: the loop returns unused
-    amplitude-section light and adds the ``o5``/``o6`` free ports and ``o3``
-    dump, while ``coupler_spec2=None`` leaves that section's arms open-ended.
+    The upper electrode carries the amplitude section on its west end and a phase-modulating
+    pair east of it; the lower electrode carries the second pair. A crossing east of both
+    electrodes swaps the pairs, so light traverses both.
 
-    ``o2`` is the through output; with the loop, ``o5``/``o6`` are its free ends
-    and ``o3`` its dump.  ``o4`` sits on drawn waveguide, exported for the scripts
-    that route to it, as does ``o1`` where there is an amplitude section --
-    ``am_length=0`` leaves that arm looped back and publishes no ``o1``.
-    ``rf1``/``rf2`` drive the upper electrode and ``rf3``/``rf4`` the lower.
+    Parameters
+    ----------
+    coupler_spec : ComponentSpec
+        Input coupler of the amplitude section, called with ``bend_angle=12``.
+    crossing_spec : ComponentSpec
+        Crossing that swaps the arm pairs between the electrodes.
+    coplanar_spec : ComponentSpec
+        Both electrodes.
+    am_length : float
+        Length of the amplitude section's arms, in microns. ``0`` drops the section and
+        loops the upper electrode's arms back instead (:func:`pm_pm`).
+    am_unbalance : float
+        Extra straight drawn into one amplitude-section arm, in microns.
+    pad_pitch : float
+        Center-to-center electrode spacing, in microns.
+    coupler_spec2 : ComponentSpec
+        Output of the amplitude section, called with ``pitch`` and ``unbalance_width``;
+        unused amplitude-section light returns through it to ``o3``. ``None`` leaves the
+        amplitude-section arms open.
+
+    Returns
+    -------
+    gf.Component
+        ``o2`` the through output. ``o4`` is the input end when ``am_length=0`` and
+        otherwise marks the upper electrode's ``wg2``, as ``o1`` marks its ``wg1``. With
+        ``coupler_spec2``, ``o5``/``o6`` are the input coupler's free ports and ``o3`` the
+        dump. ``rf1``/``rf2`` drive the upper electrode and ``rf3``/``rf4`` the lower.
     """
     if am_length == 0:
         coupler_spec2 = None

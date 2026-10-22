@@ -297,62 +297,75 @@ def directional_coupler_straight(
     coupler_spec=directional_coupler,
     dy=None,
     angle_out=0,
+    sides=(-1, 1),
     **kwargs,
 ) -> gf.Component:
     """*coupler_spec* with its fan-out bent back onto the horizontal.
 
-    Each arm turns a further *angle_out* deg outward from the coupler axis before
-    straightening, so all four ports leave along ``+-x``.  A negative value bends back into
-    the fan-out and turns inward once it exceeds ``bend_angle``; far enough past that the
-    arms cross and the corner names stop matching their corners, so the 2x2 contract holds
-    only while ``-angle_out`` stays under ``bend_angle``.  Each port still reports its whole
-    waveguide: the coupler arm plus the bends drawn at both of its ends.  ``**kwargs`` go to
-    *coupler_spec*.
+    Each port still reports its whole waveguide: the coupler arm plus the bends drawn at
+    both of its ends.
+
+    Parameters
+    ----------
+    coupler_spec : ComponentSpec
+        A 2x2, or a 1x2 such as :func:`y_junction`, whose stem is already horizontal.
+    dy : float, optional
+        Port separation, in microns, each straightened pair is fanned out to by a straight
+        along the fan-out before the bend back. ``None`` bends back where the fan-out ends.
+    angle_out : float
+        Further outward turn, in degrees, before straightening. A negative value bends back
+        into the fan-out; the 2x2 contract holds only while ``-angle_out`` stays under the
+        coupler's ``bend_angle``, past which the arms cross.
+    sides : tuple of int
+        Faces straightened: ``-1`` west, ``1`` east. The others keep the coupler's ports.
+    **kwargs
+        Forwarded to *coupler_spec*.
     """
     c = gf.Component()
     cross = c.add_ref(coupler_spec(**kwargs))
 
-    lr = cross.ports["lr"]
-    ll = cross.ports["ll"]
-    ur = cross.ports["ur"]
-    ul = cross.ports["ul"]
+    two_by_two = "o4" in cross.ports
+    # Corner -> (face, sign of its outward turn).
+    corners = {"ur": (1, 1), "lr": (1, -1)}
+    if two_by_two:
+        corners.update(ul=(-1, -1), ll=(-1, 1))
+    start = {name: cross.ports[name].pathlength for name in corners}
 
-    if dy is None:
-        # Coupler-arm pathlength each fan-out chain starts from.
-        start = {name: cross.ports[name].pathlength
-                 for name in ("lr", "ll", "ur", "ul")}
+    bent = {}
+    for name, (face, turn) in corners.items():
+        p = cross.ports[name]
+        if face in sides:
+            p = p.bend_by(turn*angle_out, add_to_component=c)
+            straighten = p.bend_east if face > 0 else p.bend_west
+            if dy is not None:
+                rise = (dy/2 if name[0] == "u" else -dy/2) - straighten().center[1]
+                run = rise / np.sin(np.deg2rad(p.orientation))
+                if run < 0:
+                    raise ValueError(f"directional_coupler_straight: dy={dy} is inside the "
+                                     f"fan-out's own port separation")
+                p = p.extend(run, add_to_component=c)
+                straighten = p.bend_east if face > 0 else p.bend_west
+            p = straighten(add_to_component=c)
+        bent[name] = p
 
-        lr = lr.bend_by(-angle_out, add_to_component=c)
-        ll = ll.bend_by(angle_out, add_to_component=c)
-        ur = ur.bend_by(angle_out, add_to_component=c)
-        ul = ul.bend_by(-angle_out, add_to_component=c)
-
-        lr = lr.bend_east(add_to_component=c)
-        ll = ll.bend_west(add_to_component=c)
-        ur = ur.bend_east(add_to_component=c)
-        ul = ul.bend_west(add_to_component=c)
-
-        # A port's waveguide includes the bends drawn at its partner across the coupler.
+    # A port's waveguide includes the bends drawn at its partner across the coupler; a 1x2's
+    # branches share the stem, which reports the upper branch.
+    added = {name: bent[name].pathlength - start[name] for name in corners}
+    if two_by_two:
         partner = {"lr": "ll", "ll": "lr", "ur": "ul", "ul": "ur"}
-        bent = {"lr": lr, "ll": ll, "ur": ur, "ul": ul}
         for name, port in bent.items():
-            other = partner[name]
-            c.add_ports([port.copy(
-                pathlength=port.pathlength + bent[other].pathlength - start[other],
-                name=name,
-            )])
-
-        # Corner aliases for the o-numbered ports.
-        for alias, name in [("ur", "o3"), ("ul", "o2"), ("lr", "o4"), ("ll", "o1")]:
-            c.add_ports([c.ports[alias].copy(name=name)])
-
-        return c
-
+            c.add_ports([port.copy(pathlength=port.pathlength + added[partner[name]], name=name)])
+        numbers = [("o1", "ll"), ("o2", "ul"), ("o3", "ur"), ("o4", "lr")]
     else:
-        raise NotImplementedError(
-            "directional_coupler_straight: dy= (fan-out to a target port "
-            "separation) is not implemented; use angle_out= instead")
-    
+        c.add_ports([port.copy(name=name) for name, port in bent.items()])
+        stem = cross.ports["o1"]
+        c.add_ports([stem.copy(pathlength=stem.pathlength + added["ur"], name="o1")])
+        numbers = [("o2", "ur"), ("o3", "lr")]
+    for number, corner in numbers:
+        c.add_ports([c.ports[corner].copy(name=number)])
+
+    return c
+
 
 @gf.cell
 def directional_coupler_rotated(

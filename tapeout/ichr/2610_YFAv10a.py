@@ -181,7 +181,7 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
     timelens = c.add_ref(am_pm_pm(
         crossing_spec=crossing_tapered,
         coplanar_spec=pm_coplanar_spec,
-        coupler_spec2=partial(recycler, unbalance_length=unbalance_fsr(f0/1e12, is_thz=True, group_index=2.52), direction=1, routing_width=routing_width, side=1),
+        coupler_spec2=partial(recycler, unbalance_length=unbalance_fsr(f0/1e12, is_thz=True, group_index=2.52), fold=1, routing_width=routing_width),
     )) #, reverse=False))
 
     # Pre-compression
@@ -199,9 +199,9 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
                 ),
                 coupler_spec=partial(
                     recycler,
-                    unbalance_length=unbalance_fsr(2*f/1e12, is_thz=True),
-                    direction=-1, routing_width=routing_width, side=-1, fold=fold,
-                    lead=400*(fold > 1), cap_side=-1, swap_center=True),
+                    unbalance_length=-unbalance_fsr(2*f/1e12, is_thz=True),
+                    routing_width=routing_width, fold=-fold,
+                    lead=400*(fold > 1), cap_side=-1),
             )
         ).mirror_y(y=0).move((10000, y))
         bent.append(b)
