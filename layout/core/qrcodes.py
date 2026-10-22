@@ -16,6 +16,7 @@ from gdsfactory.name import clean_name, get_name_short
 
 import numpy as np
 import tqdm
+import base64
 from kfactory import kdb
 
 from layout.core.layers import Layers, layer as resolve_layer
@@ -79,6 +80,7 @@ def qrcode(
     scale: float = 5,
     layer=Layers.wg,
     pixel_type: "str | None" = None,
+    protection_layer=None
 ) -> gf.Component:
     """QR code encoding *data* (error-correction level H), one `pixel` per module.
 
@@ -133,6 +135,11 @@ def qrcode(
             if value:
                 c.add_ref(pix).move(((i - N/2 + .5) * scale, (j - M/2 + .5) * scale))
 
+    if protection_layer is not None:
+        c.add_ref(gf.components.rectangle(
+            size=(scale * (N+4), scale * (M+4)), centered=True, layer=protection_layer
+        ))
+
     c.add_label(
         text=f"__qr__\n{stamped}",
         layer=(resolve_layer(layer)[0], 1),
@@ -159,6 +166,8 @@ def get_coordinate_qrcode_data(
     global qr_counter
     qr_counter += 1
 
+    # encoded = base64.b64encode(qr_counter.to_bytes()).decode("utf-8")
+
     return (
         f"{pattern_name}{delim}"
         f"n={qr_counter}{delim}"
@@ -166,7 +175,6 @@ def get_coordinate_qrcode_data(
         f"d=??{delim}"
         f"v={version}"
     )
-
 
 
 def add_coordinate_qrcode(
@@ -208,6 +216,7 @@ def qrcode_array(
     pattern_name: str = "unnamed_pattern",
     component: gf.Component | None = None,
     avoid_layers=None,
+    outline=False,
     **kwargs,
 ):
     """Array of QR codes, skipping any placement that overlaps *component*'s geometry.
@@ -230,6 +239,8 @@ def qrcode_array(
         as ``None``.
     avoid_layers : LayerSpecs, optional
         Layers of *component* a QR code may not overlap; ``None`` avoids all of them.
+    outline : bool, optional
+        If ``True``, only draw QRs on the edges of the array.
     **kwargs
         Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
     """
@@ -306,11 +317,38 @@ def qrcode_array(
     XX -= np.mean(XX)
     YY = np.arange(float(array_shape[1]))
     YY -= np.mean(YY)
+    YY = np.flip(YY)
 
-    XXX, YYY = np.meshgrid(XX, YY)
-    XX = XXX.flatten()
-    YY = YYY.flatten()
+    if outline:
+        if array_shape[0] <= 1 or array_shape[1] <= 1:
+            raise ValueError("outline=True requires array_shape > 1")
+        
+        XXX = np.concatenate([
+            XX, 
+            np.full(YY[1:-1].shape, XX[0]), 
+            np.full(YY[1:-1].shape, XX[-1]),
+            XX,
+        ])
+        YYY = np.concatenate([
+            np.full(XX.shape, YY[0]), 
+            YY[1:-1],
+            YY[1:-1],
+            np.full(XX.shape, YY[-1]),
+        ])
 
+        XX = XXX
+        YY = YYY
+    else:
+        XXX, YYY = np.meshgrid(XX, YY)
+        XX = XXX.flatten()
+        YY = YYY.flatten()
+
+    # Remove last QR code from the array to make the orientation easier to recognize from above.
+    if not (array_shape[0] <= 1 or array_shape[1] <= 1):
+        XX = XX[:-1]
+        YY = YY[:-1]
+
+    # Actually place the QRs.
     placed = 0
     for xx, yy in tqdm.tqdm(zip(XX, YY), total=len(XX), desc="Placing QR codes"):
         coordinate = (
