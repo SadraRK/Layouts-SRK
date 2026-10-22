@@ -363,14 +363,16 @@ def directional_coupler_straight(
     for name, (face, turn) in corners.items():
         p = cross.ports[name]
         if face in sides:
-            p = p.bend_by(turn*angle_out, add_to_component=c)
+            p = p.bend_by(turn * angle_out, add_to_component=c)
             straighten = p.bend_east if face > 0 else p.bend_west
             if dy is not None:
-                rise = (dy/2 if name[0] == "u" else -dy/2) - straighten().center[1]
+                rise = (dy / 2 if name[0] == "u" else -dy / 2) - straighten().center[1]
                 run = rise / np.sin(np.deg2rad(p.orientation))
                 if run < 0:
-                    raise ValueError(f"directional_coupler_straight: dy={dy} is inside the "
-                                     f"fan-out's own port separation")
+                    raise ValueError(
+                        f"directional_coupler_straight: dy={dy} is inside the "
+                        f"fan-out's own port separation"
+                    )
                 p = p.extend(run, add_to_component=c)
                 straighten = p.bend_east if face > 0 else p.bend_west
             p = straighten(add_to_component=c)

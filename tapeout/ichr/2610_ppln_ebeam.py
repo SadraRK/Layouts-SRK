@@ -1,6 +1,6 @@
 import sys, os
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import numpy as np
 
 import matplotlib.pyplot as plt
@@ -19,19 +19,20 @@ gf.gpdk.PDK.activate()
 
 name = __file__.split(os.sep)[-1].split(".")[0]
 
+
 @gf.cell
 def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
     c = gf.Component()
 
     # Outline
-    c.add_ref(
-        gf.components.rectangle(size=shape, centered=True, layer=Layers.outline)
-    )
+    c.add_ref(gf.components.rectangle(size=shape, centered=True, layer=Layers.outline))
 
     # Usable area
     inset = 5e3
     c.add_ref(
-        gf.components.rectangle(size=(shape[0]-2*inset, shape[1]-2*inset), centered=True, layer=Layers.outline)
+        gf.components.rectangle(
+            size=(shape[0] - 2 * inset, shape[1] - 2 * inset), centered=True, layer=Layers.outline
+        )
     )
 
     # QRs
@@ -50,21 +51,25 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
             pattern_name=full_name,
             outline=True,
             layer=Layers.metal1,
-            protection_layer=(17,0),
+            protection_layer=(17, 0),
         )
     )
 
     # Markers
     more_inset = 3e3
-    c.add_ref(marker_ebl2(
-        chip_shape=(shape[0] - inset - more_inset, 5e3),
-        layer=Layers.metal1,
-    ))
-    if shape[1] > 20e3:
-        c.add_ref(marker_ebl2(
-            chip_shape=(shape[0] - inset - more_inset, 15e3),
+    c.add_ref(
+        marker_ebl2(
+            chip_shape=(shape[0] - inset - more_inset, 5e3),
             layer=Layers.metal1,
-        ))
+        )
+    )
+    if shape[1] > 20e3:
+        c.add_ref(
+            marker_ebl2(
+                chip_shape=(shape[0] - inset - more_inset, 15e3),
+                layer=Layers.metal1,
+            )
+        )
 
     # Omitted so that we don't have to cover with layer 17.
     # c.add_ref(
@@ -77,20 +82,15 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
     # Edge lines
     for i in [1, -1]:
         c.add_ref(
-            gf.components.rectangle(
-                size=(shape[0] / 3, 2), centered=True, layer=Layers.metal1
-            )
-        ).move((0, i*shape[1]/2))
+            gf.components.rectangle(size=(shape[0] / 3, 2), centered=True, layer=Layers.metal1)
+        ).move((0, i * shape[1] / 2))
 
         c.add_ref(
-            gf.components.rectangle(
-                size=(2, shape[1] / 3), centered=True, layer=Layers.metal1
-            )
-        ).move((i*shape[0]/2, 0))
-
+            gf.components.rectangle(size=(2, shape[1] / 3), centered=True, layer=Layers.metal1)
+        ).move((i * shape[0] / 2, 0))
 
     # Text label
-    lower_right = (-shape[0] / 2 + inset/2 + more_inset/2, -shape[1] / 2 + inset/2)
+    lower_right = (-shape[0] / 2 + inset / 2 + more_inset / 2, -shape[1] / 2 + inset / 2)
     c.add_ref(
         text(
             text=name,
@@ -98,7 +98,7 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
             layer=Layers.metal1,
             justify="center",
         )
-    ).move((lower_right[0], lower_right[1]-90))
+    ).move((lower_right[0], lower_right[1] - 90))
     if chip_name:
         c.add_ref(
             text(
@@ -107,30 +107,29 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
                 layer=Layers.metal1,
                 justify="center",
             )
-        ).move((lower_right[0], lower_right[1]-60))
+        ).move((lower_right[0], lower_right[1] - 60))
     c.add_ref(
         gf.components.rectangle(
-            size=(200, 400), 
-            centered=True, 
-            layer=(17,0),
+            size=(200, 400),
+            centered=True,
+            layer=(17, 0),
         )
     ).move(lower_right)
 
     return c
 
+
 fin = gf.Component(name=name)
 
 
-fin.add_ref(
-    gf.components.circle(radius=50e3, layer=Layers.outline)
-)
+fin.add_ref(gf.components.circle(radius=50e3, layer=Layers.outline))
 
 shape = (40e3, 30e3)
 i = 0
 N = "ABCDEFG"
 
-for x in [shape[0]/2, -shape[0]/2]:
-    for y in [shape[1]/2, -shape[1]/2]:
+for x in [shape[0] / 2, -shape[0] / 2]:
+    for y in [shape[1] / 2, -shape[1] / 2]:
         fin.add_ref(ebeam_die(shape=shape, chip_name=N[i])).move((x, y))
         i += 1
 

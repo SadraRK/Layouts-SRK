@@ -317,32 +317,40 @@ def marker_ebl2(chip_shape=(40000, 8000), layer=Layers.wg):
     """
     c = gf.Component()
 
-    c.add_ref(marker_cross_array(
-        marker_x=chip_shape[0]/2 - 100,
-        marker_y=chip_shape[1]/2 - 100,
-        arm_length=100,
-        arm_width=5,
-        layer=layer,
-    ))
-    c.add_ref(marker_cross_array(
-        marker_x=chip_shape[0]/2 + 100,
-        marker_y=chip_shape[1]/2 - 100,
-        arm_length=100,
-        arm_width=10,
-        layer=layer,
-    ))
-    c.add_ref(marker_square_array(
-        marker_x=chip_shape[0]/2 - 100,
-        marker_y=chip_shape[1]/2 + 100,
-        size=15,
-        layer=layer,
-    ))
-    c.add_ref(marker_square_array(
-        marker_x=chip_shape[0]/2 + 100,
-        marker_y=chip_shape[1]/2 + 100,
-        size=25,
-        layer=layer,
-    ))
+    c.add_ref(
+        marker_cross_array(
+            marker_x=chip_shape[0] / 2 - 100,
+            marker_y=chip_shape[1] / 2 - 100,
+            arm_length=100,
+            arm_width=5,
+            layer=layer,
+        )
+    )
+    c.add_ref(
+        marker_cross_array(
+            marker_x=chip_shape[0] / 2 + 100,
+            marker_y=chip_shape[1] / 2 - 100,
+            arm_length=100,
+            arm_width=10,
+            layer=layer,
+        )
+    )
+    c.add_ref(
+        marker_square_array(
+            marker_x=chip_shape[0] / 2 - 100,
+            marker_y=chip_shape[1] / 2 + 100,
+            size=15,
+            layer=layer,
+        )
+    )
+    c.add_ref(
+        marker_square_array(
+            marker_x=chip_shape[0] / 2 + 100,
+            marker_y=chip_shape[1] / 2 + 100,
+            size=25,
+            layer=layer,
+        )
+    )
 
     c.add_ref(
         marker_square_array(

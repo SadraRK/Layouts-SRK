@@ -2,7 +2,8 @@ import numpy as np
 from functools import partial
 
 import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from layout.core import GDS
 from layout.core.text import text
@@ -15,7 +16,13 @@ from layout.core.qrcodes import qrcode, add_coordinate_qrcode
 
 from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
 from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
-from layout.devices.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
+from layout.devices.couplers import (
+    crossing,
+    y_junction,
+    directional_coupler,
+    directional_coupler_straight,
+    crossing_tapered,
+)
 from layout.devices.interferometers import unbalance_fsr
 from layout.electrooptics.modulators import am_pm_pm, pm_pm, am_bent, recycler, am, am_cascaded
 from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_test
@@ -34,18 +41,18 @@ print(name)
 
 fin = gf.Component(name)
 
-fin.add_ref(am(
-    coplanar_spec=partial(
-        coplanar_waveguide,
-        length=10e3,
-        segment_spec=None,
+fin.add_ref(
+    am(
+        coplanar_spec=partial(
+            coplanar_waveguide,
+            length=10e3,
+            segment_spec=None,
+        )
     )
-)).move((0, 3e3))
+).move((0, 3e3))
 fin.add_ref(am()).move((0, 1e3))
 fin.add_ref(am_cascaded()).move((0, -1e3))
 
 # fin.flatten()
 fin.show()
-fin.write_gds(
-    os.path.join(GDS, name + ".gds")
-)
+fin.write_gds(os.path.join(GDS, name + ".gds"))

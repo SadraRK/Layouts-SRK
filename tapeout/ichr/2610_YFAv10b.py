@@ -367,28 +367,38 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
         c.add_ref(heater_trace(length=L, layer=Layers.heater, side=s)).move((x, y + 2500))
 
     # Main AM-PM-PM section
-    timelens = c.add_ref(am_pm_pm(
-        am_length=500*(f0/30e9),
-        crossing_spec=crossing_tapered,
-        coplanar_spec=pm_coplanar_spec,
-        coupler_spec2=partial(recycler, unbalance_length=unbalance_fsr(2*f0/1e12, is_thz=True), fold=1, routing_width=routing_width),
-    )) #, reverse=False))
+    timelens = c.add_ref(
+        am_pm_pm(
+            am_length=500 * (f0 / 30e9),
+            crossing_spec=crossing_tapered,
+            coplanar_spec=pm_coplanar_spec,
+            coupler_spec2=partial(
+                recycler,
+                unbalance_length=unbalance_fsr(2 * f0 / 1e12, is_thz=True),
+                fold=1,
+                routing_width=routing_width,
+            ),
+        )
+    )  # , reverse=False))
 
     # Pre-compression
     bent = []
-    for f, y, fold in [(f0/2, pad_pitch*1.5, 1), (f0/4, pad_pitch*1, 2)]:
+    for f, y, fold in [(f0 / 2, pad_pitch * 1.5, 1), (f0 / 4, pad_pitch * 1, 2)]:
         b = c.add_ref(
             am_bent(
                 coplanar_spec=partial(
-                    coplanar, 
+                    coplanar,
                     length=1e4,
                     sides=(1,),
                 ),
                 coupler_spec=partial(
                     recycler,
-                    unbalance_length=-unbalance_fsr(2*f/1e12, is_thz=True),
-                    routing_width=routing_width, fold=-fold,
-                    lead=400*(fold > 1), cap_side=-1),
+                    unbalance_length=-unbalance_fsr(2 * f / 1e12, is_thz=True),
+                    routing_width=routing_width,
+                    fold=-fold,
+                    lead=400 * (fold > 1),
+                    cap_side=-1,
+                ),
             )
             .mirror_y(y=0)
             .move((10000, y))

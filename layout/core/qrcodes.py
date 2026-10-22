@@ -80,7 +80,7 @@ def qrcode(
     scale: float = 5,
     layer=Layers.wg,
     pixel_type: "str | None" = None,
-    protection_layer=None
+    protection_layer=None,
 ) -> gf.Component:
     """QR code encoding *data* (error-correction level H), one `pixel` per module.
 
@@ -141,9 +141,11 @@ def qrcode(
                 c.add_ref(pix).move(((i - N / 2 + 0.5) * scale, (j - M / 2 + 0.5) * scale))
 
     if protection_layer is not None:
-        c.add_ref(gf.components.rectangle(
-            size=(scale * (N+4), scale * (M+4)), centered=True, layer=protection_layer
-        ))
+        c.add_ref(
+            gf.components.rectangle(
+                size=(scale * (N + 4), scale * (M + 4)), centered=True, layer=protection_layer
+            )
+        )
 
     c.add_label(
         text=f"__qr__\n{stamped}",
@@ -173,13 +175,7 @@ def get_coordinate_qrcode_data(
 
     # encoded = base64.b64encode(qr_counter.to_bytes()).decode("utf-8")
 
-    return (
-        f"{pattern_name}{delim}"
-        f"n={qr_counter}{delim}"
-        f"s={scale}{delim}"
-        f"d=??{delim}"
-        f"v={version}"
-    )
+    return f"{pattern_name}{delim}n={qr_counter}{delim}s={scale}{delim}d=??{delim}v={version}"
 
 
 def add_coordinate_qrcode(
@@ -320,19 +316,23 @@ def qrcode_array(
     if outline:
         if array_shape[0] <= 1 or array_shape[1] <= 1:
             raise ValueError("outline=True requires array_shape > 1")
-        
-        XXX = np.concatenate([
-            XX, 
-            np.full(YY[1:-1].shape, XX[0]), 
-            np.full(YY[1:-1].shape, XX[-1]),
-            XX,
-        ])
-        YYY = np.concatenate([
-            np.full(XX.shape, YY[0]), 
-            YY[1:-1],
-            YY[1:-1],
-            np.full(XX.shape, YY[-1]),
-        ])
+
+        XXX = np.concatenate(
+            [
+                XX,
+                np.full(YY[1:-1].shape, XX[0]),
+                np.full(YY[1:-1].shape, XX[-1]),
+                XX,
+            ]
+        )
+        YYY = np.concatenate(
+            [
+                np.full(XX.shape, YY[0]),
+                YY[1:-1],
+                YY[1:-1],
+                np.full(XX.shape, YY[-1]),
+            ]
+        )
 
         XX = XXX
         YY = YYY

@@ -171,13 +171,19 @@ def am(
     fan1 = partial(directional_coupler_straight, coupler_spec, dy=dy, sides=(1,))
     fan2 = partial(directional_coupler_straight, coupler_spec2, dy=dy, sides=(face2,))
     reach1 = fan1().ports["ur"].center[0]
-    reach2 = face2*fan2().ports["ul" if face2 < 0 else "ur"].center[0]
+    reach2 = face2 * fan2().ports["ul" if face2 < 0 else "ur"].center[0]
 
     c = gf.Component()
-    interferometer = c.add_ref(mzi(coupler_spec=fan1, coupler_spec2=fan2, unbalance_length=None,
-                                   distance=span + reach1 + reach2,
-                                   bend_kwargs={"routing_width": 2}))
-    pm = c.add_ref(cpw).move(((reach1 - reach2)/2, 0))
+    interferometer = c.add_ref(
+        mzi(
+            coupler_spec=fan1,
+            coupler_spec2=fan2,
+            unbalance_length=None,
+            distance=span + reach1 + reach2,
+            bend_kwargs={"routing_width": 2},
+        )
+    )
+    pm = c.add_ref(cpw).move(((reach1 - reach2) / 2, 0))
     c.add_ports(interferometer.ports)
     c.add_port("rf1", port=pm.ports["rf1"])
     c.add_port("rf2", port=pm.ports["rf2"])
@@ -220,7 +226,9 @@ def am_cascaded(
     """
     unbalance = np.atleast_1d(unbalance_length)
     n = len(unbalance)
-    specs = list(coupler_spec) if isinstance(coupler_spec, (list, tuple)) else [coupler_spec]*(n + 1)
+    specs = (
+        list(coupler_spec) if isinstance(coupler_spec, (list, tuple)) else [coupler_spec] * (n + 1)
+    )
     if len(specs) != n + 1:
         raise ValueError(f"am_cascaded: {n} stages take {n + 1} couplers, not {len(specs)}")
 
@@ -242,7 +250,7 @@ def am_cascaded(
         west = ("ur", "lr") if k == n and not two_by_two else ("ul", "ll")
         if k == n and not two_by_two:
             ref.mirror_x()
-        x = x_west + k*(x_east - x_west)/n
+        x = x_west + k * (x_east - x_west) / n
         if k == 0:
             x -= ref.ports["ur"].center[0]
         elif k == n:
@@ -264,20 +272,30 @@ def am_cascaded(
                 dry = (dry.bend_south if u > 0 else dry.bend_north)().bend_east()
                 excess = dry.pathlength - p.pathlength - (dry.center[0] - p.center[0])
                 if abs(u) < excess:
-                    raise ValueError(f"am_cascaded: unbalance_length={u:g} is shorter than the "
-                                     f"{excess:.0f} um a trombone's bends add")
+                    raise ValueError(
+                        f"am_cascaded: unbalance_length={u:g} is shorter than the "
+                        f"{excess:.0f} um a trombone's bends add"
+                    )
                 rise = (abs(u) - excess) / 2
-                q = out(add_to_component=c).extend(rise, add_to_component=c).bend_east(add_to_component=c)
+                q = (
+                    out(add_to_component=c)
+                    .extend(rise, add_to_component=c)
+                    .bend_east(add_to_component=c)
+                )
                 q = (q.bend_south if u > 0 else q.bend_north)(add_to_component=c)
                 q = q.extend(rise, add_to_component=c).bend_east(add_to_component=c)
                 length, p = q.pathlength - p.pathlength, q
-            lengths.append(float(length + connect_intersection(c, p, refs[k + 1].ports[end], routing_width=2)))
+            lengths.append(
+                float(length + connect_intersection(c, p, refs[k + 1].ports[end], routing_width=2))
+            )
         arm_lengths.append(lengths)
     c.info["arm_lengths"] = arm_lengths
 
     # Outer ports west to east; a 2x2 end keeps its corner names as aliases.
     ends = [(refs[0], ("ll", "ul")), (refs[-1], ("ur", "lr"))]
-    outer = [(ref, name) for ref, names in ends for name in (names if "ul" in ref.ports else ("o1",))]
+    outer = [
+        (ref, name) for ref, names in ends for name in (names if "ul" in ref.ports else ("o1",))
+    ]
     for k, (ref, name) in enumerate(outer):
         c.add_port(f"o{k + 1}", port=ref.ports[name])
         if name != "o1":
@@ -292,8 +310,9 @@ def pm_pm(**kwargs):
     return am_pm_pm(am_length=0, **kwargs)
 
 
-def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
-                          side=1, fold=0, cap_side=1, lead=0, **kwargs):
+def _draw_recycling_delay(
+    component, dc1, dc2, length, width, layer, side=1, fold=0, cap_side=1, lead=0, **kwargs
+):
     """Draw the delay arm of a :func:`recycler` between its couplers ``dc1`` and ``dc2``.
 
     The arm leaves both couplers through 100 micron circular bends and is solved to a drawn
@@ -331,8 +350,10 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
         to close.
     """
     if side not in (-1, 1) or cap_side not in (-1, 1) or int(fold) != fold:
-        raise ValueError(f"side and cap_side must be -1 or 1 and fold an integer, "
-                         f"not {side!r}, {cap_side!r}, {fold!r}")
+        raise ValueError(
+            f"side and cap_side must be -1 or 1 and fold an integer, "
+            f"not {side!r}, {cap_side!r}, {fold!r}"
+        )
     direction, fold = int(np.sign(fold)), max(abs(int(fold)), 1)
     radius = 150
 
@@ -408,9 +429,9 @@ def _draw_recycling_delay(component, dc1, dc2, length, width, layer,
     )
 
     # A 270 - 90 turnback closes the pair; the arm it lands on stops short by its setback.
-    cap = side*cap_side
-    h_last = heading + 180*((fold - 1) % 2)
-    turn = cap*round(np.cos(np.deg2rad(h_last)))
+    cap = side * cap_side
+    h_last = heading + 180 * ((fold - 1) % 2)
+    turn = cap * round(np.cos(np.deg2rad(h_last)))
     tip = gf.Port("tip", center=(0, 0), width=width, orientation=h_last, layer=layer)
     loop = (
         tip.bend_by(90 * turn, bend=euler(radius))
@@ -545,11 +566,21 @@ def recycler(
     arm2 = connect_intersection(c, short1, short2, **{"bend": connect_bend, **kwargs})
 
     # Delay line: both entry bends sit on the long arm.
-    arm1 = _draw_recycling_delay(c, dc1, dc2, abs(unbalance_length) + arm2,
-                                 unbalance_width or dc1.ports["o1"].width, dc1.ports["o1"].layer,
-                                 side, fold, cap_side, lead, **kwargs)
+    arm1 = _draw_recycling_delay(
+        c,
+        dc1,
+        dc2,
+        abs(unbalance_length) + arm2,
+        unbalance_width or dc1.ports["o1"].width,
+        dc1.ports["o1"].layer,
+        side,
+        fold,
+        cap_side,
+        lead,
+        **kwargs,
+    )
 
-    c.info["unbalance_length"] = float(side*(arm1 - arm2))
+    c.info["unbalance_length"] = float(side * (arm1 - arm2))
     logger.debug("recycler dl={}", c.info["unbalance_length"])
 
     # add_ports, not add_port: the latter drops each port's pathlength.

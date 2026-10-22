@@ -1,6 +1,6 @@
 import sys, os
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import csv
 from functools import partial
 from pathlib import Path
@@ -36,13 +36,15 @@ STUB_LENGTH = 520
 
 
 def load_devices(path=DEVICES_CSV):
-    """Solver device table as a list of dicts, one per device; floats but for ``device``.
-    """
+    """Solver device table as a list of dicts, one per device; floats but for ``device``."""
     with open(path, newline="") as f:
-        devices = [{k: v if k == "device" else float(v) for k, v in row.items()}
-                   for row in csv.DictReader(f)]
+        devices = [
+            {k: v if k == "device" else float(v) for k, v in row.items()}
+            for row in csv.DictReader(f)
+        ]
 
     return devices
+
 
 def get_device(name, devices=None):
     """Return the device dict for ``name`` from the list of ``devices``."""
@@ -53,12 +55,12 @@ def get_device(name, devices=None):
             return d
     raise ValueError(f"Device {name} not found in {len(devices)} devices.")
 
+
 def device_resonator(device, phononic_shield_spec, str_tether=None):
-    """`resonator` spec carrying one device row's geometry.
-    """
+    """`resonator` spec carrying one device row's geometry."""
     signal_width = device["signal_width_nm"] / 1000
     # device["coupler_slab_width_um"] = 15 # Force always 15.
-    device["slab_width_um"] = 15 # Force always 15.
+    device["slab_width_um"] = 15  # Force always 15.
     slab = partial(phononic_shield_spec, slab_width=device["slab_width_um"])
 
     return partial(
@@ -82,15 +84,20 @@ def device_resonator(device, phononic_shield_spec, str_tether=None):
         str_tether=str_tether,
     )
 
-def device_pairs(devices, ground_widths=(1., 15.)):
+
+def device_pairs(devices, ground_widths=(1.0, 15.0)):
     """The two ground-width variants of each (signal width, Qe) design, narrow first."""
     variants = {}
     for device in devices:
         key = (device["signal_width_nm"], device["Qe_target"])
         variants.setdefault(key, {})[device["ground_width_um"]] = device
 
-    return [tuple(v[g] for g in ground_widths)
-            for v in variants.values() if all(g in v for g in ground_widths)]
+    return [
+        tuple(v[g] for g in ground_widths)
+        for v in variants.values()
+        if all(g in v for g in ground_widths)
+    ]
+
 
 @gf.cell
 def resonator_pair_chip(
@@ -115,30 +122,34 @@ def resonator_pair_chip(
     # c.add_ref(get_alp(width=100, layer=Layers.wg_doubleetch))
 
     # Fiducials
-    c.add_ref(qrcode_array(
-        array_shape=(3,2),
-        array_pitch=(2000, 2000),
-        array_offset=(0, 0),
-        pattern_name="2607_harq_duv",
-        scale=5,
-    ))
-    c.add_ref(qrcode_array(
-        array_shape=(2,1),
-        array_pitch=(2000, 2000),
-        array_offset=(0, 0),
-        pattern_name="2607_harq_duv",
-        scale=5,
-    ))
+    c.add_ref(
+        qrcode_array(
+            array_shape=(3, 2),
+            array_pitch=(2000, 2000),
+            array_offset=(0, 0),
+            pattern_name="2607_harq_duv",
+            scale=5,
+        )
+    )
+    c.add_ref(
+        qrcode_array(
+            array_shape=(2, 1),
+            array_pitch=(2000, 2000),
+            array_offset=(0, 0),
+            pattern_name="2607_harq_duv",
+            scale=5,
+        )
+    )
 
     layers = [Layers.metal1, Layers.wg, Layers.wg_doubleetch]
 
-    for i in range(len(layers)-1):
+    for i in range(len(layers) - 1):
         c.add_ref(
             calipermarker_array(
-                chip_shape=(5000+500-500*i, 2000),
+                chip_shape=(5000 + 500 - 500 * i, 2000),
                 arm_length=50,
                 layer1=layers[i],
-                layer2=layers[i+1],
+                layer2=layers[i + 1],
             )
         )
 
@@ -170,9 +181,9 @@ def resonator_pair_chip(
         600: grating_600_500,
     }
 
-
     # MZI sweeps
     if True:
+
         @gf.cell
         def get_mzi_sweep(version):
             c = gf.Component()
@@ -180,10 +191,10 @@ def resonator_pair_chip(
             N = 5
             M = 3
 
-            bias_spacing = np.arange(N) * .05
+            bias_spacing = np.arange(N) * 0.05
             bias_spacing -= np.mean(bias_spacing)
 
-            bias_width = np.arange(M) * .05
+            bias_width = np.arange(M) * 0.05
             bias_width -= np.mean(bias_width)
 
             c.add_ref(
@@ -221,20 +232,18 @@ def resonator_pair_chip(
         # )
 
         mzi_sweeps = (
-            (400, (-1200,-600)),
-            (400, ( 1200,-600)),
-            (600, (-1200,600)),
-            (600, ( 1200,600)),
+            (400, (-1200, -600)),
+            (400, (1200, -600)),
+            (600, (-1200, 600)),
+            (600, (1200, 600)),
         )
 
         for version, position in mzi_sweeps:
-            c.add_ref(
-                get_mzi_sweep(version)
-            ).move(position)
-
+            c.add_ref(get_mzi_sweep(version)).move(position)
 
     # Grating sweeps
     if True:
+
         @gf.cell
         def get_grating_sweep(version):
             c = gf.Component()
@@ -242,10 +251,10 @@ def resonator_pair_chip(
             N = 5
             M = 9
 
-            bias_tooth = np.arange(N) * .02
+            bias_tooth = np.arange(N) * 0.02
             bias_tooth -= np.mean(bias_tooth)
 
-            bias_gap = np.arange(M) * .02
+            bias_gap = np.arange(M) * 0.02
             bias_gap -= np.mean(bias_gap)
 
             c.add_ref(
@@ -272,17 +281,18 @@ def resonator_pair_chip(
         )
 
         for version, position in grating_sweeps:
-            c.add_ref(
-                get_grating_sweep(version)
-            ).move(position)
+            c.add_ref(get_grating_sweep(version)).move(position)
 
     # Resonator sweeps
     if True:
+
         @gf.cell
         def get_metal_sweep(metal):
             c = gf.Component()
 
-            for i, grating, grating_spec in zip([-1, 1], ["400", "600"], [grating_400_300, grating_600_500]):
+            for i, grating, grating_spec in zip(
+                [-1, 1], ["400", "600"], [grating_400_300, grating_600_500]
+            ):
                 c.add_ref(
                     sweep(
                         partial(
@@ -303,10 +313,10 @@ def resonator_pair_chip(
                             bend_kwargs=dict(radius=50, taper_length=10),
                         ),
                         pitch=(250, 250),
-                        sweep={"gap": list(np.arange(.5, 1.3, 0.1))},
+                        sweep={"gap": list(np.arange(0.5, 1.3, 0.1))},
                         label=f"Ring\nthick={grating}\nmetal={metal}",
                     )
-                ).move((1000*i, 0))
+                ).move((1000 * i, 0))
 
             return c
 
@@ -317,27 +327,22 @@ def resonator_pair_chip(
         )
 
         for metal, position in metal_sweeps:
-            c.add_ref(
-                get_metal_sweep(metal)
-            ).move(position)
+            c.add_ref(get_metal_sweep(metal)).move(position)
 
     return c
+
 
 from layout.acoustics.phononics import phononic_test, phononic_shield, phononic_tether
 
 gf.cell()
+
+
 def pnc_tests():
     c = gf.Component()
 
     # c.extract()
 
-    c.add_ref(
-        gf.components.rectangle(
-            size=(14000, 1000),
-            centered=True,
-            layer=Layers.outline
-        )
-    )
+    c.add_ref(gf.components.rectangle(size=(14000, 1000), centered=True, layer=Layers.outline))
 
     length = 3000
 
@@ -350,39 +355,38 @@ def pnc_tests():
 
     for i, p in enumerate(pitch):
         for j, mf in enumerate(min_feature):
-            k = 10*i + j
+            k = 10 * i + j
 
-            name = f"PnC\ndev={k:02}\nP={p}um\nMF={int(mf*1000)}nm"
+            name = f"PnC\ndev={k:02}\nP={p}um\nMF={int(mf * 1000)}nm"
 
             c.add_ref(
                 phononic_test(
                     length=length,
                     phononic_shield_spec=partial(
                         phononic_shield,
-                        tether_spec=partial(
-                            phononic_tether, width=mf, gaps=mf
-                        ),
+                        tether_spec=partial(phononic_tether, width=mf, gaps=mf),
                         pitch=p,
                     ),
                 )
-            ).move(((j-1.5)*3500, i*dy - 400))
+            ).move(((j - 1.5) * 3500, i * dy - 400))
 
             c.add_label(
                 text=name,
                 layer=(Layers.label[0], 1),
-                position=((j-1.5)*3500, i*dy - 400),
+                position=((j - 1.5) * 3500, i * dy - 400),
             )
 
             c.add_ref(
                 text(
                     text=name,
                     layer=Layers.wg_doubleetch,
-                    position=((j-1.5)*3500-3100+1400, i*dy - 400),
+                    position=((j - 1.5) * 3500 - 3100 + 1400, i * dy - 400),
                 )
             )
             # k+=1
 
     return c
+
 
 # Main HARQ patterns
 if True:
@@ -390,11 +394,11 @@ if True:
     (narrow, wide) = devices[-1]
 
     pnc_pitch = [1, 5, 25]  # Same as before.
-    tethers = {             # S - short, L - long (placeholder).
-        "S" : (0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
-        "L" : (0.626, 0.6, 0.56, 0.54, 0.516, 0.504, 0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
+    tethers = {  # S - short, L - long (placeholder).
+        "S": (0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
+        "L": (0.626, 0.6, 0.56, 0.54, 0.516, 0.504, 0.626, 0.6, 0.56, 0.54, 0.516, 0.504),
     }
-    aspects = [1, 1.5, 2]   # Encoded as 2, 3, 4 in the labels to be one character.
+    aspects = [1, 1.5, 2]  # Encoded as 2, 3, 4 in the labels to be one character.
 
     # PnC patterns
     for p in pnc_pitch:
@@ -404,7 +408,7 @@ if True:
                     if a > 1:
                         continue
 
-                p_name = f"{p}um{int(a*2)}{tn}"
+                p_name = f"{p}um{int(a * 2)}{tn}"
 
                 kwargs = dict(
                     phononic_shield_spec=partial(
@@ -415,25 +419,20 @@ if True:
                             aspect=a,
                         ),
                         pitch=p,
-                        minimal=0 if p == 1 else 0.25
+                        minimal=0 if p == 1 else 0.25,
                     ),
-                    str_tether="p=" + p_name
+                    str_tether="p=" + p_name,
                 )
 
                 dev = resonator_pair_chip(
                     resonator_coupled_spec1=partial(
-                        resonator_coupled, resonator_spec=device_resonator(
-                            narrow, **kwargs
-                        )
+                        resonator_coupled, resonator_spec=device_resonator(narrow, **kwargs)
                     ),
                     resonator_coupled_spec2=partial(
-                        resonator_coupled, resonator_spec=device_resonator(
-                            wide, **kwargs
-                        )
+                        resonator_coupled, resonator_spec=device_resonator(wide, **kwargs)
                     ),
                 )
 
                 dev.write_gds(os.path.join(GDS, f"2610_harq_duv_PnC_P{p_name}.gds"))
-
 
     # pnc_tests().write_gds(os.path.join(GDS, f"2610_harq_duv_PnC_tests.gds"))

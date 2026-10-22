@@ -1,6 +1,6 @@
 import sys, os
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import csv
 from functools import partial
 from pathlib import Path
@@ -26,8 +26,7 @@ gf.gpdk.PDK.activate()
 
 
 def import_gds(path, prefix=None):
-    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with.
-    """
+    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with."""
     c = gf.import_gds(path)
 
     prefix = prefix or Path(path).stem.replace(".", "_")
@@ -47,35 +46,42 @@ STUB_LENGTH = 520
 
 
 def load_devices(path=DEVICES_CSV):
-    """Solver device table as a list of dicts, one per device; floats but for ``device``.
-    """
+    """Solver device table as a list of dicts, one per device; floats but for ``device``."""
     with open(path, newline="") as f:
-        devices = [{k: v if k == "device" else float(v) for k, v in row.items()}
-                   for row in csv.DictReader(f)]
+        devices = [
+            {k: v if k == "device" else float(v) for k, v in row.items()}
+            for row in csv.DictReader(f)
+        ]
 
     return devices
 
-def device_pairs(devices, ground_widths=(1., 15.)):
+
+def device_pairs(devices, ground_widths=(1.0, 15.0)):
     """The two ground-width variants of each (signal width, Qe) design, narrow first."""
     variants = {}
     for device in devices:
         key = (device["signal_width_nm"], device["Qe_target"])
         variants.setdefault(key, {})[device["ground_width_um"]] = device
 
-    return [tuple(v[g] for g in ground_widths)
-            for v in variants.values() if all(g in v for g in ground_widths)]
+    return [
+        tuple(v[g] for g in ground_widths)
+        for v in variants.values()
+        if all(g in v for g in ground_widths)
+    ]
+
 
 fin = gf.Component("BASE")
 
 real = 1
 
-def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
-    gds_path=os.path.join(GDS, name)
+
+def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0, 0)):
+    gds_path = os.path.join(GDS, name)
     if real and not os.path.exists(gds_path):
         print(f"Could not find {gds_path}, please run the generating file.")
         real = False
 
-        gds_path=os.path.join(GDS, f"2608_harq_duv_{name}.gds")
+        gds_path = os.path.join(GDS, f"2608_harq_duv_{name}.gds")
         if real and not os.path.exists(gds_path):
             print(f"Could not find {gds_path}, please run the generating file.")
             real = False
@@ -107,16 +113,16 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
 
     return dev1
 
+
 # Main HARQ patterns
 if True:
     # Two columns
     PAIR_COLUMNS = 2
     PAIR_PITCH = (12000, 3500)
-    PAIR_BASE = (-PAIR_PITCH[0]/2, -PAIR_PITCH[1]*3+250+300)
+    PAIR_BASE = (-PAIR_PITCH[0] / 2, -PAIR_PITCH[1] * 3 + 250 + 300)
 
-    devices = device_pairs(load_devices())#[-2:]
+    devices = device_pairs(load_devices())  # [-2:]
     pnc_pitch = [1, 5, 25]
-
 
     # # SC patterns
     # for i, (narrow, wide) in enumerate(devices):
@@ -124,7 +130,6 @@ if True:
     #     fin.add_ref(
     #         get_harq_gds(name=narrow["device"], layer=Layers.metal1)
     #     ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
-
 
     # # Waveguide patterns
     # row, column = divmod(0, PAIR_COLUMNS)
@@ -140,19 +145,17 @@ if True:
     # PnC patterns
     for i, fname in enumerate(files):
         row, column = divmod(i, PAIR_COLUMNS)
-        fin.add_ref(
-            get_harq_gds(name=fname, layer=Layers.wg_doubleetch, shrink=(1000, 0))
-        ).move((PAIR_BASE[0] + column*PAIR_PITCH[0], PAIR_BASE[1] + row*PAIR_PITCH[1]))
+        fin.add_ref(get_harq_gds(name=fname, layer=Layers.wg_doubleetch, shrink=(1000, 0))).move(
+            (PAIR_BASE[0] + column * PAIR_PITCH[0], PAIR_BASE[1] + row * PAIR_PITCH[1])
+        )
 
 
 # PnC tests
 if real:
-    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))#.rotate(90)
+    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))  # .rotate(90)
 else:
     pnc_tests = (14000, 1000)
-fin.add_ref(
-    Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)
-).move((0, 13300))
+fin.add_ref(Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)).move((0, 13300))
 
 
 # # PhC
@@ -246,8 +249,9 @@ fin.add_ref(
 # fin.flatten()
 
 if True:
-
     if real == 2:
-        Reticle.write_gds(fin, os.path.join(GDS, "2610_harq_duv_compiled.gds"), name="2610_harq", compiled=True)
+        Reticle.write_gds(
+            fin, os.path.join(GDS, "2610_harq_duv_compiled.gds"), name="2610_harq", compiled=True
+        )
     else:
         Reticle.write_gds(fin, os.path.join(GDS, "2610_harq_duv.gds"), name="2610_harq")

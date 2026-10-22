@@ -135,13 +135,17 @@ class TestCouplers:
         with subtests.test("dy fans each straightened pair out to that separation"):
             c = directional_coupler_straight(dy=60)
             for upper, lower in (("ul", "ll"), ("ur", "lr")):
-                assert c.ports[upper].center[1] - c.ports[lower].center[1] == pytest.approx(60, abs=1e-3)
+                assert c.ports[upper].center[1] - c.ports[lower].center[1] == pytest.approx(
+                    60, abs=1e-3
+                )
 
         with subtests.test("dy adds the fan-out straight at both ends of each guide"):
             plain = directional_coupler_straight()
             run = (30 - plain.ports["ur"].center[1]) / np.sin(np.deg2rad(10))
             for port in c.ports:
-                assert port.pathlength == pytest.approx(plain.ports["ur"].pathlength + 2*run, abs=0.01), port.name
+                assert port.pathlength == pytest.approx(
+                    plain.ports["ur"].pathlength + 2 * run, abs=0.01
+                ), port.name
 
         with subtests.test("sides leaves the other face's ports as the coupler's"):
             dc, c = directional_coupler(), directional_coupler_straight(dy=60, sides=(1,))
