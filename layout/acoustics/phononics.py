@@ -8,10 +8,11 @@ it along a curve, leaving a band of tethers either side of whatever it suspends.
 :func:`phononic_test` is the lithography test structure for the band. Everything here
 is drawn on ``wg_doubleetch``.
 """
+
 import inspect
-import numpy as np
 
 import gdsfactory as gf
+import numpy as np
 from gdsfactory.cross_section import ComponentAlongPath
 
 from layout.core.layers import Layers
@@ -59,10 +60,10 @@ def phononic_tether(
             raise ValueError("Segments and gaps cannot both be scalars.")
 
         if np.isscalar(gaps):
-            gaps = [gaps]*(len(segments)+1)
+            gaps = [gaps] * (len(segments) + 1)
 
         if np.isscalar(segments):
-            segments = [segments]*(len(gaps)-1)
+            segments = [segments] * (len(gaps) - 1)
 
         x = gaps[0]
         for segment, gap in zip(segments, gaps[1:]):
@@ -83,6 +84,7 @@ def phononic_tether(
     c.flatten()
 
     return c
+
 
 def get_phononic_tether_length(
     tether_spec=phononic_tether,
@@ -127,9 +129,9 @@ def _phononic_unit_cell(tether_spec, pitch, slab_width, side, minimal):
 
     c = gf.Component()
     if side != "left":
-        c.add_ref(void).move((0, slab_width/2)).mirror_y()
+        c.add_ref(void).move((0, slab_width / 2)).mirror_y()
     if side != "right":
-        c.add_ref(void).move((0, slab_width/2))
+        c.add_ref(void).move((0, slab_width / 2))
     c.flatten()
     return c
 
@@ -138,8 +140,8 @@ def _phononic_unit_cell(tether_spec, pitch, slab_width, side, minimal):
 def phononic_shield(
     path=None,
     tether_spec=phononic_tether,
-    pitch=1.,
-    slab_width=15.,
+    pitch=1.0,
+    slab_width=15.0,
     side="both",
     minimal=0.25,
 ):
@@ -206,7 +208,7 @@ def phononic_shield(
 
         c = gf.Component()
         for i in range(n):
-            c.add_ref(unit_cell).move((i*pitch_, 0))
+            c.add_ref(unit_cell).move((i * pitch_, 0))
         return c
 
     offset = (slab_width + tether_length) / 2
@@ -230,7 +232,7 @@ def phononic_shield(
     tethers = gf.Component()
     for s in sides:
         # Negated: the s section above sits at -s in y, else the boolean leaves a solid bar.
-        tethers.add_ref(tether).rotate(-90*s).move((0, -s*slab_width/2))
+        tethers.add_ref(tether).rotate(-90 * s).move((0, -s * slab_width / 2))
 
     # In the minimal case, we need to also make an along path version of the dilated tethers.
     if minimal:
@@ -278,10 +280,11 @@ def phononic_shield(
     # Cut the tethers out of the slab.
     return gf.boolean(A=subtract_from, B=subtract_with, operation="not", layer=layer)
 
+
 @gf.cell
 def phononic_cap(
     tether_spec=phononic_tether,
-    slab_width=15.,
+    slab_width=15.0,
     inset=-0.5,
     outset=1,
     offset=2,
@@ -306,16 +309,16 @@ def phononic_cap(
     if False:
         c.add_polygon(
             [
-                (outset+offset, -tether_length-slab_width/2),
-                (inset, -tether_length-slab_width/2),
-                (inset, -slab_width/2),
-                (outset, -slab_width/2),
-                (outset, slab_width/2),
-                (inset, slab_width/2),
-                (inset, tether_length+slab_width/2),
-                (outset+offset, tether_length+slab_width/2),
+                (outset + offset, -tether_length - slab_width / 2),
+                (inset, -tether_length - slab_width / 2),
+                (inset, -slab_width / 2),
+                (outset, -slab_width / 2),
+                (outset, slab_width / 2),
+                (inset, slab_width / 2),
+                (inset, tether_length + slab_width / 2),
+                (outset + offset, tether_length + slab_width / 2),
             ],
-            layer=Layers.wg_doubleetch
+            layer=Layers.wg_doubleetch,
         )
 
     return c
@@ -332,11 +335,11 @@ def phononic_test(
     """
     c = gf.Component()
 
-    c.add_ref(phononic_shield_spec(length)).move((-length/2, 0))
+    c.add_ref(phononic_shield_spec(length)).move((-length / 2, 0))
 
     tether_spec = inspect.signature(phononic_shield_spec).parameters["tether_spec"].default
 
-    c.add_ref(phononic_cap(tether_spec=tether_spec)).rotate(180).move((-length/2, 0))
-    c.add_ref(phononic_cap(tether_spec=tether_spec)).move((length/2, 0))
+    c.add_ref(phononic_cap(tether_spec=tether_spec)).rotate(180).move((-length / 2, 0))
+    c.add_ref(phononic_cap(tether_spec=tether_spec)).move((length / 2, 0))
 
     return c

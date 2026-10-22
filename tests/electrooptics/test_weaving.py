@@ -1,9 +1,11 @@
-"""Tests for layout.electrooptics.weaving."""
+"""
+Tests for layout.electrooptics.weaving.
+"""
 
 from functools import partial
 
-import pytest
 import gdsfactory as gf
+import pytest
 from gdsfactory import kdb
 
 from layout.core.layers import Layers
@@ -17,7 +19,14 @@ from layout.electrooptics.weaving import (
     q_switch,
     q_switch_length_full,
 )
-from tests.helpers import assert_has_ports, clip, drawn_region, merged_region, mid_gap_offsets, net_at
+from tests.helpers import (
+    assert_has_ports,
+    clip,
+    drawn_region,
+    merged_region,
+    mid_gap_offsets,
+    net_at,
+)
 
 DBU = 1000.0
 
@@ -72,7 +81,7 @@ class TestWeaving:
             assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0, 0.0], abs=1e-3)
 
         with subtests.test("it keeps its guides off the metal between the pads"):
-            span = kdb.Region(kdb.Box(-length // 2 * 1000, -10**9, length // 2 * 1000, 10**9))
+            span = kdb.Region(kdb.Box(-length // 2 * 1000, -(10**9), length // 2 * 1000, 10**9))
             optical = drawn_region(c, Layers.wg) + drawn_region(c, Layers.ring)
             assert (optical & drawn_region(c, Layers.metal1) & span).is_empty()
 
@@ -84,7 +93,8 @@ class TestWeaving:
             for name, source in [("o3", "o4"), ("o1", "o2")]:
                 x, y = am.ports[source].center
                 assert tuple(c.ports[name].center) == pytest.approx(
-                    (am_bent_length / 2 - x, y), abs=1e-3)
+                    (am_bent_length / 2 - x, y), abs=1e-3
+                )
 
         with subtests.test("both face east, so the mirror was applied"):
             for name in ("o1", "o3"):
@@ -101,11 +111,15 @@ class TestWeaving:
             with subtests.test(f"the Q-switch hangs one pad_pitch={pad_pitch:g} below"):
                 c = am_bent_qswitch_test(pad_pitch=pad_pitch)
                 # A dry run of the output chain: where o2 lands, drawing nothing.
-                end = (q_switch(length=q_switch_length_full).ports["o2"]
-                       .bend_towards(45).bend_towards(0))
+                end = (
+                    q_switch(length=q_switch_length_full)
+                    .ports["o2"]
+                    .bend_towards(45)
+                    .bend_towards(0)
+                )
                 assert tuple(c.ports["o2"].center) == pytest.approx(
-                    (end.center[0] + q_switch_length_full / 2,
-                     end.center[1] - pad_pitch), abs=1e-3)
+                    (end.center[0] + q_switch_length_full / 2, end.center[1] - pad_pitch), abs=1e-3
+                )
 
         with subtests.test("the AM's ports stay put while the Q-switch drops"):
             near = am_bent_qswitch_test(pad_pitch=1.35e3)
@@ -116,14 +130,20 @@ class TestWeaving:
     def test_pm_pm_trap(self, subtests):
         c = pm_pm_trap()
         metal = drawn_region(c, Layers.metal1)
-        am = next(i for i in c.insts if i.cell.name.startswith("coplanar_")
-                  and not i.cell.name.startswith("coplanar_pads"))
-        pads = max((i for i in c.insts if i.cell.name.startswith("coplanar_pads")),
-                   key=lambda i: i.dbbox().right)
+        am = next(
+            i
+            for i in c.insts
+            if i.cell.name.startswith("coplanar_") and not i.cell.name.startswith("coplanar_pads")
+        )
+        pads = max(
+            (i for i in c.insts if i.cell.name.startswith("coplanar_pads")),
+            key=lambda i: i.dbbox().right,
+        )
         pad_metal = merged_region(pads.cell, Layers.metal1).transformed(pads.cplx_trans)
         g = get_rf_crosssection().sections[1].offset
-        signal, *grounds = (net_at(metal, p.x, p.y) for p in
-                            (am.dcplx_trans * kdb.DPoint(0, y) for y in (0, g, -g)))
+        signal, *grounds = (
+            net_at(metal, p.x, p.y) for p in (am.dcplx_trans * kdb.DPoint(0, y) for y in (0, g, -g))
+        )
 
         with subtests.test("the amplitude electrode's signal and grounds each reach its far pads"):
             for net in (signal, *grounds):
@@ -157,13 +177,15 @@ class TestWeaving:
 
         pad_pitch = 1.35e3
         for am_length in (2e3, 3e3):
-            with subtests.test(f"the amplitude electrode is flush with the phase electrodes "
-                               f"at am_length={am_length:g}"):
+            with subtests.test(
+                f"the amplitude electrode is flush with the phase electrodes "
+                f"at am_length={am_length:g}"
+            ):
                 metal = drawn_region(_trap(short, am_length=am_length), Layers.metal1)
-                am_west = clip(metal, -1e5, 1e5, 1.5 * pad_pitch - 60,
-                                1.5 * pad_pitch + 60).bbox().left
-                pm_west = clip(metal, -1e5, 1e5, pad_pitch / 2 - 60,
-                                pad_pitch / 2 + 60).bbox().left
+                am_west = (
+                    clip(metal, -1e5, 1e5, 1.5 * pad_pitch - 60, 1.5 * pad_pitch + 60).bbox().left
+                )
+                pm_west = clip(metal, -1e5, 1e5, pad_pitch / 2 - 60, pad_pitch / 2 + 60).bbox().left
                 assert am_west == pm_west
 
         with subtests.test("the ports the docstring promises"):
@@ -184,8 +206,9 @@ class TestWeaving:
         with subtests.test("an electrode without a span is refused"):
             with pytest.raises(ValueError, match="carries no pathlength"):
                 pm_pm_trap(
-                    coplanar_spec=partial(_coplanar_without_pathlength,
-                                          length=6e3, waveguide_width=0.8),
+                    coplanar_spec=partial(
+                        _coplanar_without_pathlength, length=6e3, waveguide_width=0.8
+                    ),
                     am_length=2e3,
                     coupler_spec=directional_coupler_straight,
                 )
@@ -201,7 +224,7 @@ class TestWeaving:
                 drawn = []
                 for dx in (-100.5, -60.0, -20.0, -0.5):
                     x = round((mouth[0] + dx) * DBU)
-                    cut = region & kdb.Region(kdb.Box(x - 1, -10**9, x + 1, 10**9))
+                    cut = region & kdb.Region(kdb.Box(x - 1, -(10**9), x + 1, 10**9))
                     spans = sorted((p.bbox().bottom / DBU, p.bbox().top / DBU) for p in cut.each())
                     near = min(spans, key=lambda t: abs((t[0] + t[1]) / 2 - mouth[1]))
                     drawn.append(near[1] - near[0])

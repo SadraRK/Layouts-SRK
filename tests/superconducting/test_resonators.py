@@ -1,9 +1,11 @@
-"""Tests for :mod:`layout.superconducting.resonators`."""
+"""
+Tests for :mod:`layout.superconducting.resonators`.
+"""
 
 from functools import partial
 
-import pytest
 import gdsfactory as gf
+import pytest
 
 from layout.acoustics.phononics import phononic_shield
 from layout.core.layers import Layers
@@ -102,8 +104,9 @@ def _clip(region, x0, x1, y0, y1):
 
 def _y_bands(component, layer, x, y_limit, half_width=0.25):
     """Y intervals ``layer`` covers in a thin vertical slice at ``x``, in microns."""
-    strip = _clip(_region(component, layer), x - half_width, x + half_width,
-                  -y_limit, y_limit).merged()
+    strip = _clip(
+        _region(component, layer), x - half_width, x + half_width, -y_limit, y_limit
+    ).merged()
     return sorted((p.bbox().bottom / DBU, p.bbox().top / DBU) for p in strip.each())
 
 
@@ -115,8 +118,11 @@ def _drawn_centerline(component, wg_width=1):
     is twice the centerline length times the width. Only the serpentine is
     wanted, so the labels and logos are dropped on their bounding-box width.
     """
-    area = sum(p.area() / DBU**2 for p in _region(component, Layers.wg).each()
-               if p.bbox().width() > 100 * DBU)
+    area = sum(
+        p.area() / DBU**2
+        for p in _region(component, Layers.wg).each()
+        if p.bbox().width() > 100 * DBU
+    )
     return area / (2 * wg_width)
 
 
@@ -157,11 +163,14 @@ class TestResonatorCrossSection:
                 bands = _y_bands(c, Layers.metal1, x, y_limit=offset + 2)
                 assert len(bands) == 3, (x, bands)
                 assert bands[1] == pytest.approx(
-                    (-self.WIRE_WIDTH / 2, self.WIRE_WIDTH / 2), abs=0.01)
+                    (-self.WIRE_WIDTH / 2, self.WIRE_WIDTH / 2), abs=0.01
+                )
                 assert bands[0] == pytest.approx(
-                    (-offset - self.GROUND_WIDTH / 2, -offset + self.GROUND_WIDTH / 2), abs=0.01)
+                    (-offset - self.GROUND_WIDTH / 2, -offset + self.GROUND_WIDTH / 2), abs=0.01
+                )
                 assert bands[2] == pytest.approx(
-                    (offset - self.GROUND_WIDTH / 2, offset + self.GROUND_WIDTH / 2), abs=0.01)
+                    (offset - self.GROUND_WIDTH / 2, offset + self.GROUND_WIDTH / 2), abs=0.01
+                )
 
         with subtests.test("two optical waveguides, mirrored about the wire"):
             for x in probes:
@@ -216,20 +225,21 @@ class TestResonatorLabel:
         c = resonator(phononic_shield_spec=partial(phononic_shield, pitch=pitch), **SHORT)
 
         want = gf.Component()
-        want.add_ref(text(f"p={pitch:g}um", size=50, justify="center",
-                          layer=Layers.wg_doubleetch)).move((-450, -25))
+        want.add_ref(
+            text(f"p={pitch:g}um", size=50, justify="center", layer=Layers.wg_doubleetch)
+        ).move((-450, -25))
 
         drawn = _clip(_region(c, Layers.wg_doubleetch), -800, -100, -60, 60)
         assert not drawn.is_empty()
         assert (drawn ^ _region(want, Layers.wg_doubleetch)).is_empty()
 
     def test_a_label_adds_that_text_beside_the_part(self):
-        added = (_region(resonator(label="A1", **SHORT), Layers.metal1)
-                 - _region(resonator(**SHORT), Layers.metal1))
+        added = _region(resonator(label="A1", **SHORT), Layers.metal1) - _region(
+            resonator(**SHORT), Layers.metal1
+        )
 
         want = gf.Component()
-        want.add_ref(text("A1", size=50, justify="center",
-                          layer=Layers.metal1)).move((-450, 175))
+        want.add_ref(text("A1", size=50, justify="center", layer=Layers.metal1)).move((-450, 175))
 
         assert not added.is_empty()
         assert (added ^ _region(want, Layers.metal1)).is_empty()
@@ -245,11 +255,15 @@ class TestResonatorCoupled:
     def test_the_pads_sit_on_the_standard_pitch_and_the_routes_stay_between(self):
         c = resonator_coupled(resonator_spec=self._spec())
 
-        pads = coplanar_pads(width=350, length=500, gap=130,
-                             cross_section=feed_crosssection).dbbox()
+        pads = coplanar_pads(
+            width=350, length=500, gap=130, cross_section=feed_crosssection
+        ).dbbox()
         body = self._spec()().dbbox()
-        want = (pads.moved(0, ALP_PAD_PITCH / 2) + pads.moved(0, -ALP_PAD_PITCH / 2)
-                + body.moved(500, 100))
+        want = (
+            pads.moved(0, ALP_PAD_PITCH / 2)
+            + pads.moved(0, -ALP_PAD_PITCH / 2)
+            + body.moved(500, 100)
+        )
 
         assert c.dbbox() == want
 

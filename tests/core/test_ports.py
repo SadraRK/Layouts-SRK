@@ -1,4 +1,5 @@
-"""Tests for layout.core.ports.
+"""
+Tests for layout.core.ports.
 
 The `Port(center, orientation)` convenience factory, the port helper free
 functions (`flipped` / `rotated` / `copy` / `translated` / `measure` / `extend_to`),
@@ -10,17 +11,31 @@ read-back) -- the reason the methods are patched onto ``gf.Port`` instead.
 
 from functools import partial
 
+import gdsfactory as gf
+import kfactory as kf
 import numpy as np
 import pytest
-import gdsfactory as gf
 
 from layout.core.layers import Layers
-import kfactory as kf
-
 from layout.core.ports import (
-    Port, install, extend, extend_to, bend_towards, bend_by, bend_left, bend_right, flipped, rotated,
-    mirrored, copy, translated, measure, get_direction, get_intersection,
-    route_to, bind,
+    Port,
+    bend_by,
+    bend_left,
+    bend_right,
+    bend_towards,
+    bind,
+    copy,
+    extend,
+    extend_to,
+    flipped,
+    get_direction,
+    get_intersection,
+    install,
+    measure,
+    mirrored,
+    rotated,
+    route_to,
+    translated,
 )
 
 LAYER = 1
@@ -52,7 +67,9 @@ class TestPortFactory:
 
         with subtests.test("orientation duck-types: vector and Port"):
             assert Port((0, 0), (0, 1)).orientation == pytest.approx(90)
-            assert Port((0, 0), (-1, -1)).orientation == pytest.approx(225)  # normalized to [0, 360)
+            assert Port((0, 0), (-1, -1)).orientation == pytest.approx(
+                225
+            )  # normalized to [0, 360)
             ref = Port((5, 5), 37)
             assert Port((0, 0), ref).orientation == pytest.approx(37)
 
@@ -236,16 +253,24 @@ class TestPortHelpers:
         radius = 200
 
         def end(angle, **kwargs):
-            port = gf.Port(name="p", center=(0.0, 0.0), width=1.0, orientation=0,
-                           layer=gf.get_layer(Layers.wg), port_type="optical")
+            port = gf.Port(
+                name="p",
+                center=(0.0, 0.0),
+                width=1.0,
+                orientation=0,
+                layer=gf.get_layer(Layers.wg),
+                port_type="optical",
+            )
             out = bend_by(port, angle, add_to_component=gf.Component(), radius=radius, **kwargs)
             return np.asarray(out.dcenter, float)
 
         with subtests.test("positive turns left and negative turns right"):
             assert bend_by(Port((0, 0), 45, width=0.5), angle=90).orientation % 360 == (
-                pytest.approx(135))
+                pytest.approx(135)
+            )
             assert bend_by(Port((0, 0), 90, width=0.5), angle=-90).orientation % 360 == (
-                pytest.approx(0))
+                pytest.approx(0)
+            )
 
         with subtests.test("bend_left and bend_right are quarter turns either way"):
             assert bend_left(Port((0, 0), 45, width=0.5)).orientation % 360 == pytest.approx(135)
@@ -273,18 +298,24 @@ class TestPortHelpers:
             assert end(-359) == pytest.approx(np.array([x, -y]), abs=1e-2)
 
         with subtests.test("turns below a half circle are untouched"):
-            for angle, expected in ((90, (200.0, 200.0)), (-90, (200.0, -200.0)),
-                                    (45, (141.42, 58.58))):
+            for angle, expected in (
+                (90, (200.0, 200.0)),
+                (-90, (200.0, -200.0)),
+                (45, (141.42, 58.58)),
+            ):
                 assert end(angle) == pytest.approx(np.array(expected), abs=0.02), angle
 
         with subtests.test("an explicit direction override still wins"):
             assert end(90, direction_override=1) == pytest.approx(
-                np.array([radius, radius]), abs=1e-3)
+                np.array([radius, radius]), abs=1e-3
+            )
             assert end(90, direction_override=-1) == pytest.approx(
-                np.array([-radius, -radius]), abs=1e-3)
+                np.array([-radius, -radius]), abs=1e-3
+            )
             # Where bend_by derives an override of its own, the caller's must still win.
             assert end(270, direction_override=-1) == pytest.approx(
-                np.array([radius, -radius]), abs=1e-3)
+                np.array([radius, -radius]), abs=1e-3
+            )
 
         with subtests.test("a whole turn is refused"):
             with pytest.raises(ValueError, match="full turn"):
@@ -353,28 +384,35 @@ class TestInstalledMethods:
             baked = p.bend_towards(orientation=90, bend=fac)
             forced = p.bend_towards(orientation=90, bend=fac, radius=300)
             direct = p.bend_towards(
-                orientation=90,
-                bend=partial(gf.components.bend_circular_all_angle, radius=300))
+                orientation=90, bend=partial(gf.components.bend_circular_all_angle, radius=300)
+            )
             assert forced.pathlength == pytest.approx(direct.pathlength)
             assert forced.pathlength > baked.pathlength
             np.testing.assert_allclose(forced.center, direct.center, atol=1e-6)
             # also over a scalar bend and over the default
-            assert (p.bend_towards(orientation=90, bend=100, radius=300).pathlength
-                    == pytest.approx(p.bend_towards(orientation=90, radius=300).pathlength))
+            assert p.bend_towards(orientation=90, bend=100, radius=300).pathlength == pytest.approx(
+                p.bend_towards(orientation=90, radius=300).pathlength
+            )
             with pytest.raises(ValueError, match="radius must be positive"):
                 p.bend_towards(orientation=90, radius=0)
 
         with subtests.test("cardinal and relative bends take radius="):
-            for turn in (p.bend_west, p.bend_east, p.bend_north, p.bend_south,
-                         p.bend_left, p.bend_right):
+            for turn in (
+                p.bend_west,
+                p.bend_east,
+                p.bend_north,
+                p.bend_south,
+                p.bend_left,
+                p.bend_right,
+            ):
                 small = turn(radius=50)
                 big = turn(radius=200)
-                assert np.mod(small.orientation, 360) == pytest.approx(
-                    np.mod(big.orientation, 360))
+                assert np.mod(small.orientation, 360) == pytest.approx(np.mod(big.orientation, 360))
                 # rel tolerance: the drawn bend snaps to the layout grid
                 assert big.pathlength == pytest.approx(4 * small.pathlength, rel=1e-3)
-            assert (p.bend_by(45, radius=200).pathlength
-                    == pytest.approx(4 * p.bend_by(45, radius=50).pathlength, rel=1e-3))
+            assert p.bend_by(45, radius=200).pathlength == pytest.approx(
+                4 * p.bend_by(45, radius=50).pathlength, rel=1e-3
+            )
 
         with subtests.test("cardinal and relative bends"):
             assert np.mod(p.bend_east().orientation, 360) == pytest.approx(0)
@@ -397,8 +435,7 @@ class TestInstalledMethods:
             expected = get_intersection(a, Port((5, -3), 90))
             np.testing.assert_allclose(a.intersect(((5, -3), 90)), expected)
             np.testing.assert_allclose(a.intersect(((5, -3), (0, 1))), expected)
-            np.testing.assert_allclose(
-                get_intersection(((0, 0), 0), ((5, -3), 90)), expected)
+            np.testing.assert_allclose(get_intersection(((0, 0), 0), ((5, -3), 90)), expected)
 
         with subtests.test("measure / rotated / translated / copy"):
             assert p.measure(q) == pytest.approx(measure(p, q))
@@ -420,7 +457,7 @@ class TestInstalledMethods:
             np.testing.assert_allclose(end.center, b.center)
             assert end.orientation == pytest.approx(b.orientation)
             assert end.pathlength > 40 + 450  # extend + at least the separation
-            assert _poly_count(c) > 1         # route geometry actually placed
+            assert _poly_count(c) > 1  # route geometry actually placed
             free = route_to(a, b, method="ata", radius=100)  # dry: no placement
             assert free.pathlength == pytest.approx(end.pathlength)
             off = a.route_to(b, method="ata", radius=100, add_to_component=False)
@@ -443,16 +480,20 @@ class TestInstalledMethods:
         with subtests.test("drawn chain matches dry chain"):
             c = gf.Component()
             p = Port((0, 0), 0, width=0.5, layer=LAYER)
-            drawn = p.extend(50, add_to_component=c).bend_towards(orientation=90, add_to_component=c)
+            drawn = p.extend(50, add_to_component=c).bend_towards(
+                orientation=90, add_to_component=c
+            )
             dry = p.extend(50).bend_towards(orientation=90)
             assert drawn.info["pathlength"] == pytest.approx(dry.info["pathlength"])
 
     def test_chaining_draws_geometry(self):
         c = gf.Component()
         p = Port((0, 0), 0, width=0.5, layer=LAYER)
-        out = (p.extend(50, add_to_component=c)
-                .bend_towards(orientation=90, add_to_component=c)
-                .extend(30, add_to_component=c))
+        out = (
+            p.extend(50, add_to_component=c)
+            .bend_towards(orientation=90, add_to_component=c)
+            .extend(30, add_to_component=c)
+        )
         assert np.mod(out.orientation, 360) == pytest.approx(90)
         # flatten realizes the bend's off-grid virtual instance; the touching
         # straights and bend fuse into one polygon spanning the whole chain
@@ -460,8 +501,9 @@ class TestInstalledMethods:
         c.flatten()
         assert sum(len(v) for v in c.get_polygons().values()) >= 1
         bb = c.dbbox()
-        np.testing.assert_allclose((bb.right, bb.top), np.array(out.center) + (out.width / 2, 0),
-                                   atol=1.0)
+        np.testing.assert_allclose(
+            (bb.right, bb.top), np.array(out.center) + (out.width / 2, 0), atol=1.0
+        )
 
     def test_pathlength_property(self, subtests):
         with subtests.test("zero when nothing drawn"):
@@ -514,8 +556,9 @@ class TestInstalledMethods:
         with subtests.test("route_to draws into the binding and carries it to the far end"):
             c = gf.Component()
             p = Port((0, 0), 0, width=0.5, layer=LAYER).bind(c)
-            end = p.extend(40).route_to(Port((340, 300), 90, width=0.5, layer=LAYER),
-                                        method="ata", radius=100)
+            end = p.extend(40).route_to(
+                Port((340, 300), 90, width=0.5, layer=LAYER), method="ata", radius=100
+            )
             np.testing.assert_allclose(end.center, (340, 300))
             assert end.pathlength > 40 + 450
             assert end.info.get("bind_component") == c.name
@@ -524,8 +567,7 @@ class TestInstalledMethods:
         with subtests.test("an unbound route_to does not take the target's bindings"):
             host = gf.Component()
             target = Port((340, 300), 180, width=0.5, layer=LAYER).bind(host, bend=77)
-            end = Port((0, 0), 0, width=0.5, layer=LAYER).route_to(target, method="ata",
-                                                                   radius=100)
+            end = Port((0, 0), 0, width=0.5, layer=LAYER).route_to(target, method="ata", radius=100)
             assert not end.info.get("bind_component")
             assert not end.info.get("bind_bend")
 
@@ -576,10 +618,10 @@ class TestInstalledMethods:
             c1, c2 = gf.Component(), gf.Component()
             p = Port((0, 0), 0, width=0.5, layer=LAYER).bind(c1, bend=100.0)
             assert p.info.get("bind_bend") == pytest.approx(100.0)
-            p2 = p.bind(c2)                     # rebinding the target clears bend
+            p2 = p.bind(c2)  # rebinding the target clears bend
             assert p2.info.get("bind_component") == c2.name
             assert not p2.info.get("bind_bend")
-            p3 = p.bind()                       # bind() clears everything
+            p3 = p.bind()  # bind() clears everything
             assert not p3.info.get("bind_component")
             assert not p3.info.get("bind_bend")
 
@@ -617,14 +659,17 @@ class TestInstalledMethods:
             b = Port((340, 300), 90, width=0.5, layer=LAYER)
             c1 = gf.Component()
             factory = partial(gf.components.bend_circular_all_angle, radius=150)
-            end_fac = (Port((0, 0), 0, width=0.5, layer=LAYER)
-                       .bind(c1, bend=factory)
-                       .route_to(b, method="ata"))
+            end_fac = (
+                Port((0, 0), 0, width=0.5, layer=LAYER)
+                .bind(c1, bend=factory)
+                .route_to(b, method="ata")
+            )
             c2 = gf.Component()
-            end_ref = (Port((0, 0), 0, width=0.5, layer=LAYER)
-                       .bind(c2)
-                       .route_to(b, method="ata", radius=150,
-                                 bend=gf.components.bend_circular_all_angle))
+            end_ref = (
+                Port((0, 0), 0, width=0.5, layer=LAYER)
+                .bind(c2)
+                .route_to(b, method="ata", radius=150, bend=gf.components.bend_circular_all_angle)
+            )
             # the factory's baked radius=150 must govern the solve, matching
             # an explicit radius=150 run (not connect's default 200)
             assert end_fac.pathlength == pytest.approx(end_ref.pathlength)

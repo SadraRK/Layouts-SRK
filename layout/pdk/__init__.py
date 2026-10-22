@@ -15,18 +15,18 @@ a real ``gf.Pdk``, and :func:`render_device` (with :func:`render_design`/
 ``pdk/README.md`` for that algebra.
 """
 
-import json
-import inspect
-import importlib
 import functools
+import importlib
+import inspect
+import json
 import re
 import warnings
 from pathlib import Path
 
-import numpy as np
 import gdsfactory as gf
+import numpy as np
 from gdsfactory import logger
-from gdsfactory.technology import LayerStack, LayerLevel
+from gdsfactory.technology import LayerLevel, LayerStack
 from gdsfactory.technology.layer_stack import LogicalLayer
 
 from layout.core import layers
@@ -38,8 +38,16 @@ _TECH_SCHEMA = "layout.pdk.tech/1"
 _COMPONENT_SCHEMA = "layout.pdk.component/1"
 
 __all__ = [
-    "save", "load_component", "load_factory", "load_element", "parse_element",
-    "load_tech", "list_pdks", "build_pdk", "activate", "build_layer_stack",
+    "activate",
+    "build_layer_stack",
+    "build_pdk",
+    "list_pdks",
+    "load_component",
+    "load_element",
+    "load_factory",
+    "load_tech",
+    "parse_element",
+    "save",
 ]
 
 #: Element stem grammar; generate stems with ``photonicspipeline.misc.files.pdk_element``.
@@ -77,24 +85,28 @@ def parse_element(stem):
         ``bandwidth`` (microns or ``None``), ``polarization``, and ``qualifiers``.
     """
     contract = (
-        "see layout/pdk/README.md and generate names with "
-        "photonicspipeline.misc.files.pdk_element")
+        "see layout/pdk/README.md and generate names with photonicspipeline.misc.files.pdk_element"
+    )
     match = _ELEMENT_STEM.fullmatch(stem)
     if match is None:
         raise ValueError(
-            "Element name {!r} breaks the PDK naming contract "
+            f"Element name {stem!r} breaks the PDK naming contract "
             "<type>_<wavelength>nm[_<technique>][_f<nm>][_<pol>][_bw<nm>][_<qualifier>...]; "
-            "{}.".format(stem, contract))
+            f"{contract}."
+        )
     parts = match.groupdict()
     qualifiers = tuple(q for q in parts["qualifiers"].split("_") if q)
 
     for slot in ("feature", "bandwidth"):
         if parts[slot] is not None and int(parts[slot]) == 0:
             raise ValueError(
-                "Element name {!r} breaks the PDK naming contract: a zero {} carries no "
-                "information and must be omitted; {}.".format(stem, slot, contract))
-    def um(value):   # the stem spells nm
+                f"Element name {stem!r} breaks the PDK naming contract: a zero {slot} carries no "
+                f"information and must be omitted; {contract}."
+            )
+
+    def um(value):  # the stem spells nm
         return None if value is None else int(value) / 1000
+
     return {
         "type": parts["type"],
         "wavelength": [int(w) / 1000 for w in parts["wavelength"].split("+")],
@@ -109,10 +121,11 @@ def parse_element(stem):
 def _check_schema(got, expected):
     """Raise unless a file's ``__schema__`` tag is the one this loader expects."""
     if got != expected:
-        raise ValueError("Wrong PDK schema: expected {!r}, got {!r}.".format(expected, got))
+        raise ValueError(f"Wrong PDK schema: expected {expected!r}, got {got!r}.")
 
 
 # Technology discovery.
+
 
 def list_pdks():
     """Sorted technology names: ``/``-joined paths of every subtree holding a ``tech.json``.
@@ -122,8 +135,11 @@ def list_pdks():
     """
     if not LIBRARY.is_dir():
         return []
-    return sorted(p.parent.relative_to(LIBRARY).as_posix() for p in LIBRARY.rglob("tech.json")
-                  if p.parent != LIBRARY / "tests")
+    return sorted(
+        p.parent.relative_to(LIBRARY).as_posix()
+        for p in LIBRARY.rglob("tech.json")
+        if p.parent != LIBRARY / "tests"
+    )
 
 
 def load_tech(pdk_name):
@@ -136,13 +152,13 @@ def load_tech(pdk_name):
             )
         )
     data = json.loads(path.read_text())
-    logger.debug("resolved tech pdk={} path={} keys={}",
-                 pdk_name, path, sorted(data.keys()))
+    logger.debug("resolved tech pdk={} path={} keys={}", pdk_name, path, sorted(data.keys()))
     _check_schema(data.get("__schema__", ""), _TECH_SCHEMA)
     return data
 
 
 # Freezing and resolving layout components.
+
 
 def _encode(value):
     """Losslessly encode a parameter value; a factory/partial becomes a nested spec."""
@@ -153,7 +169,10 @@ def _encode(value):
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
     if isinstance(value, int) and hasattr(value, "layer") and hasattr(value, "datatype"):
-        return [int(value.layer), int(value.datatype)]   # a LayerEnum: its int is a kcl index, stale the moment a PDK activates
+        return [
+            int(value.layer),
+            int(value.datatype),
+        ]  # a LayerEnum: its int is a kcl index, stale the moment a PDK activates
 
     if value is None or isinstance(value, str):
         return value
@@ -170,8 +189,8 @@ def _encode(value):
     if isinstance(value, dict):
         return {str(k): _encode(v) for k, v in value.items()}
     raise TypeError(
-        "Cannot losslessly freeze {!r} ({}); pass a JSON value, tuple, dict, or a component "
-        "spec (a name or functools.partial), not a built object.".format(value, type(value).__name__)
+        f"Cannot losslessly freeze {value!r} ({type(value).__name__}); pass a JSON value, tuple, dict, or a component "
+        "spec (a name or functools.partial), not a built object."
     )
 
 
@@ -181,10 +200,10 @@ def _freeze(spec):
     while isinstance(func, functools.partial):
         pinned = dict(zip(inspect.signature(func.func).parameters, func.args))
         for key, value in {**pinned, **func.keywords}.items():
-            overrides.setdefault(key, value)                 # outer partial wins over inner
+            overrides.setdefault(key, value)  # outer partial wins over inner
         func = func.func
     if not (callable(func) and hasattr(func, "__name__")):
-        raise TypeError("A PDK spec must be a function or functools.partial of one, got {!r}.".format(spec))
+        raise TypeError(f"A PDK spec must be a function or functools.partial of one, got {spec!r}.")
 
     settings = {}
     for name, param in inspect.signature(func).parameters.items():
@@ -196,11 +215,9 @@ def _freeze(spec):
             settings[name] = _encode(param.default)
         else:
             raise ValueError(
-                "Cannot freeze {}.{}: '{}' has no default and was not provided.".format(
-                    func.__module__, func.__name__, name
-                )
+                f"Cannot freeze {func.__module__}.{func.__name__}: '{name}' has no default and was not provided."
             )
-    for key, value in overrides.items():                     # extras passed via **kwargs
+    for key, value in overrides.items():  # extras passed via **kwargs
         settings.setdefault(key, _encode(value))
     return {"function": func.__name__, "module": func.__module__, "settings": settings}
 
@@ -224,7 +241,7 @@ def _resolve(spec):
 
 
 def _ensure_active_pdk():
-    """gdsfactory needs an active PDK to resolve layers; activate the generic one if none."""
+    """Gdsfactory needs an active PDK to resolve layers; activate the generic one if none."""
     if getattr(gf.pdk, "_ACTIVE_PDK", None) is None:
         gf.gpdk.PDK.activate()
 
@@ -233,10 +250,10 @@ def save(pdk_name, component_name, spec, *, overwrite=False):
     """Freeze a ``@gf.cell`` factory (or a ``functools.partial`` of one) to ``<tech>/<name>.json``."""
     tech = LIBRARY / pdk_name
     if not tech.is_dir():
-        raise FileNotFoundError("No PDK technology {!r} in {}.".format(pdk_name, LIBRARY))
+        raise FileNotFoundError(f"No PDK technology {pdk_name!r} in {LIBRARY}.")
     path = tech / (component_name + ".json")
     if path.exists() and not overwrite:
-        raise FileExistsError("{} exists; pass overwrite=True to replace it.".format(path))
+        raise FileExistsError(f"{path} exists; pass overwrite=True to replace it.")
     with open(path, "w") as f:
         json.dump({"__schema__": _COMPONENT_SCHEMA, **_freeze(spec)}, f, indent=2, sort_keys=True)
         f.write("\n")
@@ -248,10 +265,15 @@ def load_factory(pdk_name, component_name):
     """Resolve a saved spec to a ``functools.partial`` factory (or bare function)."""
     path = LIBRARY / pdk_name / (component_name + ".json")
     if not path.exists():
-        raise FileNotFoundError("No PDK component {!r} in {}.".format(component_name, path.parent))
+        raise FileNotFoundError(f"No PDK component {component_name!r} in {path.parent}.")
     data = json.loads(path.read_text())
-    logger.debug("resolved component spec pdk={} component={} path={} function={}",
-                    pdk_name, component_name, path, data.get("function"))
+    logger.debug(
+        "resolved component spec pdk={} component={} path={} function={}",
+        pdk_name,
+        component_name,
+        path,
+        data.get("function"),
+    )
     _check_schema(data.get("__schema__", ""), _COMPONENT_SCHEMA)
     return _resolve(data)
 
@@ -285,7 +307,7 @@ def load_component(pdk_name, name, **kwargs):
     from layout.pdk.photonicspipeline import _split_element
 
     stem, suffix = _split_element(name)
-    if suffix != ".h5":                              # a frozen spec is only ever a .json
+    if suffix != ".h5":  # a frozen spec is only ever a .json
         path = LIBRARY / pdk_name.strip("/") / (stem + ".json")
         if path.exists():
             data = json.loads(path.read_text())
@@ -297,16 +319,19 @@ def load_component(pdk_name, name, **kwargs):
 
 # Photonicspipeline elements (lazy: needs gdsfactory).
 
+
 def load_element(pdk_name, element_name, **kwargs):
     """Load a photonicspipeline PDK element (``.h5``) into a ``gf.Component``.
 
     See :func:`layout.pdk.photonicspipeline.load_element`.
     """
     from layout.pdk.photonicspipeline import load_element as _load
+
     return _load(pdk_name, element_name, **kwargs)
 
 
 # Optional gf.Pdk assembly (lazy: needs gdsfactory).
+
 
 def build_layer_stack(stack):
     """Build a gdsfactory ``LayerStack`` from a tech's physical ``stack`` knobs.
@@ -322,14 +347,26 @@ def build_layer_stack(stack):
     box, clad = float(stack["box_thickness"]), float(stack["cladding_thickness"])
     wafer = LogicalLayer(layer=tuple(gf.gpdk.LAYER.WAFER))
     levels = {
-        "core": LayerLevel(layer=LogicalLayer(layer=layers.layer("wg")), thickness=h, zmin=0.0,
-                           material=stack["film_material"], mesh_order=2,
-                           sidewall_angle=float(stack["sidewall_angle"]), width_to_z=1.0),
-        "slab": LayerLevel(layer=wafer, thickness=h - e, zmin=0.0,
-                           material=stack["film_material"], mesh_order=3),
+        "core": LayerLevel(
+            layer=LogicalLayer(layer=layers.layer("wg")),
+            thickness=h,
+            zmin=0.0,
+            material=stack["film_material"],
+            mesh_order=2,
+            sidewall_angle=float(stack["sidewall_angle"]),
+            width_to_z=1.0,
+        ),
+        "slab": LayerLevel(
+            layer=wafer, thickness=h - e, zmin=0.0, material=stack["film_material"], mesh_order=3
+        ),
         "box": LayerLevel(layer=wafer, thickness=box, zmin=-box, material="SiO2", mesh_order=9),
-        "clad": LayerLevel(layer=wafer, thickness=h + clad if clad else 0.0, zmin=0.0,
-                           material=stack["cladding_material"], mesh_order=10),
+        "clad": LayerLevel(
+            layer=wafer,
+            thickness=h + clad if clad else 0.0,
+            zmin=0.0,
+            material=stack["cladding_material"],
+            mesh_order=10,
+        ),
     }
     return LayerStack(layers={name: lv for name, lv in levels.items() if lv.thickness > 0})
 
@@ -337,6 +374,7 @@ def build_layer_stack(stack):
 def _generic_strip_layer() -> str:
     """Name our layer map gives the layer gdsfactory's generic ``strip`` draws on."""
     from layout.core.layers import GENERIC_ALIASES
+
     return {generic: ours for ours, generic in GENERIC_ALIASES.items()}.get("WG", "WG")
 
 
@@ -344,9 +382,11 @@ def build_pdk(pdk_name):
     """Assemble an (optional) gdsfactory ``Pdk`` from a technology folder."""
     tech = load_tech(pdk_name)
     # One cross-section per design wavelength; a single design also binds plain "strip".
-    designs = {"strip_" + name: entry["design"]
-               for name, entry in sorted(tech.get("wavelengths", {}).items())
-               if "design" in entry}
+    designs = {
+        "strip_" + name: entry["design"]
+        for name, entry in sorted(tech.get("wavelengths", {}).items())
+        if "design" in entry
+    }
     if tech.get("design"):
         designs["strip"] = tech["design"]
 
@@ -357,11 +397,15 @@ def build_pdk(pdk_name):
             width, radius = design["single_mode_width"]["wg"], design["bend_radius"]["min"]
         except KeyError as e:
             raise KeyError(
-                "PDK {!r}: tech.json design section is missing {!r}; single_mode_width.wg "
-                "and bend_radius.min are both required.".format(pdk_name, e.args[0])) from None
+                f"PDK {pdk_name!r}: tech.json design section is missing {e.args[0]!r}; single_mode_width.wg "
+                "and bend_radius.min are both required."
+            ) from None
         cross_sections[name] = functools.partial(
-            gf.cross_section.strip, width=float(width), radius=float(radius),
-            layer=layers.layer("wg"))
+            gf.cross_section.strip,
+            width=float(width),
+            radius=float(radius),
+            layer=layers.layer("wg"),
+        )
     if len(cross_sections) == 1:
         cross_sections.setdefault("strip", *cross_sections.values())
     if "strip" not in cross_sections:
@@ -369,12 +413,17 @@ def build_pdk(pdk_name):
             "PDK {!r} binds no plain 'strip': it declares {} design wavelengths, so route with an "
             "explicit cross-section ({}) or gdsfactory's generic strip -- 0.5 um wide, R=10 um, "
             "on {} rather than wg, unfabricable here -- is what you get.".format(
-                pdk_name, len(cross_sections), ", ".join(sorted(cross_sections)) or "none",
-                _generic_strip_layer()))
+                pdk_name,
+                len(cross_sections),
+                ", ".join(sorted(cross_sections)) or "none",
+                _generic_strip_layer(),
+            )
+        )
     logger.debug("resolved cross_sections for pdk={}: {}", pdk_name, sorted(cross_sections))
 
     # Register frozen components and pp elements as cells.
     from layout.pdk.photonicspipeline import _ELEMENT_SCHEMA
+
     folder = LIBRARY / pdk_name
     cells, component_stems = {}, set()
     for path in folder.glob("*.json"):
@@ -382,7 +431,7 @@ def build_pdk(pdk_name):
             continue
         data = json.loads(path.read_text())
         if not isinstance(data, dict):
-            data = {}                        # falls through to the schema error, naming the file
+            data = {}  # falls through to the schema error, naming the file
         if data.get("__schema__", "") == _COMPONENT_SCHEMA:
             cells[path.stem] = functools.partial(load_component, pdk_name, path.stem)
             component_stems.add(path.stem)
@@ -392,20 +441,27 @@ def build_pdk(pdk_name):
             # An unschema'd .json beside its own .h5 is a sidecar; the .h5 is the element.
             logger.debug("ignoring sidecar {} (the .h5 is the element)", path.name)
         else:
-            raise ValueError("PDK {!r}: {!r}.json is neither a component ({!r}) nor an element ({!r}).".format(
-                pdk_name, path.stem, _COMPONENT_SCHEMA, _ELEMENT_SCHEMA))
+            raise ValueError(
+                f"PDK {pdk_name!r}: {path.stem!r}.json is neither a component ({_COMPONENT_SCHEMA!r}) nor an element ({_ELEMENT_SCHEMA!r})."
+            )
     for path in folder.glob("*.h5"):
         if path.stem in component_stems:
-            raise ValueError("PDK {!r}: {!r} is both a component and an element.".format(pdk_name, path.stem))
+            raise ValueError(f"PDK {pdk_name!r}: {path.stem!r} is both a component and an element.")
         cells[path.stem] = functools.partial(load_element, pdk_name, path.stem)
     n_components = len(component_stems)
     n_elements = len(cells) - n_components
     logger.debug("resolved pdk cells for {}: {}", pdk_name, sorted(cells))
-    logger.info("built pdk {!r}: {} components, {} elements, {} cross-sections from {}",
-                   pdk_name, n_components, n_elements, len(cross_sections), folder)
+    logger.info(
+        "built pdk {!r}: {} components, {} elements, {} cross-sections from {}",
+        pdk_name,
+        n_components,
+        n_elements,
+        len(cross_sections),
+        folder,
+    )
 
     return gf.Pdk(
-        name=pdk_name.replace("/", "_"),                  # a nested tech name is a path, not a cell name
+        name=pdk_name.replace("/", "_"),  # a nested tech name is a path, not a cell name
         base_pdks=[gf.gpdk.get_generic_pdk()],
         layer_stack=build_layer_stack(tech.get("stack")),
         cross_sections=cross_sections,
@@ -463,7 +519,7 @@ def _split_arm(poly, ports, element_name, index):
     ribbons vertically even around the arcs, and one file offsets them along the port angle
     instead. Biasing along whatever the writer used is what keeps zero bias a no-op.
     """
-    where = "arm {} of {!r}".format(index, element_name) if element_name else "arm {}".format(index)
+    where = f"arm {index} of {element_name!r}" if element_name else f"arm {index}"
     poly = _dedupe(poly)
     # Keyed by cut, not by port name: two names at one center are still one end of one waveguide.
     ends = {}
@@ -473,9 +529,9 @@ def _split_arm(poly, ports, element_name, index):
             ends.setdefault(cut, []).append(name)
     if len(ends) != 2:
         raise ValueError(
-            "Cannot resolve {} into a waveguide: {} points of its outline sit on a stored port "
-            "center, expected 2. Only ribbon-drawn devices can be biased.".format(
-                where, len(ends)))
+            f"Cannot resolve {where} into a waveguide: {len(ends)} points of its outline sit on a stored port "
+            "center, expected 2. Only ribbon-drawn devices can be biased."
+        )
 
     # Walking the outline between the two cuts gives one edge; the rest gives the other backwards.
     (cut_a, names_a), (cut_b, names_b) = sorted(ends.items())
@@ -487,18 +543,20 @@ def _split_arm(poly, ports, element_name, index):
     edge_b = poly[walk[along > span]][::-1]
     if len(edge_a) != len(edge_b) or not len(edge_a):
         raise ValueError(
-            "Cannot resolve {} into a waveguide: its two edges have {} and {} points, so they "
-            "do not pair.".format(where, len(edge_a), len(edge_b)))
+            f"Cannot resolve {where} into a waveguide: its two edges have {len(edge_a)} and {len(edge_b)} points, so they "
+            "do not pair."
+        )
 
     centers = (edge_a + edge_b) / 2
     halves = (edge_a - edge_b) / 2
     widths = 2 * np.hypot(*halves.T)
     if not np.all(widths > 0):
-        raise ValueError("Cannot resolve {} into a waveguide: it has a zero-width point.".format(where))
+        raise ValueError(f"Cannot resolve {where} into a waveguide: it has a zero-width point.")
     if np.any(np.sum(halves[:-1] * halves[1:], axis=1) <= 0):
         raise ValueError(
-            "Cannot resolve {} into a waveguide: its offset flips sign, so the two edges are "
-            "mis-paired.".format(where))
+            f"Cannot resolve {where} into a waveguide: its offset flips sign, so the two edges are "
+            "mis-paired."
+        )
 
     # Validate against the file, never the polygon: the stored ports are the ground truth.
     named = [names_a, names_b]
@@ -506,8 +564,9 @@ def _split_arm(poly, ports, element_name, index):
         stored = float(ports[names[0]]["width"])
         if abs(widths[end] - stored) > _WIDTH_TOL:
             raise ValueError(
-                "Cannot resolve {} into a waveguide: it is {:.4f} um wide at port {!r}, which "
-                "the file declares {:.4f} um wide.".format(where, widths[end], names[0], stored))
+                f"Cannot resolve {where} into a waveguide: it is {widths[end]:.4f} um wide at port {names[0]!r}, which "
+                f"the file declares {stored:.4f} um wide."
+            )
     return centers, halves, named
 
 
@@ -551,17 +610,26 @@ def render_design(design, bias_width=0, bias_spacing=0, element_name=""):
     if missing:
         raise ValueError(
             "Design block of {!r} is missing {}; a coupler needs at least its width and "
-            "gap.".format(element_name or "this element", ", ".join(missing)))
+            "gap.".format(element_name or "this element", ", ".join(missing))
+        )
     settings = {arg: float(design[key]) for key, arg in _DESIGN_KEYS.items() if key in design}
     # Snap the width and the pitch to an even database-unit grid, then take the gap from them.
     grid = 2 * gf.kcl.dbu
     width, gap = settings["width"], settings["gap"]
     settings["width"] = round(width / grid) * grid
     settings["gap"] = round((width + gap) / grid) * grid - settings["width"]
-    logger.debug("rendered design {!r} from {}: width {:.6f}->{:.6f}, gap {:.6f}->{:.6f}",
-                 element_name, sorted(settings), width, settings["width"], gap, settings["gap"])
+    logger.debug(
+        "rendered design {!r} from {}: width {:.6f}->{:.6f}, gap {:.6f}->{:.6f}",
+        element_name,
+        sorted(settings),
+        width,
+        settings["width"],
+        gap,
+        settings["gap"],
+    )
     inner = couplers.directional_coupler(
-        bias_width=bias_width, bias_spacing=bias_spacing, **settings)
+        bias_width=bias_width, bias_spacing=bias_spacing, **settings
+    )
     # Wrap it: the loader cannot rename `directional_coupler`'s locked @gf.cell.
     component = gf.Component()
     reference = component.add_ref(inner)
@@ -604,7 +672,9 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     if not lengths.size or not np.all(lengths > 0):
         raise ValueError(
             "Segmented design of {!r} needs a positive per-segment length array.".format(
-                element_name or "this element"))
+                element_name or "this element"
+            )
+        )
     n = lengths.size
 
     def field(key, default=None):
@@ -612,7 +682,9 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
             if default is None:
                 raise ValueError(
                     "Segmented design of {!r} is missing {!r}.".format(
-                        element_name or "this element", key))
+                        element_name or "this element", key
+                    )
+                )
             value = default
         else:
             value = design[key]
@@ -633,7 +705,9 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     else:
         raise ValueError(
             "Segmented design of {!r} needs a gap or a spacing.".format(
-                element_name or "this element"))
+                element_name or "this element"
+            )
+        )
     pitch = pitch + bias_spacing
 
     offset = field("oy", 0.0)
@@ -649,19 +723,27 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
 
     component = gf.Component()
     gds_layer = layers.layer(str(design.get("layer_name", "wg")))
-    rails = ((first, center_1, "o1", "o4"),
-             (second, center_2, "o2", "o3"))
+    rails = ((first, center_1, "o1", "o4"), (second, center_2, "o2", "o3"))
     for width, center, west, east in rails:
         upper = np.column_stack((x, center + width / 2))
         lower = np.column_stack((x[::-1], (center - width / 2)[::-1]))
         component.add_polygon(np.vstack((upper, lower)), layer=gds_layer)
         for name, index, orientation in ((west, 0, 180.0), (east, -1, 0.0)):
-            component.add_port(name, center=(float(x[index]), float(center[index])),
-                               width=float(width[index]), orientation=orientation,
-                               layer=gds_layer, port_type="optical")
+            component.add_port(
+                name,
+                center=(float(x[index]), float(center[index])),
+                width=float(width[index]),
+                orientation=orientation,
+                layer=gds_layer,
+                port_type="optical",
+            )
 
-    logger.debug("rendered segmented design {!r}: {} segments, {:.3f} um long",
-                 element_name, n, float(x[-1] - x[0]))
+    logger.debug(
+        "rendered segmented design {!r}: {} segments, {:.3f} um long",
+        element_name,
+        n,
+        float(x[-1] - x[0]),
+    )
     return component
 
 
@@ -670,14 +752,15 @@ def _arms(data, element_name):
     ports = data.get("ports", {})
     if not ports:
         raise ValueError(
-            "Cannot bias {!r}: it declares no ports, and a waveguide's ends are what anchor "
-            "its centerline.".format(element_name))
+            f"Cannot bias {element_name!r}: it declares no ports, and a waveguide's ends are what anchor "
+            "its centerline."
+        )
     out = []
     for layer_name, group in data.get("polygons", {}).items():
         verts = np.asarray(group["vertices"], dtype=float).reshape(-1, 2)
         offsets = np.asarray(group["offsets"]).astype(int).ravel()
         for i in range(len(offsets) - 1):
-            poly = verts[offsets[i]:offsets[i + 1]]
+            poly = verts[offsets[i] : offsets[i + 1]]
             if len(poly):
                 out.append((layer_name,) + _split_arm(poly, ports, element_name, len(out)))
     return out
@@ -691,10 +774,12 @@ def _sides(arms):
     """
     units = [u / np.hypot(*u) for u in (halves.mean(axis=0) for _, _, halves, _ in arms)]
     across = units[0]
-    rank = np.argsort(np.argsort([np.dot(centers.mean(axis=0), across)
-                                  for _, centers, _, _ in arms]))
-    return [(2 * r - (len(arms) - 1)) * np.sign(np.dot(unit, across))
-            for r, unit in zip(rank, units)]
+    rank = np.argsort(
+        np.argsort([np.dot(centers.mean(axis=0), across) for _, centers, _, _ in arms])
+    )
+    return [
+        (2 * r - (len(arms) - 1)) * np.sign(np.dot(unit, across)) for r, unit in zip(rank, units)
+    ]
 
 
 def _add_polygons(data, component):
@@ -704,7 +789,7 @@ def _add_polygons(data, component):
         offsets = np.asarray(group["offsets"]).astype(int).ravel()
         gds_layer = layers.layer(layer_name)
         for i in range(len(offsets) - 1):
-            poly = verts[offsets[i]:offsets[i + 1]]
+            poly = verts[offsets[i] : offsets[i + 1]]
             if len(poly):
                 component.add_polygon(poly, layer=gds_layer)
     return component
@@ -723,8 +808,9 @@ def _add_ports(data, component, moved=None, bias_width=0.0):
         on_arm = name in moved
         component.add_port(
             name,
-            center=tuple(moved[name] if on_arm
-                         else np.asarray(port["center"], dtype=float).ravel()),
+            center=tuple(
+                moved[name] if on_arm else np.asarray(port["center"], dtype=float).ravel()
+            ),
             width=float(port["width"]) + (bias_width if on_arm else 0.0),
             orientation=float(port["orientation"]),
             layer=layers.layer(str(port.get("layer", "wg"))),
@@ -743,12 +829,12 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     data : dict
         Stored ``device`` element payload (``polygons``, ``ports``).
     bias_width : float
-        Added to every drawn waveguide width -- an under-etch. Holds the center-to-center
-        pitch, so a coupler's gap closes by the same amount.
+        Added to every drawn waveguide width, in microns -- an under-etch. Holds the
+        center-to-center pitch, so a coupler's gap closes by the same amount.
     bias_spacing : float
-        Added to every center-to-center pitch, holding the drawn width; the two arms of a
-        coupler each move ``bias_spacing / 2``. A one-arm device has nothing to separate, so a
-        non-zero value there is an error rather than a silent no-op.
+        Added to every center-to-center pitch, in microns, holding the drawn width; the two
+        arms of a coupler each move ``bias_spacing / 2``. A one-arm device has nothing to
+        separate, so a non-zero value there is an error rather than a silent no-op.
     element_name : str
         Named in errors, so a mis-drawn file identifies itself.
 
@@ -766,24 +852,32 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
         if not design:
             raise ValueError(
                 "Element {!r} carries neither polygons nor a design block, so there is nothing "
-                "to draw.".format(element_name or "this element"))
+                "to draw.".format(element_name or "this element")
+            )
         # A per-segment length array means a walked cross-section, not one coupling length.
-        renderer = (render_segments if np.asarray(design.get(_SEGMENT_KEY)).size > 1
-                    else render_design)
+        renderer = (
+            render_segments if np.asarray(design.get(_SEGMENT_KEY)).size > 1 else render_design
+        )
         return renderer(design, bias_width, bias_spacing, element_name)
 
     c = gf.Component()
     if not (bias_width or bias_spacing):
         # Verbatim, not a reconstruction: committed geometry must not shift on a rebuild.
-        logger.debug("loaded device {!r} verbatim: {} layers, {} ports", element_name,
-                     len(data.get("polygons", {})), len(data.get("ports", {})))
+        logger.debug(
+            "loaded device {!r} verbatim: {} layers, {} ports",
+            element_name,
+            len(data.get("polygons", {})),
+            len(data.get("ports", {})),
+        )
         return _add_ports(data, _add_polygons(data, c))
 
     arms = _arms(data, element_name)
     if bias_spacing and len(arms) < 2:
         raise ValueError(
             "bias_spacing={} needs two or more waveguides to separate; {!r} draws {}.".format(
-                bias_spacing, element_name or "this element", len(arms)))
+                bias_spacing, element_name or "this element", len(arms)
+            )
+        )
 
     sides = _sides(arms) if bias_spacing else [0.0] * len(arms)
     moved = {}
@@ -792,15 +886,23 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
         if np.any(widths + bias_width <= 0):
             raise ValueError(
                 "bias_width={} narrows {!r} to {:.4f} um; the waveguide would invert.".format(
-                    bias_width, element_name or "this element", (widths + bias_width).min()))
+                    bias_width, element_name or "this element", (widths + bias_width).min()
+                )
+            )
         unit = halves.mean(axis=0)
         centers = centers + unit / np.hypot(*unit) * side * bias_spacing / 2
         halves = halves * ((widths + bias_width) / widths)[:, None]
-        c.add_polygon(np.vstack([centers + halves, (centers - halves)[::-1]]),
-                      layer=layers.layer(layer_name))
+        c.add_polygon(
+            np.vstack([centers + halves, (centers - halves)[::-1]]), layer=layers.layer(layer_name)
+        )
         for end, names in zip((0, -1), ends):
             moved.update(dict.fromkeys(names, centers[end]))
 
-    logger.debug("rendered device {!r}: {} arms, bias_width={} bias_spacing={}",
-                 element_name, len(arms), bias_width, bias_spacing)
+    logger.debug(
+        "rendered device {!r}: {} arms, bias_width={} bias_spacing={}",
+        element_name,
+        len(arms),
+        bias_width,
+        bias_spacing,
+    )
     return _add_ports(data, c, moved, bias_width)

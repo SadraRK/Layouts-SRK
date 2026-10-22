@@ -8,22 +8,24 @@ under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space 
 lengthens the period, so a sweep of one bias is a period sweep and gdsfactory's
 period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b`` here.
 """
+
 import warnings
 from functools import partial
 
-import numpy as np
 import gdsfactory as gf
+import numpy as np
 from gdsfactory import logger
 
 from layout import pdk
-from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
-from layout.devices.couplers import directional_coupler_straight, directional_coupler
 from layout.core.layers import Layers
 from layout.core.layers import layer as get_layer
+from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
+from layout.devices.couplers import directional_coupler, directional_coupler_straight
+
 
 @gf.cell
 def grating(
-    period=.8,
+    period=0.8,
     bias_tooth=0,
     bias_gap=0,
     width=0.8,
@@ -46,12 +48,12 @@ def grating(
 
     ref = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
-            period=period+bias_tooth+bias_gap,
+            period=period + bias_tooth + bias_gap,
             n_periods=12,
             taper_length=20,
             taper_angle=20,
             wavelength=1.55,
-            bias_gap=(bias_gap-bias_tooth)/2,
+            bias_gap=(bias_gap - bias_tooth) / 2,
             layer_slab=None,
             cross_section=gf.cross_section.strip(width=width, layer=layer),
         )
@@ -61,12 +63,13 @@ def grating(
 
     return c
 
+
 @gf.cell
 def grating_loopback(
     grating_spec=grating,
-    device_spec = None,
+    device_spec=None,
     reduce_etaloning: bool = True,
-    separation = (-50, 50),
+    separation=(-50, 50),
     label: "str | None" = None,
 ):
     """Grating-to-grating loopback test structure, optionally through ``device_spec``.
@@ -77,7 +80,7 @@ def grating_loopback(
         Insert a short tap coupler with radiating tapers, so reflections do not etalon
         between the gratings.
     separation : (float, float)
-        The ``(dx, dy)`` the output grating is pulled back by once the input grating
+        The ``(dx, dy)``, in microns, the output grating is pulled back by once the input grating
         has been placed, so the pair can be probed at a fiber-array pitch. It is
         *subtracted* from the output grating's offset from the input one -- the
         opposite sign to :func:`layout.coupling.testing.connect_grating_couplers`,
@@ -103,10 +106,10 @@ def grating_loopback(
     if device_spec is None:
         length = 160 if reduce_etaloning else 10
         old = g1.center
-        g1.move(g1.ports["o1"].center, (0, -length/2))
+        g1.move(g1.ports["o1"].center, (0, -length / 2))
         new = g1.center
         delta = np.array(new) - np.array(old)
-        g2.move(delta-separation)
+        g2.move(delta - separation)
         p = g1.ports["o1"].extend(length, add_to_component=c)
     else:
         d = c.add_ref(device_spec())
@@ -121,11 +124,7 @@ def grating_loopback(
         p = p.bend_by(-90, bend=bend, add_to_component=c)
 
     if reduce_etaloning:
-        dc = c.add_ref(
-            directional_coupler_straight(
-                partial(directional_coupler, length=10)
-            )
-        )
+        dc = c.add_ref(directional_coupler_straight(partial(directional_coupler, length=10)))
         dc.connect("ul", p)
 
         taper = gf.components.taper(length=20, width1=0.8, width2=0.2, layer=Layers.wg)
@@ -180,7 +179,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     support_inset = float(params.get("support_inset", 0.0))
     follow_taper = bool(params.get("follow_taper", True))
 
-    w = lam / (np.pi * NA)                               # Gaussian-beam optics
+    w = lam / (np.pi * NA)  # Gaussian-beam optics
     zr = np.pi * w * w / lam
     # Phase-front radius a distance Z from the waist, infinite at the waist itself.
     R = Z * (1 + (zr / Z) ** 2) if Z else np.inf
@@ -190,7 +189,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
     aback = W * W * (1 / (2 * R * neff) + 1 / (2 * adiabat))
     X0 = -float(teeth.sum()) / 2 - aback / 2
     linebase_x = X0 - aback
-    port_x = linebase_x - adiabat                        # the point source
+    port_x = linebase_x - adiabat  # the point source
     fill_end = X0 + aback
     wg_half = wg_width / 2
     # One cone from the source, opened to W where the fiber spot sits: the middle of the teeth.
@@ -198,7 +197,15 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
 
     logger.debug(
         "_focusing_grating_geometry n_teeth={} w={:.4f} zr={:.4f} R={:.4f} aback={:.4f} "
-        "W={:.4f} flare={:.6f}", len(teeth), w, zr, R, aback, W, flare if follow_taper else 0.0)
+        "W={:.4f} flare={:.6f}",
+        len(teeth),
+        w,
+        zr,
+        R,
+        aback,
+        W,
+        flare if follow_taper else 0.0,
+    )
 
     def half_width(distance):
         """Half-width ``distance`` from the source: the taper's angle continued, or straight."""
@@ -214,37 +221,48 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
         ys = np.linspace(-half_width(d), half_width(d), int(num_points))
         return np.column_stack([apex - curvature(d) * ys * ys, ys])
 
-    base_half = half_width(adiabat)                      # where the taper meets the fill
-    polys = [                                            # taper out to the fill base
-        np.array([[port_x, -wg_half], [port_x, wg_half],
-                  [linebase_x, base_half], [linebase_x, -base_half]]),
+    base_half = half_width(adiabat)  # where the taper meets the fill
+    polys = [  # taper out to the fill base
+        np.array(
+            [
+                [port_x, -wg_half],
+                [port_x, wg_half],
+                [linebase_x, base_half],
+                [linebase_x, -base_half],
+            ]
+        ),
         np.vstack([contour(fill_end), [linebase_x, base_half], [linebase_x, -base_half]]),
     ]
     X = fill_end
-    for gap, tooth in teeth:             # pp stores [gap, tooth, gap, tooth, ...]: skip, then draw
+    for gap, tooth in teeth:  # pp stores [gap, tooth, gap, tooth, ...]: skip, then draw
         polys.append(np.vstack([contour(X + gap), contour(X + gap + tooth)[::-1]]))
         X += gap + tooth
 
     # Anti-collapse rails: an arc-following strip at each end tying every tooth to the fill.
-    if support_width > 0 and X > fill_end:
+    if support_width > 0 and fill_end < X:
         narrowest = half_width(fill_end - port_x)
         if support_inset + support_width >= narrowest:
-            warnings.warn("support rails ({} + {} um) do not fit the grating half-width {:.3f} um; "
-                          "omitted.".format(support_inset, support_width, narrowest), stacklevel=2)
+            warnings.warn(
+                f"support rails ({support_inset} + {support_width} um) do not fit the grating half-width {narrowest:.3f} um; "
+                "omitted.",
+                stacklevel=2,
+            )
         else:
             d = np.linspace(fill_end, X, int(num_points)) - port_x
             edges = [half_width(d) - off for off in (support_inset, support_inset + support_width)]
             for side in (-1.0, 1.0):
-                strip = [np.column_stack([port_x + d - curvature(d) * e * e, side * e])
-                         for e in edges]
+                strip = [
+                    np.column_stack([port_x + d - curvature(d) * e * e, side * e]) for e in edges
+                ]
                 polys.append(np.vstack([strip[0], strip[1][::-1]]))
 
     port = {"center": (port_x, 0.0), "width": wg_width, "orientation": 180.0}
     return polys, port
 
 
-def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, layer=None,
-                            width=None):
+def render_focusing_grating(
+    params, bias_tooth=0, bias_gap=0, num_points=64, layer=None, width=None
+):
     """Focusing grating coupler built from a photonicspipeline element's stored parameters.
 
     Taper, fill, teeth and rails all go on ``layer_name`` (the waveguide layer), the same
@@ -294,10 +312,7 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
     c = gf.Component()
 
     polys, port = _focusing_grating_geometry(
-        params,
-        num_points=num_points,
-        bias_tooth=bias_tooth,
-        bias_gap=bias_gap
+        params, num_points=num_points, bias_tooth=bias_tooth, bias_gap=bias_gap
     )
 
     if layer is None:
@@ -313,8 +328,8 @@ def render_focusing_grating(params, bias_tooth=0, bias_gap=0, num_points=64, lay
         center=tuple(float(v) for v in port["center"]),
         width=port["width"],
         orientation=port["orientation"],
-        layer=device_layer
+        layer=device_layer,
     )
-    c.ports["o1"].info["pathlength"] = 0.0              # terminal element; no through length
+    c.ports["o1"].info["pathlength"] = 0.0  # terminal element; no through length
 
     return c

@@ -1,34 +1,30 @@
+import os
+import sys
+
 import numpy as np
-from functools import partial
-import matplotlib.pyplot as plt
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
-
-from layout.core import GDS
-from layout.core.qrcodes import add_coordinate_qrcode
-
-from layout.core.routing import route0, extend, route, bend_towards
-
-from layout.resonators.rings import ring_point
-from layout.coupling.grating import grating, grating_loopback
-
-from cavitypipeline.cavity import Cavity #, Cavity_Tidy
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.append(
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "cavitypipeline"))
+)
+sys.path.append(
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "cavitypipeline"))
+)
 
 # from cavitypipeline.TAPEOUT_0326.cavities import Cavity #, Cavity_Tidy
 # from cavitypipeline.TAPEOUT_0326.mirrors import construct_mirrors, get_mirror_name, render_mirror
-
 import gdsfactory as gf
+from cavitypipeline.cavity import Cavity  # , Cavity_Tidy
+
+from layout.core import GDS
+
 gf.gpdk.PDK.activate()
 
-import tidy3d as td
 
 def get_cavity_test(H, w, g, name="cavity_test", layer=(1, 0)):
-    c = Cavity() #mirrors=construct_mirrors())
+    c = Cavity()  # mirrors=construct_mirrors())
 
-    H1 = H[H < w]
+    H1 = H[w > H]
 
     # print(H)
 
@@ -50,7 +46,7 @@ def get_cavity_test(H, w, g, name="cavity_test", layer=(1, 0)):
 
     # c.path["position"] = x
 
-    return c.render_gdsfactory(name=name, layer=layer, label_layer=(1,1)), x
+    return c.render_gdsfactory(name=name, layer=layer, label_layer=(1, 1)), x
 
 
 if __name__ == "__main__":
@@ -71,16 +67,16 @@ if __name__ == "__main__":
     # X
     I = np.arange(6)
     X = np.arange(6) * 50 + 10
-    W = np.arange(6) * .05 + .2
+    W = np.arange(6) * 0.05 + 0.2
 
     # Y
     J = np.arange(18)
     Y = np.arange(18) * 10 + 15
-    G = np.arange(18) * .01
+    G = np.arange(18) * 0.01
 
     # Test 45 um long?
-    dh = .01
-    H = np.arange(dh, .4+dh, dh)
+    dh = 0.01
+    H = np.arange(dh, 0.4 + dh, dh)
 
     layer = (2, 1)
 
@@ -90,35 +86,38 @@ if __name__ == "__main__":
             code = f"{i}{jj}"
 
             cav, xx = get_cavity_test(
-                H, w, g, name=f"{code}_w{w:.2f}_g{g:.2f}", layer=layer # {name}
+                H,
+                w,
+                g,
+                name=f"{code}_w{w:.2f}_g{g:.2f}",
+                layer=layer,  # {name}
             )
-            tg = 3.
+            tg = 3.0
             tl = 1
             tw = 0.2
             for xxx in xx[::10]:
-                for s in [-1,]:
+                for s in [
+                    -1,
+                ]:
                     cav.add_polygon(
                         [
-                            [xxx-tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg)],
-                            [xxx+tw/2, s*(tg+tl)],
-                            [xxx-tw/2, s*(tg+tl)]
+                            [xxx - tw / 2, s * (tg)],
+                            [xxx + tw / 2, s * (tg)],
+                            [xxx + tw / 2, s * (tg + tl)],
+                            [xxx - tw / 2, s * (tg + tl)],
                         ],
-                        layer=layer
+                        layer=layer,
                     )
 
             fin.add_ref(cav).move((float(x), float(y)))
 
             # convert to alpha labels for readability
 
-            fin.add_ref(
-                gf.components.text(code, size=1, layer=layer)
-            ).move((float(x + xx[-1])+1, float(y)-4))
+            fin.add_ref(gf.components.text(code, size=1, layer=layer)).move(
+                (float(x + xx[-1]) + 1, float(y) - 4)
+            )
 
-    fin.add_ref(
-        gf.components.rectangle(size=(300, 200), layer=(0,0))
-    ).move((0, 0))
+    fin.add_ref(gf.components.rectangle(size=(300, 200), layer=(0, 0))).move((0, 0))
 
-
-    gf.kcl.dbu = 0.001    # 1 nm precision required by PDK
+    gf.kcl.dbu = 0.001  # 1 nm precision required by PDK
     fin.write_gds(fname)

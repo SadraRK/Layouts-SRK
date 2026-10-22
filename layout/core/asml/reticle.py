@@ -20,18 +20,20 @@ which is why the reticle-frame constants below cross the shape's two axes.
 Sizes and positions are microns, as everywhere else in the package. The plot is
 labeled in millimeters, which is what the ASML job speaks, and needs matplotlib.
 """
+
 import itertools
 import re
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
 import gdsfactory as gf
 import kfactory as kf
+import numpy as np
 
 from layout.core.asml.barcode import asml_barcode
-from layout.core.layers import Layers, layer as resolve
+from layout.core.layers import Layers
+from layout.core.layers import layer as resolve
 from layout.core.text import text
 
 #: The nanolab's plate template, drawn around every reticle this writes.
@@ -45,7 +47,7 @@ FIDUCIALS = "_fiducials"
 REDUCTION = 4.0
 
 #: Largest field the stepper prints in one exposure, um.
-ASML_SHAPE_PATTERN = (27400., 22000.)
+ASML_SHAPE_PATTERN = (27400.0, 22000.0)
 
 # The same field on the reticle plate, at reticle scale.
 ASML_SHAPE_RETICLE = (ASML_SHAPE_PATTERN[0] * REDUCTION, ASML_SHAPE_PATTERN[1] * REDUCTION)
@@ -54,7 +56,7 @@ ASML_SHAPE_RETICLE = (ASML_SHAPE_PATTERN[0] * REDUCTION, ASML_SHAPE_PATTERN[1] *
 CRESCENT_POSITION_PATTERN_TOPLEFT = (11.9e3, -2.5e3)
 CRESCENT_POSITION_RETICLE = (
     -ASML_SHAPE_RETICLE[1] / 2 + CRESCENT_POSITION_PATTERN_TOPLEFT[0] * REDUCTION,
-    +ASML_SHAPE_RETICLE[0] / 2 + CRESCENT_POSITION_PATTERN_TOPLEFT[1] * REDUCTION
+    +ASML_SHAPE_RETICLE[0] / 2 + CRESCENT_POSITION_PATTERN_TOPLEFT[1] * REDUCTION,
 )
 
 #: Largest image the blades open to, um. ``ASML_SHAPE_PATTERN`` states it as ``(y, x)``.
@@ -67,8 +69,18 @@ METADATA_LAYERS = (Layers.outline, (Layers.outline[0], 1))
 MARGIN = 100.0
 
 #: Color per layer, so a plate and the wafer it prints read as the same picture.
-LAYER_COLORS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-                "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf")
+LAYER_COLORS = (
+    "#1f77b4",
+    "#ff7f0e",
+    "#2ca02c",
+    "#d62728",
+    "#9467bd",
+    "#8c564b",
+    "#e377c2",
+    "#7f7f7f",
+    "#bcbd22",
+    "#17becf",
+)
 
 _METADATA = re.compile(
     r"^(?P<name>.+?)__layer=(?P<layer>.+?)__width=(?P<width>\d+)__height=(?P<height>\d+)$"
@@ -83,8 +95,12 @@ GRID = 1e-3
 
 def _overlaps(one, at_one, other, at_other):
     """Whether two images of size *one* and *other*, centered at their *at*, cover each other."""
-    return all(min(at_one[i] + one[i] / 2, at_other[i] + other[i] / 2)
-               - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2) > GRID for i in (0, 1))
+    return all(
+        min(at_one[i] + one[i] / 2, at_other[i] + other[i] / 2)
+        - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2)
+        > GRID
+        for i in (0, 1)
+    )
 
 
 def _printed(patch):
@@ -116,12 +132,13 @@ def _finish(ax, colors, title):
 @dataclass(frozen=True)
 class Patch:
     """One pattern on a reticle, as :meth:`Reticle.metadata` named it."""
+
     name: str
     layer: str
-    size: tuple           # declared (width, height) um, what the blades open to
-    shift: tuple          # center in the pattern frame, um
+    size: tuple  # declared (width, height) um, what the blades open to
+    shift: tuple  # center in the pattern frame, um
     cell: kf.DKCell | None = None
-    angle: float = 0.0    # orientation on the plate, degrees CCW
+    angle: float = 0.0  # orientation on the plate, degrees CCW
     mirror: bool = False
 
 
@@ -149,8 +166,9 @@ class Reticle:
         self.patches = {}
         for patch in patches:
             if patch.name in self.patches:
-                warnings.warn(f"Reticle {name!r} holds two patches named {patch.name!r}; "
-                              "keeping the first.")
+                warnings.warn(
+                    f"Reticle {name!r} holds two patches named {patch.name!r}; keeping the first."
+                )
                 continue
             self.patches[patch.name] = patch
 
@@ -158,18 +176,24 @@ class Reticle:
         field = kf.kdb.DBox(*self.field).enlarged(GRID, GRID)
         outside = [patch.name for patch in self if not _printed(patch).inside(field)]
         if outside:
-            raise ValueError(f"Reticle {name!r} places {', '.join(outside)} past the "
-                             f"{self.field} um exposure field, which the stepper cannot print.")
+            raise ValueError(
+                f"Reticle {name!r} places {', '.join(outside)} past the "
+                f"{self.field} um exposure field, which the stepper cannot print."
+            )
 
         # The blades open on the declared field, so overlapping fields print each other.
-        crowded = [f"{one.name} over {other.name}"
-                   for one, other in itertools.combinations(self.patches.values(), 2)
-                   if _overlaps(one.size, one.shift, other.size, other.shift)]
+        crowded = [
+            f"{one.name} over {other.name}"
+            for one, other in itertools.combinations(self.patches.values(), 2)
+            if _overlaps(one.size, one.shift, other.size, other.shift)
+        ]
         if crowded:
             listed = ", ".join(crowded[:2]) + (", ..." if len(crowded) > 2 else "")
-            warnings.warn(f"Reticle {name!r} declares {len(crowded)} overlapping field(s) "
-                          f"({listed}); the blades open over the neighbor, taking its margin "
-                          "and, past that, its geometry. Space the patterns by declared size.")
+            warnings.warn(
+                f"Reticle {name!r} declares {len(crowded)} overlapping field(s) "
+                f"({listed}); the blades open over the neighbor, taking its margin "
+                "and, past that, its geometry. Space the patterns by declared size."
+            )
 
     @classmethod
     def from_gds(cls, filename, top=TOP_CELL):
@@ -214,10 +238,17 @@ class Reticle:
         return len(self.patches)
 
     def __str__(self):
-        lines = [(f"Reticle {self.name!r}: {len(self)} patches on a "
-                  f"{self.field[0]/1e3:.1f} x {self.field[1]/1e3:.1f} mm field")]
-        lines += [f"  {p.name:<20s} {p.layer:<16s}{p.size[0]:8.0f} x{p.size[1]:8.0f}"
-                  f"  at ({p.shift[0]:+8.0f},{p.shift[1]:+8.0f})" for p in self]
+        lines = [
+            (
+                f"Reticle {self.name!r}: {len(self)} patches on a "
+                f"{self.field[0] / 1e3:.1f} x {self.field[1] / 1e3:.1f} mm field"
+            )
+        ]
+        lines += [
+            f"  {p.name:<20s} {p.layer:<16s}{p.size[0]:8.0f} x{p.size[1]:8.0f}"
+            f"  at ({p.shift[0]:+8.0f},{p.shift[1]:+8.0f})"
+            for p in self
+        ]
         return "\n".join(lines)
 
     def plot(self, ax=None):
@@ -234,15 +265,33 @@ class Reticle:
         colors = self.colors()
 
         field = [f / 1e3 for f in self.field]
-        ax.add_patch(Rectangle((-field[0] / 2, -field[1] / 2), *field,
-                               fill=False, ls="--", ec="0.4", label="field"))
+        ax.add_patch(
+            Rectangle(
+                (-field[0] / 2, -field[1] / 2), *field, fill=False, ls="--", ec="0.4", label="field"
+            )
+        )
         for patch in self:
             (x, y) = [c / 1e3 for c in patch.shift]
             (w, h) = [s / 1e3 for s in patch.size]
-            ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=colors[patch.layer],
-                                   alpha=0.6, lw=1.2, ec="0.2"))
-            ax.annotate(patch.name, (x, y), ha="center", va="center", fontsize=5,
-                        rotation=0 if w >= h else 90)
+            ax.add_patch(
+                Rectangle(
+                    (x - w / 2, y - h / 2),
+                    w,
+                    h,
+                    fc=colors[patch.layer],
+                    alpha=0.6,
+                    lw=1.2,
+                    ec="0.2",
+                )
+            )
+            ax.annotate(
+                patch.name,
+                (x, y),
+                ha="center",
+                va="center",
+                fontsize=5,
+                rotation=0 if w >= h else 90,
+            )
 
         return _finish(ax, colors, f"reticle {self.name}")
 
@@ -271,7 +320,7 @@ class Reticle:
         component : gdsfactory.Component | (width, height)
             Component to add metadata to, or a size to stand in for one.
         name : str
-            Name of the component.
+            Patch name, the leading field of the cell name.
         layer : LayerSpec or list of LayerSpec
             Layer(s) to extract; the first names the patch's process step. Pass
             several as a list, which keeps the order written and leaves a bare
@@ -286,28 +335,36 @@ class Reticle:
             clipped. What will not fit the exposure field is given up.
         """
         if isinstance(component, (str, Path)):
-            raise TypeError("Reticle.metadata(component, name) takes the component to wrap "
-                            f"first; {str(component)!r} looks like its name.")
+            raise TypeError(
+                "Reticle.metadata(component, name) takes the component to wrap "
+                f"first; {str(component)!r} looks like its name."
+            )
 
         if isinstance(layer, (set, frozenset)):
-            warnings.warn(f"Reticle.metadata: {name!r} names its layers in a set, so which of "
-                          "them the cell name carries is decided by hash; pass a list to fix it.")
+            warnings.warn(
+                f"Reticle.metadata: {name!r} names its layers in a set, so which of "
+                "them the cell name carries is decided by hash; pass a list to fix it."
+            )
             layer = list(layer)
         layer = layer if isinstance(layer, list) else [layer]
 
         margin = (margin, margin) if np.isscalar(margin) else tuple(margin)
         if any(one < 0 for one in margin):
-            raise ValueError(f"Patch {name!r} asks for a margin of {margin} um; a margin is "
-                             "what the blades keep off the geometry, so declare less with "
-                             "shrink=.")
+            raise ValueError(
+                f"Patch {name!r} asks for a margin of {margin} um; a margin is "
+                "what the blades keep off the geometry, so declare less with "
+                "shrink=."
+            )
 
         # The step name travels to the job, where it becomes a lithography layer.
         layer = [resolve(one) for one in layer]
         step = {tuple(one): one.name for one in Layers}.get(tuple(layer[0]))
         if step is None:
             step = str(layer[0])
-            warnings.warn(f"Layer {layer[0]} of patch {name!r} has no name in Layers, so the "
-                          f"job will call its lithography step {step!r}.")
+            warnings.warn(
+                f"Layer {layer[0]} of patch {name!r} has no name in Layers, so the "
+                f"job will call its lithography step {step!r}."
+            )
 
         real = hasattr(component, "bbox")
         if real:
@@ -318,23 +375,31 @@ class Reticle:
 
         covered = [drawn[i] - shrink[i] for i in (0, 1)]
         if any(one <= 0 for one in drawn):
-            raise ValueError(f"Patch {name!r} wraps a component of {drawn} um, which is nothing "
-                             "to declare.")
+            raise ValueError(
+                f"Patch {name!r} wraps a component of {drawn} um, which is nothing to declare."
+            )
         if any(one <= 0 for one in covered):
-            raise ValueError(f"Patch {name!r} shrinks by {shrink} um, which leaves nothing of "
-                             f"its {drawn} um to declare.")
+            raise ValueError(
+                f"Patch {name!r} shrinks by {shrink} um, which leaves nothing of "
+                f"its {drawn} um to declare."
+            )
 
         # The plate lays its patterns out on a 500 um grid, before any margin.
-        if not all(np.isclose(one, np.round(one / 500.) * 500) for one in covered):
-            warnings.warn(f"Patch {name!r} covers ({covered[0]}, {covered[1]}) um, which is not "
-                          "a multiple of 500 um and may not tile the reticle.")
+        if not all(np.isclose(one, np.round(one / 500.0) * 500) for one in covered):
+            warnings.warn(
+                f"Patch {name!r} covers ({covered[0]}, {covered[1]}) um, which is not "
+                "a multiple of 500 um and may not tile the reticle."
+            )
 
-        width, height = (min(round(covered[i] + 2 * margin[i]), round(FIELD_SHAPE[i]))
-                         for i in (0, 1))
+        width, height = (
+            min(round(covered[i] + 2 * margin[i]), round(FIELD_SHAPE[i])) for i in (0, 1)
+        )
         if any(covered[i] > FIELD_SHAPE[i] for i in (0, 1)):
-            warnings.warn(f"Patch {name!r} covers ({covered[0]}, {covered[1]}) um, past the "
-                          f"{FIELD_SHAPE} um the blades open to; the machine turns an oversized "
-                          "image away when the job is imported.")
+            warnings.warn(
+                f"Patch {name!r} covers ({covered[0]}, {covered[1]}) um, past the "
+                f"{FIELD_SHAPE} um the blades open to; the machine turns an oversized "
+                "image away when the job is imported."
+            )
 
         # The image is centered on the cell, so geometry drawn off center spends its margin.
         printed = component.extract(layers=layer) if real else None
@@ -342,9 +407,11 @@ class Reticle:
         if box is not None and not box.empty():
             off = [abs(box.center().x), abs(box.center().y)]
             if any(off[i] >= margin[i] > 0 for i in (0, 1)):
-                warnings.warn(f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the center "
-                              f"of the cell it is wrapped in, which is its whole {margin} um margin "
-                              "on one side; center the geometry, or widen that axis.")
+                warnings.warn(
+                    f"Patch {name!r} draws ({off[0]:.0f}, {off[1]:.0f}) um off the center "
+                    f"of the cell it is wrapped in, which is its whole {margin} um margin "
+                    "on one side; center the geometry, or widen that axis."
+                )
 
         # The name is the contract with from_gds; keep it parseable.
         string = f"{name}\nlayer={step}\nwidth={width}\nheight={height}"
@@ -358,28 +425,41 @@ class Reticle:
                 "wrap each patch once."
             ) from None
         if "__layer=" in name:
-            warnings.warn(f"Patch {name!r} carries the separator from_gds parses on, so it "
-                          "will read back under a different name and layer.")
+            warnings.warn(
+                f"Patch {name!r} carries the separator from_gds parses on, so it "
+                "will read back under a different name and layer."
+            )
         if " " in name:
-            warnings.warn(f"Patch {name!r} is keyed by {name.replace(' ', '_')!r}, since a cell "
-                          "name carries no spaces.")
+            warnings.warn(
+                f"Patch {name!r} is keyed by {name.replace(' ', '_')!r}, since a cell "
+                "name carries no spaces."
+            )
 
         if real:
             c.add_ref(printed)
             for lay in layer:
                 for option in (1, 2):
                     for label in component.get_labels(layer=(lay[0], option)):
-                        c.add_label(text=label.string, position=(label.x, label.y),
-                                    layer=(lay[0], option))
+                        c.add_label(
+                            text=label.string, position=(label.x, label.y), layer=(lay[0], option)
+                        )
 
         c.add_label(text=string, position=(0, 0), layer=METADATA_LAYERS[1])
-        c.add_ref(gf.components.rectangle(size=(width, height), centered=True,
-                                          layer=METADATA_LAYERS[0]))
+        c.add_ref(
+            gf.components.rectangle(size=(width, height), centered=True, layer=METADATA_LAYERS[0])
+        )
         return c
 
     @staticmethod
-    def write_gds(component, filename, name="ASML", compiled=False, rotate=False,
-                  ignore_layers=METADATA_LAYERS, top=TOP_CELL):
+    def write_gds(
+        component,
+        filename,
+        name="ASML",
+        compiled=False,
+        rotate=False,
+        ignore_layers=METADATA_LAYERS,
+        top=TOP_CELL,
+    ):
         """Write *component* to *filename* as a reticle, framed by the ASML fiducials.
 
         The fiducials -- Code-39 barcode, the name split across two lines of large
@@ -388,6 +468,9 @@ class Reticle:
 
         Parameters
         ----------
+        name : str
+            Reticle name; barcoded, and split on its first ``-``/``_`` into the two
+            lines of large text. Also renames *component* in place.
         compiled : bool
             Which of the two frames the file lands in. ``False`` is the design view:
             the pattern keeps its 1x size, every layer and every label, and the
@@ -400,9 +483,6 @@ class Reticle:
             and fiducials -- away from the pattern, which :meth:`from_gds` reads
             without, so a turned plate cannot be stepped by :class:`.Wafer` and is for
             the mask shop only.
-        name : str
-            Reticle name; barcoded, and split on its first ``-``/``_`` into the two
-            lines of large text. Also renames *component* in place.
         ignore_layers : iterable of Layer
             Layers dropped before compiling, which by default is what
             :meth:`metadata` drew.
@@ -411,21 +491,26 @@ class Reticle:
             the same name. One per process; a second reticle needs its own.
         """
         if isinstance(component, (str, Path)):
-            raise TypeError("Reticle.write_gds(component, filename) takes the component to "
-                            f"draw first; {str(component)!r} looks like the filename.")
+            raise TypeError(
+                "Reticle.write_gds(component, filename) takes the component to "
+                f"draw first; {str(component)!r} looks like the filename."
+            )
         if not TEMPLATE.exists():
             raise FileNotFoundError(
                 f"Reticle.write_gds: nanolab template GDS not found at {TEMPLATE}; *.gds files "
                 "are git-ignored, so it must be placed there by hand (see the .gitignore "
-                "exception)")
+                "exception)"
+            )
 
         layer = Layers.aligncheck
 
         cell_name = name + ("_compiled" if compiled else "")
         if rotate:
-            warnings.warn("Reticle.write_gds: a rotated plate turns the fiducials away from the "
-                          "pattern, which from_gds does not read, so the shifts a Wafer job "
-                          "carries would be a quarter turn out. Step an unrotated plate.")
+            warnings.warn(
+                "Reticle.write_gds: a rotated plate turns the fiducials away from the "
+                "pattern, which from_gds does not read, so the shifts a Wafer job "
+                "carries would be a quarter turn out. Step an unrotated plate."
+            )
 
         # A collision on any of the three leaves kfactory renaming a half-built plate.
         for taken in (top, cell_name, cell_name + FIDUCIALS):
@@ -433,7 +518,8 @@ class Reticle:
                 raise ValueError(
                     f"Reticle.write_gds: a component named {taken!r} already exists, so this plate "
                     "cannot be built. Give it its own name= and top=, and pass that top= to "
-                    "Reticle.from_gds to read it back.")
+                    "Reticle.from_gds to read it back."
+                )
 
         mask = gf.Component(top)
         component.name = cell_name
@@ -450,14 +536,14 @@ class Reticle:
                 shapes = mask.kdb_cell.shapes(index)
                 for found in list(shapes.each(kf.kdb.Shapes.STexts)):
                     shapes.erase(found)
-            mask.remap_layers({lay: layer for lay in mask.layers})
+            mask.remap_layers(dict.fromkeys(mask.layers, layer))
             mask.transform(kf.kdb.DCplxTrans(REDUCTION, 0.0, False, 0.0, 0.0))
 
         fid = gf.Component(cell_name + FIDUCIALS)
 
         # Barcode corner, in reticle coordinates.
-        RETICLE_X = 69000.0   # um
-        RETICLE_Y = 53300.0   # um
+        RETICLE_X = 69000.0  # um
+        RETICLE_Y = 53300.0  # um
         RETICLE_ROT = 270
 
         bar = fid.add_ref(asml_barcode(name, layer=layer))
@@ -480,10 +566,14 @@ class Reticle:
 
         # A warning ring around the ASML defect.
         fid.add_ref(gf.components.ring(radius=495 * REDUCTION, width=40, layer=layer)).move(
-            CRESCENT_POSITION_RETICLE)
+            CRESCENT_POSITION_RETICLE
+        )
         if not compiled:
-            fid.add_label("Crescent Defect", position=CRESCENT_POSITION_RETICLE,
-                          layer=(Layers.aligncheck[0], 1))
+            fid.add_label(
+                "Crescent Defect",
+                position=CRESCENT_POSITION_RETICLE,
+                layer=(Layers.aligncheck[0], 1),
+            )
 
         fid.add_ref(gf.import_gds(TEMPLATE))
 
@@ -501,32 +591,50 @@ class Reticle:
         """One instance of a metadata cell as a :class:`Patch`, or ``None`` if it is not one."""
         found = _METADATA.match(_TAKEN.sub("", inst.cell.name))
         if found is None:
-            warnings.warn(f"Cell {inst.cell.name!r} carries no patch metadata in its name; "
-                          "skipping it.")
+            warnings.warn(
+                f"Cell {inst.cell.name!r} carries no patch metadata in its name; skipping it."
+            )
             return None
 
         name = found["name"]
         width, height = float(found["width"]), float(found["height"])
         trans = parent * inst.dcplx_trans
         if trans.angle % 90 or trans.mag != 1:
-            warnings.warn(f"Patch {name!r} sits at {trans.angle} deg and {trans.mag}x, "
-                          "which the stepper cannot reproduce.")
+            warnings.warn(
+                f"Patch {name!r} sits at {trans.angle} deg and {trans.mag}x, "
+                "which the stepper cannot reproduce."
+            )
         if inst.na > 1 or inst.nb > 1:
-            warnings.warn(f"Patch {name!r} is placed as a {inst.na} x {inst.nb} array; only its "
-                          "first element is read, so place each copy on the plate separately.")
+            warnings.warn(
+                f"Patch {name!r} is placed as a {inst.na} x {inst.nb} array; only its "
+                "first element is read, so place each copy on the plate separately."
+            )
         if not (width and height):
-            warnings.warn(f"Patch {name!r} declares a {width:.0f} x {height:.0f} um image; "
-                          "the blades would shut on it.")
+            warnings.warn(
+                f"Patch {name!r} declares a {width:.0f} x {height:.0f} um image; "
+                "the blades would shut on it."
+            )
 
         drawn = inst.cell.dbbox()
         if not drawn.empty() and not (
-                -width / 2 - GRID <= drawn.left and drawn.right <= width / 2 + GRID
-                and -height / 2 - GRID <= drawn.bottom and drawn.top <= height / 2 + GRID):
-            warnings.warn(f"Patch {name!r} draws {drawn} but declares "
-                          f"{width:.0f} x {height:.0f} um about the origin, so the blades cut "
-                          "it -- which is what a shrink= asks for, and a mistake otherwise.")
+            -width / 2 - GRID <= drawn.left
+            and drawn.right <= width / 2 + GRID
+            and -height / 2 - GRID <= drawn.bottom
+            and drawn.top <= height / 2 + GRID
+        ):
+            warnings.warn(
+                f"Patch {name!r} draws {drawn} but declares "
+                f"{width:.0f} x {height:.0f} um about the origin, so the blades cut "
+                "it -- which is what a shrink= asks for, and a mistake otherwise."
+            )
 
         size = (height, width) if trans.angle % 180 == 90 else (width, height)
-        return Patch(name=name, layer=found["layer"], size=size,
-                     shift=(trans.disp.x, trans.disp.y), cell=inst.cell,
-                     angle=trans.angle, mirror=trans.mirror)
+        return Patch(
+            name=name,
+            layer=found["layer"],
+            size=size,
+            shift=(trans.disp.x, trans.disp.y),
+            cell=inst.cell,
+            angle=trans.angle,
+            mirror=trans.mirror,
+        )

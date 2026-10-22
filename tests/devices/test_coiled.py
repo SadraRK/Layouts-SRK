@@ -1,20 +1,27 @@
-"""Tests for layout.devices.coiled."""
+"""
+Tests for layout.devices.coiled.
+"""
 
 import numpy as np
 import pytest
 
+from layout.core.layers import Layers
 from layout.core.routing import bend_circular
 from layout.devices.coiled import coiled, width_profile
-from layout.core.layers import Layers
-from tests.helpers import (assert_valid_component, assert_has_ports, drawn_length, merged_region,
-                           overlap_area)
+from tests.helpers import (
+    assert_has_ports,
+    assert_valid_component,
+    drawn_length,
+    merged_region,
+    overlap_area,
+)
 
 
 def _layer_area(component, layer):
     flat = component.dup()
     flat.flatten()
     polys = flat.get_polygons(by="tuple").get(tuple(layer), [])
-    return sum(p.area() for p in polys) * component.kcl.dbu ** 2
+    return sum(p.area() for p in polys) * component.kcl.dbu**2
 
 
 class TestCoiled:
@@ -78,8 +85,7 @@ class TestCoiled:
         with subtests.test("distinct profiles get distinct cells"):
             c1 = coiled(width=f, **kw)
             c2 = coiled(width=width_profile([[0, 1], [1.2, 1.6]]), **kw)
-            c3 = coiled(width=width_profile([[0, 10, 11, 21],
-                                             [1.2, 1.2, 1.4, 1.6]]), **kw)
+            c3 = coiled(width=width_profile([[0, 10, 11, 21], [1.2, 1.2, 1.4, 1.6]]), **kw)
             assert c1.name != c2.name
             assert c1.name == c3.name
 
@@ -87,13 +93,18 @@ class TestCoiled:
             c = coiled(width=lambda t: 1.2 + 0.4 * float(t), **kw)
             assert c.ports["o2"].width == pytest.approx(1.6)
 
-        modes = {"same_side": dict(same_side=True), "turn_side left": dict(turn_side="left"),
-                 "same_side, turn_side left": dict(same_side=True, turn_side="left"),
-                 "circular bends": dict(bend=bend_circular), "same_side=-1": dict(same_side=-1),
-                 "same_side=-1, turn_side left": dict(same_side=-1, turn_side="left")}
+        modes = {
+            "same_side": dict(same_side=True),
+            "turn_side left": dict(turn_side="left"),
+            "same_side, turn_side left": dict(same_side=True, turn_side="left"),
+            "circular bends": dict(bend=bend_circular),
+            "same_side=-1": dict(same_side=-1),
+            "same_side=-1, turn_side left": dict(same_side=-1, turn_side="left"),
+        }
         for mode, extra in modes.items():
-            with subtests.test("the drawn length is length and no guide overlaps another",
-                               mode=mode):
+            with subtests.test(
+                "the drawn length is length and no guide overlaps another", mode=mode
+            ):
                 c = coiled(width=2, **kw, **extra)
                 assert drawn_length(c, Layers.wg, 2) == pytest.approx(kw["length"], rel=1e-5)
                 assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3)

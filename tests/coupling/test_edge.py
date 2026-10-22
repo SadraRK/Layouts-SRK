@@ -1,12 +1,14 @@
-"""Tests for layout.coupling.edge."""
+"""
+Tests for layout.coupling.edge.
+"""
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 from kfactory import kdb
 
-from layout.coupling.edge import edge_coupler
 from layout.core.layers import Layers
+from layout.coupling.edge import edge_coupler
 from tests.helpers import assert_has_ports, assert_valid_component, overlap_area
 
 DBU = 0.001
@@ -110,7 +112,11 @@ class TestEdgeCoupler:
             for name, width in (("o1", 3), ("o2", 0.8)):
                 c = gf.Component()
                 ec = c.add_ref(edge_coupler())
-                stub = c.add_ref(gf.components.straight(
-                    length=10, cross_section=gf.cross_section.strip(width=width, layer=Layers.wg)))
+                stub = c.add_ref(
+                    gf.components.straight(
+                        length=10,
+                        cross_section=gf.cross_section.strip(width=width, layer=Layers.wg),
+                    )
+                )
                 stub.connect("o1", ec.ports[name])
                 assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3), name

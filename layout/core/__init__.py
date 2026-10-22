@@ -5,6 +5,7 @@ Importing this package installs the port helper methods (``extend``, ``bend_*``,
 ``flipped``, ...) onto ``gf.Port`` -- see :mod:`layout.core.ports`. ``ROOT`` and ``GDS``
 are the repository root and the tape-out mask directory beneath it.
 """
+
 from pathlib import Path
 
 from layout.core.ports import install as _install_port_methods

@@ -1,11 +1,13 @@
-"""Tests for layout.resonators.rings."""
+"""
+Tests for layout.resonators.rings.
+"""
 
 import numpy as np
 import pytest
 from kfactory import kdb
 
-from layout.resonators.rings import ring_point
 from layout.core.layers import Layers
+from layout.resonators.rings import ring_point
 from tests.helpers import assert_has_ports, merged_region
 
 
@@ -24,7 +26,9 @@ class TestRings:
                 assert loops[0].area() * 1e-6 / width == pytest.approx(2 * np.pi * radius, rel=1e-4)
 
         with subtests.test("metal=0 has no gold"):
-            assert tuple(Layers.metal1) not in {tuple(l) for l in ring_point(radius=80, metal=0).layers}
+            assert tuple(Layers.metal1) not in {
+                tuple(l) for l in ring_point(radius=80, metal=0).layers
+            }
 
         for metal in (-2.0, -3.0):
             with subtests.test(f"metal={metal} leaves {abs(metal)} um clear between the tracks"):
@@ -37,8 +41,12 @@ class TestRings:
 
         with subtests.test("a single electrode covers metal_angle of the ring at width metal"):
             for angle in (90, 180):
-                area = merged_region(ring_point(radius=100, metal=5, metal_angle=angle),
-                               Layers.metal1).area() * 1e-6
+                area = (
+                    merged_region(
+                        ring_point(radius=100, metal=5, metal_angle=angle), Layers.metal1
+                    ).area()
+                    * 1e-6
+                )
                 assert area == pytest.approx(np.deg2rad(angle) * 100 * 5, rel=1e-3)
 
         with subtests.test("ring_point bus ports report the bus length"):
@@ -60,10 +68,9 @@ class TestTheBusSeparationIsReported:
         import gdsfactory as gf
         from kfactory import kdb
 
-        region = kdb.Region(
-            component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
+        region = kdb.Region(component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
         dbu = component.kcl.dbu
-        cut = region & kdb.Region(kdb.Box(-10**9, -1, 10**9, 1))
+        cut = region & kdb.Region(kdb.Box(-(10**9), -1, 10**9, 1))
         spans = sorted((p.bbox().left * dbu, p.bbox().right * dbu) for p in cut.each())
         return min(spans[i + 1][0] - spans[i][1] for i in range(len(spans) - 1))
 
@@ -77,8 +84,9 @@ class TestTheBusSeparationIsReported:
     def test_an_offset_moves_the_bus_and_reports_where_it_went(self, subtests):
         for offset in (-1.0, -5.0, -160.0):
             with subtests.test(f"bus_x_offset={offset}"):
-                c = ring_point(radius=180, gap=0.6, width=3, bus_width=0.8,
-                               bus_length=60, bus_x_offset=offset)
+                c = ring_point(
+                    radius=180, gap=0.6, width=3, bus_width=0.8, bus_length=60, bus_x_offset=offset
+                )
                 expected = 0.6 - offset
                 assert self._drawn_gap(c) == pytest.approx(expected, abs=1e-3)
                 assert c.info["bus_separation"] == pytest.approx(expected, abs=1e-9)
@@ -97,15 +105,15 @@ class TestTheBusSeparationIsReported:
         for gap in (0.6, 1.0):
             with subtests.test(f"gap={gap}"):
                 c = grating_loopback(
-                    device_spec=partial(ring_point, radius=180, width=3, bus_length=60,
-                                        bus_x_offset=-160.0, gap=gap),
-                    reduce_etaloning=False)
-                region = kdb.Region(
-                    c.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
+                    device_spec=partial(
+                        ring_point, radius=180, width=3, bus_length=60, bus_x_offset=-160.0, gap=gap
+                    ),
+                    reduce_etaloning=False,
+                )
+                region = kdb.Region(c.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.wg))).merged()
                 dbu = c.kcl.dbu
-                cut = region & kdb.Region(kdb.Box(-10**9, -1, 10**9, 1))
-                spans = sorted((p.bbox().left * dbu, p.bbox().right * dbu)
-                               for p in cut.each())
+                cut = region & kdb.Region(kdb.Box(-(10**9), -1, 10**9, 1))
+                spans = sorted((p.bbox().left * dbu, p.bbox().right * dbu) for p in cut.each())
                 # bus, return leg, then the ring's two walls
                 assert len(spans) == 4
                 bus, leg = spans[0], spans[1]

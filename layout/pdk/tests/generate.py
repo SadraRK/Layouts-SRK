@@ -24,45 +24,60 @@ import json
 from pathlib import Path
 
 import numpy as np
-
 from photonicspipeline.core.sims.prop import Device
 from photonicspipeline.devices.gratings import FocusingGrating
 
-HERE = Path(__file__).parent          # the tests technology folder
+HERE = Path(__file__).parent  # the tests technology folder
 
 
 def make_tech(path):
     """Write the technology the elements are filed under, declaring their wavelength."""
-    path.write_text(json.dumps({
-        "__schema__": "layout.pdk.tech/1",
-        "name": "tests",
-        "stack": {
-            "film_material": "LN", "film_thickness": 0.6, "etch_depth": 0.3,
-            "slab_thickness": 0.3, "sidewall_angle": 0.0,
-            "cladding_material": "SiO2", "cladding_thickness": 2.0,
-            "box_thickness": 4.7, "substrate_material": "SiO2",
-        },
-        "layers": ["wg", "grating"],
-        "wavelengths": {"1550nm": {
-            "design": {"single_mode_width": {"wg": 0.8},
-                       "bend_radius": {"min": 100},
-                       "neff_slab": 2.0},
-            "provenance": {
-                "source": "layout/pdk/tests/generate.py",
-                "note": "Fixture technology for the layout.pdk test suite. The numbers are "
-                        "plausible rather than characterized; nothing is taped out against "
-                        "this stack.",
+    path.write_text(
+        json.dumps(
+            {
+                "__schema__": "layout.pdk.tech/1",
+                "name": "tests",
+                "stack": {
+                    "film_material": "LN",
+                    "film_thickness": 0.6,
+                    "etch_depth": 0.3,
+                    "slab_thickness": 0.3,
+                    "sidewall_angle": 0.0,
+                    "cladding_material": "SiO2",
+                    "cladding_thickness": 2.0,
+                    "box_thickness": 4.7,
+                    "substrate_material": "SiO2",
+                },
+                "layers": ["wg", "grating"],
+                "wavelengths": {
+                    "1550nm": {
+                        "design": {
+                            "single_mode_width": {"wg": 0.8},
+                            "bend_radius": {"min": 100},
+                            "neff_slab": 2.0,
+                        },
+                        "provenance": {
+                            "source": "layout/pdk/tests/generate.py",
+                            "note": "Fixture technology for the layout.pdk test suite. The numbers are "
+                            "plausible rather than characterized; nothing is taped out against "
+                            "this stack.",
+                        },
+                    }
+                },
             },
-        }},
-    }, indent=2) + "\n")
+            indent=2,
+        )
+        + "\n"
+    )
     print("wrote", path)
 
 
 def make_taper_element(path, *, length=30.0, n=12, w0=1.0, w1=2.0, layer="wg"):
     """Write a single-waveguide linear-taper device element via the real ``Device.save``."""
     device = Device.from_parameters({"L": length / n, "a": np.linspace(w0, w1, n)})
-    device.save(str(path), layer=layer, wavelength=1.55,
-                description="linear taper {}->{} um (fixture)".format(w0, w1))
+    device.save(
+        str(path), layer=layer, wavelength=1.55, description=f"linear taper {w0}->{w1} um (fixture)"
+    )
     print("wrote", path)
 
 
@@ -72,13 +87,19 @@ def make_grating_element(path):
     Wavelength matches the ``tests`` technology (1.55 microns) so ``load_element``'s
     wavelength cross-check passes.
     """
-    teeth = np.column_stack([                                          # [advance_l, tooth_g] per tooth
-        np.full(8, 0.60),
-        np.linspace(0.40, 0.56, 8),
-    ])
+    teeth = np.column_stack(
+        [  # [advance_l, tooth_g] per tooth
+            np.full(8, 0.60),
+            np.linspace(0.40, 0.56, 8),
+        ]
+    )
     FocusingGrating(
-        teeth=teeth, neff_slab=2.0, focus_distance=10.0, wavelength=1.55,
-        wg_width=0.8, layer="wg",
+        teeth=teeth,
+        neff_slab=2.0,
+        focus_distance=10.0,
+        wavelength=1.55,
+        wg_width=0.8,
+        layer="wg",
     ).save(str(path), name="gc_1550nm_analytic", description="focusing grating coupler (fixture)")
     print("wrote", path)
 
@@ -89,13 +110,14 @@ def make_components():
         from layout import pdk
         from layout.devices.bragg import bragg_ramped_chirped
         from layout.devices.couplers import directional_coupler
-    except Exception as exc:                                           # pragma: no cover
+    except Exception as exc:  # pragma: no cover  # noqa: BLE001 -- printed; the specs are skipped.
         print("skipping component specs (layout/gdsfactory unavailable):", exc)
         return
 
     pdk.save("tests", "bragg_default", bragg_ramped_chirped, overwrite=True)
-    pdk.save("tests", "dc_short",
-             functools.partial(directional_coupler, length=40.0), overwrite=True)
+    pdk.save(
+        "tests", "dc_short", functools.partial(directional_coupler, length=40.0), overwrite=True
+    )
     print("wrote component specs: bragg_default, dc_short")
 
 

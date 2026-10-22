@@ -1,20 +1,21 @@
-import numpy as np
+import os
+import sys
 from functools import partial
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+import numpy as np
 
-from layout.core import GDS
-from layout.core.qrcodes import add_coordinate_qrcode
-
-from layout.resonators.rings import ring_point
-from layout.coupling.grating import grating, grating_loopback
-
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
 
+from layout.core import GDS
+from layout.core.qrcodes import add_coordinate_qrcode
+from layout.coupling.grating import grating, grating_loopback
+from layout.resonators.rings import ring_point
+
 name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
+
 
 @gf.cell
 def grating_tests(array_pitch):
@@ -33,8 +34,8 @@ def grating_tests(array_pitch):
             for k in range(4):
                 dev = "dev " + str(i) + ", " + str(j) + ", " + str(k)
 
-                x = i*dx + k*dd + j*ddx - 4600 - 400 + 200
-                y = j*dy + 300 - 3000 - 860 + 10
+                x = i * dx + k * dd + j * ddx - 4600 - 400 + 200
+                y = j * dy + 300 - 3000 - 860 + 10
 
                 # I = k + 4 * i
                 # J = j
@@ -52,14 +53,17 @@ def grating_tests(array_pitch):
                 dev = c.add_ref(
                     grating_loopback(
                         grating_spec=partial(grating, bias_period=bias[i], bias_gap=bias[k]),
-                        device_spec=partial(ring_point, metal=False, radius=130, bus_length=60, gap=gap_options[j]),
+                        device_spec=partial(
+                            ring_point, metal=False, radius=130, bus_length=60, gap=gap_options[j]
+                        ),
                         reduce_etaloning=reduce_etaloning,
-                        label=f"{dev}\n\ngrating\nbias_period={bias[i]:.2f}\nbias_gap={bias[k]:.2f}\n\nring\ngap={gap_options[j]:.2f}"
+                        label=f"{dev}\n\ngrating\nbias_period={bias[i]:.2f}\nbias_gap={bias[k]:.2f}\n\nring\ngap={gap_options[j]:.2f}",
                     )
                 )
                 dev.move((x, y))
 
     return c
+
 
 fnames = [
     os.path.join(GDS, "Yue_BTO_260304_Euler.gds"),
@@ -78,18 +82,14 @@ for i, (fname, fname_out) in enumerate(zip(fnames, fnames_out)):
 
     new = gf.Component("grating_tests")
 
-    new.add_ref(
-        grating_tests(
-            array_pitch=(600, 436.88)
-        )
-    )
+    new.add_ref(grating_tests(array_pitch=(600, 436.88)))
 
     layer_conversion = [
-        ((10,0), (2,0)),
-        ((13,0), (2,0)),
-        ((10,1), (2,1)),
-        ((1,0), (11,0)),
-        ((1,1), (11,1)),
+        ((10, 0), (2, 0)),
+        ((13, 0), (2, 0)),
+        ((10, 1), (2, 1)),
+        ((1, 0), (11, 0)),
+        ((1, 1), (11, 1)),
     ]
 
     # Take layer 0/0 from new, and put it in fin as layer 1/1. Also take care of labels

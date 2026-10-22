@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "layout"
-version = "0.0.1"
+version = "0.0.2"
 description = "Photonic GDS layout library, built on gdsfactory."
 requires-python = ">=3.11"
 dependencies = [
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests", "opencv-python"]
+test = ["pytest", "pytest-subtests", "opencv-python", "ruff==0.17.*"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]
@@ -37,3 +37,55 @@ include = ["layout*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: full angle/strategy sweeps; deselect with -m 'not slow'"]
+
+[tool.ruff]
+required-version = "==0.17.*"
+line-length = 100
+extend-exclude = ["docs", "*_old.py"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "C4",       # comprehensions
+    "SIM",      # simplify
+    "PIE",      # misc lints
+    "PERF",     # perflint
+    "NPY",      # numpy
+    "RUF",      # ruff-specific
+    "D",        # pydocstyle (numpy convention)
+    "G",        # logging format
+    "PGH",      # pygrep-hooks
+    "PLE",      # pylint errors
+    "RSE",      # raise
+    "BLE",      # blind except
+    "PT006", "PT007", "PT011",  # pytest parametrize style, `raises` needs `match=`
+]
+ignore = [
+    "E501",    # line length: the formatter handles code; docstrings and URLs may exceed
+    "E741",    # ambiguous names (l, I, O) are standard in optics math
+    "B008",    # function calls in defaults (np.array(...)) are fine
+    "B028",    # warnings.warn without stacklevel
+    "B905",    # zip without strict=
+    "SIM105",  # try/except/pass is clearer than contextlib.suppress
+    "SIM108",  # ternaries hurt readability in math
+    "SIM117",  # nested with-statements read better around hardware
+    "PERF203", # try/except in loops is unavoidable around hardware I/O
+    "NPY002",  # legacy np.random keeps np.random.seed() reproducibility for users
+    "D1",      # missing docstrings
+    "D200",    # one-line docstring on one line
+    "D205",    # blank line after summary
+    "D401",    # imperative mood
+]
+# `a + [b]` -> `[*a, b]` changes meaning when `a` is an ndarray.
+unfixable = ["RUF005"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403"]                # re-exports and star-imports
+"tests/**/*.py" = ["D", "SIM", "F403", "F405"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"

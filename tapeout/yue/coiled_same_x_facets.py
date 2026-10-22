@@ -1,4 +1,5 @@
 """Exact-length coil with vertical facets aligned at the same x."""
+
 from functools import partial
 
 import gdsfactory as gf
@@ -112,9 +113,7 @@ def coiled_same_x_facets(
     c.info["n_arms"] = int(spiral.info["n_arms"])
     c.info["arm_length"] = float(spiral.info["arm_length0"])
     c.info["length_excluding_input_output_straights"] = (
-        c.info["spiral_length"]
-        + 2 * end_extension_length
-        + 2 * bend90_length
+        c.info["spiral_length"] + 2 * end_extension_length + 2 * bend90_length
     )
     c.info["length"] = (
         c.info["length_excluding_input_output_straights"]

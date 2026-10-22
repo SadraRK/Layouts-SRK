@@ -1,20 +1,26 @@
-"""Tests for layout.devices.bragg."""
+"""
+Tests for layout.devices.bragg.
+"""
 
 import numpy as np
 import pytest
 from kfactory import kdb
 
-from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
 from layout.core.layers import Layers
-from tests.helpers import (assert_has_ports, assert_orientations, assert_valid_component,
-                           drawn_region)
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from tests.helpers import (
+    assert_has_ports,
+    assert_orientations,
+    assert_valid_component,
+    drawn_region,
+)
 
 
 def _fins(c, width=0.8, perturbation=0.15):
     """``(widths, pitches)`` of the fins standing at least half height, in microns."""
     dbu = c.kcl.dbu
     v = int(round((width + perturbation) / 2 / dbu))
-    cut = drawn_region(c, Layers.wg).merged() & kdb.Region(kdb.Box(-10**9, v - 1, 10**9, v + 1))
+    cut = drawn_region(c, Layers.wg).merged() & kdb.Region(kdb.Box(-(10**9), v - 1, 10**9, v + 1))
     spans = np.array(sorted((p.bbox().left, p.bbox().right) for p in cut.merged().each())) * dbu
     return spans[:, 1] - spans[:, 0], np.diff(spans[:, 0])
 
@@ -38,7 +44,9 @@ class TestBragg:
 
         with subtests.test("length_padding scales bbox width"):
             w = lambda c: c.dbbox().right - c.dbbox().left
-            assert w(bragg_ramped_chirped(length=400, length_padding=2)) > 1.5 * w(bragg_ramped_chirped(length=400, length_padding=1))
+            assert w(bragg_ramped_chirped(length=400, length_padding=2)) > 1.5 * w(
+                bragg_ramped_chirped(length=400, length_padding=1)
+            )
 
         with subtests.test("o2 right of o1"):
             c = bragg_ramped_chirped(length=300, length_padding=1)
@@ -59,17 +67,30 @@ class TestBragg:
 
         # Drawn edges sit on the 1 nm grid.
         for period, duty in ((0.407, 0.25), (0.5, 0.4)):
-            with subtests.test("unchirped, every pitch is the period and every fin duty x period",
-                               period=period, duty=duty):
-                fins, pitches = _fins(bragg_ramped_chirped(
-                    length=100, ramp_length=5, period_center=period, period_span=0,
-                    duty_cycle=duty, markers=False))
+            with subtests.test(
+                "unchirped, every pitch is the period and every fin duty x period",
+                period=period,
+                duty=duty,
+            ):
+                fins, pitches = _fins(
+                    bragg_ramped_chirped(
+                        length=100,
+                        ramp_length=5,
+                        period_center=period,
+                        period_span=0,
+                        duty_cycle=duty,
+                        markers=False,
+                    )
+                )
                 assert pitches == pytest.approx(period, abs=2e-3)
                 assert fins == pytest.approx(period * duty, abs=2e-3)
 
         with subtests.test("chirped, the pitch ramps linearly by period_span over the length"):
-            _, pitches = _fins(bragg_ramped_chirped(
-                length=100, ramp_length=5, period_center=0.407, period_span=0.02, markers=False))
+            _, pitches = _fins(
+                bragg_ramped_chirped(
+                    length=100, ramp_length=5, period_center=0.407, period_span=0.02, markers=False
+                )
+            )
             slope = np.polyfit(np.arange(len(pitches)), pitches, 1)[0]
             assert slope == pytest.approx(0.02 / int(100 / 0.407), rel=0.02)
             assert pitches[len(pitches) // 2] == pytest.approx(0.407, abs=2e-3)
@@ -85,7 +106,9 @@ class TestBragg:
             assert_valid_component(dispersive_element(outcoupling=None))
 
         with subtests.test("outcoupling=left o1 faces west"):
-            assert abs(dispersive_element(outcoupling="left").ports["o1"].orientation % 360 - 180) < 10
+            assert (
+                abs(dispersive_element(outcoupling="left").ports["o1"].orientation % 360 - 180) < 10
+            )
 
         with subtests.test("outcoupling=updown ports vertical"):
             c = dispersive_element(outcoupling="updown")

@@ -1,13 +1,22 @@
-"""Tests for layout.electrooptics.rf."""
+"""
+Tests for layout.electrooptics.rf.
+"""
 
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 
 from layout.core.layers import Layers
-from layout.electrooptics.rf import get_rf_crosssection, coplanar_segmented_electrode, coplanar_waveguide, coplanar_pads, coplanar, get_electrode_length
+from layout.electrooptics.rf import (
+    coplanar,
+    coplanar_pads,
+    coplanar_segmented_electrode,
+    coplanar_waveguide,
+    get_electrode_length,
+    get_rf_crosssection,
+)
 from tests.helpers import assert_has_ports, column, merged_region, net_at
 
 
@@ -45,8 +54,19 @@ class TestRf:
 
     def test_coplanar_waveguide(self, subtests):
         with subtests.test("has wg, corner, and rf ports"):
-            assert_has_ports(coplanar_waveguide(length=200),
-                             "wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur", "rf1", "rf2")
+            assert_has_ports(
+                coplanar_waveguide(length=200),
+                "wg1",
+                "wg2",
+                "wg3",
+                "wg4",
+                "ll",
+                "ul",
+                "lr",
+                "ur",
+                "rf1",
+                "rf2",
+            )
 
         with subtests.test("wg ports sit inset from each end"):
             length, inset = 500, 20
@@ -76,9 +96,11 @@ class TestRf:
             for name in ("wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur"):
                 assert c.ports[name].pathlength == 0
 
-        for name, xs in (("default", get_rf_crosssection()),
-                         ("wide gap", get_rf_crosssection(width=60, gap=25, ground=80)),
-                         ("factory spec", _rf_wide)):
+        for name, xs in (
+            ("default", get_rf_crosssection()),
+            ("wide gap", get_rf_crosssection(width=60, gap=25, ground=80)),
+            ("factory spec", _rf_wide),
+        ):
             with subtests.test(f"the wg ports sit mid-gap in the drawn metal of a {name} trace"):
                 c = coplanar_waveguide(length=1000, cross_section=xs)
                 # x = 0 falls in the space between two loading fingers
@@ -91,7 +113,8 @@ class TestRf:
             (_, g_lo), (s_lo, s_hi), (g_hi, _) = column(_metal(c), 25.0)
             assert (s_hi + g_hi) / 2 == pytest.approx(c.ports["wg2"].center[1], abs=1e-3)
             assert g_hi - s_hi == pytest.approx(
-                coplanar_segmented_electrode().settings["segment_gap"], abs=1e-3)
+                coplanar_segmented_electrode().settings["segment_gap"], abs=1e-3
+            )
 
         with subtests.test("loading fingers follow the caller's cross-section"):
             gap = 30
@@ -101,7 +124,8 @@ class TestRf:
             assert fingers and all(f.settings["gap"] == pytest.approx(gap) for f in fingers)
             # the fingers must still bridge the trace edge to the ground plane
             assert fingers[0].dbbox().top == pytest.approx(
-                xs.sections[1].offset - xs.sections[1].width / 2)
+                xs.sections[1].offset - xs.sections[1].width / 2
+            )
 
         with subtests.test("loading fingers are placed on their own segment_pitch"):
             pitch = coplanar_segmented_electrode().settings["segment_pitch"]
@@ -116,13 +140,16 @@ class TestRf:
             assert_has_ports(coplanar_pads(), "rf1")
 
         with subtests.test("unrecognized style raises"):
-            with pytest.raises(ValueError):
-                coplanar_pads(style="nonsense")
+            for style in ("nonsense", "roundsquare"):
+                with pytest.raises(ValueError, match="exactly one of"):
+                    coplanar_pads(style=style)
 
-        for name, xs in (("default", get_rf_crosssection()),
-                         ("wide signal", get_rf_crosssection(width=100, gap=10)),
-                         ("narrow gap", get_rf_crosssection(width=10, gap=5)),
-                         ("wide", _rf_wide)):
+        for name, xs in (
+            ("default", get_rf_crosssection()),
+            ("wide signal", get_rf_crosssection(width=100, gap=10)),
+            ("narrow gap", get_rf_crosssection(width=10, gap=5)),
+            ("wide", _rf_wide),
+        ):
             for style in ("round", "square", "square_backconnect"):
                 with subtests.test(f"{style} pads keep signal and grounds apart on a {name} trace"):
                     c = coplanar_pads(cross_section=xs, style=style)
@@ -140,16 +167,23 @@ class TestRf:
                 assert (box.right * 1e-3 > length / 2 + 1) == (1 in sides), sides
                 assert box.left * 1e-3 <= -length / 2 and box.right * 1e-3 >= length / 2, sides
 
-        for name, xs in (("default", get_rf_crosssection()),
-                         ("wide signal", get_rf_crosssection(width=100, gap=10)),
-                         ("narrow", get_rf_crosssection(width=10, gap=5, ground=60))):
+        for name, xs in (
+            ("default", get_rf_crosssection()),
+            ("wide signal", get_rf_crosssection(width=100, gap=10)),
+            ("narrow", get_rf_crosssection(width=10, gap=5, ground=60)),
+        ):
             offset = xs.sections[1].offset
             for style in ("square", "square_backconnect", "round"):
                 for sides in ([-1], [1], [-1, 1]):
-                    with subtests.test(f"{style} pads on sides {sides} keep signal off ground "
-                                       f"on a {name} trace"):
-                        c = coplanar(length=2000, sides=sides, cross_section=xs,
-                                     pad_spec=partial(coplanar_pads, style=style))
+                    with subtests.test(
+                        f"{style} pads on sides {sides} keep signal off ground on a {name} trace"
+                    ):
+                        c = coplanar(
+                            length=2000,
+                            sides=sides,
+                            cross_section=xs,
+                            pad_spec=partial(coplanar_pads, style=style),
+                        )
                         metal = _metal(c)
                         signal = net_at(metal, 0, 0)
                         upper, lower = net_at(metal, 0, offset), net_at(metal, 0, -offset)

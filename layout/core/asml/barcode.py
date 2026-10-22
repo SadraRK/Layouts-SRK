@@ -4,6 +4,7 @@ ASML reticle Alpha-39 (Code 39) barcode generator for DUV lithography.
 Translated from asml_barcode_gen_klayout.py (Tristan Rocheleau, 2023-02-15).
 Dimensions match the ASML300 manual specification.
 """
+
 from __future__ import annotations
 
 import warnings
@@ -14,13 +15,13 @@ from gdsfactory.typings import LayerSpec
 from layout.core.text import text
 
 # Barcode specs from ASML300 manual (micrometers)
-WB = 450.0     # wide bar width
-WS = 450.0     # wide space width
-NB = 200.0     # narrow bar width
-NS = 200.0     # narrow space width
-H = 5000.0     # character height
+WB = 450.0  # wide bar width
+WS = 450.0  # wide space width
+NB = 200.0  # narrow bar width
+NS = 200.0  # narrow space width
+H = 5000.0  # character height
 W_QZ2 = 8000.0  # quiet zone 2 width (leading)
-SPACE = 200.0   # inter-character gap
+SPACE = 200.0  # inter-character gap
 
 _BARCODES: dict[str, list[str]] = {
     "a": ["wb", "ns", "nb", "ns", "nb", "ws", "nb", "ns", "wb"],
@@ -86,7 +87,8 @@ def code39(label):
         dropped = sorted({ch for ch in label.lower() if ch not in _BARCODES})
         warnings.warn(
             f"code39: {dropped} not in the Code 39 set; encoding {encoded!r} "
-            f"instead of {label.upper()!r}")
+            f"instead of {label.upper()!r}"
+        )
     return encoded
 
 
@@ -111,11 +113,7 @@ def asml_barcode(
     b = gf.Component()
     label = code39(label).lower()
 
-    symbols = (
-        [_BARCODES["start"]] +
-        [_BARCODES[ch] for ch in label] +
-        [_BARCODES["start"]]
-    )
+    symbols = [_BARCODES["start"]] + [_BARCODES[ch] for ch in label] + [_BARCODES["start"]]
 
     x = W_QZ2
     for code in symbols:
@@ -138,4 +136,3 @@ def asml_barcode(
     b.add_ref(text(text=label, size=text_size, layer=layer)).move((text_x, text_y))
 
     return b
-

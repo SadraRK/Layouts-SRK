@@ -8,7 +8,6 @@ import os
 import sys
 from pathlib import Path
 
-
 # Allow this file to run directly from any working directory.
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
@@ -16,12 +15,11 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 import gdsfactory as gf
 
+from layout.core import GDS
+from layout.core.layers import Layers
 from layout.meanders import (
     interleaved_euler_meander_bundle,
 )
-from layout.core.layers import Layers
-from layout.core import GDS
-
 
 gf.gpdk.PDK.activate()
 
@@ -59,8 +57,7 @@ def build_component() -> gf.Component:
 
     if CUSTOM_WIDTHS is None:
         base_widths = tuple(
-            round(WIDTH_START + index * WIDTH_STEP, 12)
-            for index in range(N_MEANDERS)
+            round(WIDTH_START + index * WIDTH_STEP, 12) for index in range(N_MEANDERS)
         )
     else:
         if len(CUSTOM_WIDTHS) != N_MEANDERS:
@@ -77,10 +74,7 @@ def build_component() -> gf.Component:
     for set_index, length_group in enumerate(LENGTH_GROUPS):
         if any(length <= 0 for length in length_group):
             raise ValueError("all grouped lengths must be positive")
-        if any(
-            later < former
-            for former, later in zip(length_group, length_group[1:])
-        ):
+        if any(later < former for former, later in zip(length_group, length_group[1:])):
             raise ValueError("lengths within each group must be non-decreasing")
 
         row_index = set_index // SETS_PER_ROW
@@ -92,14 +86,10 @@ def build_component() -> gf.Component:
         # Repeat the width sweep once for every length in this set. The ten
         # resulting waveguides receive ten complementary radius levels, so
         # they remain nested without sharing or crossing a physical path.
-        expanded_widths = tuple(
-            width for _length in length_group for width in base_widths
-        )
+        expanded_widths = tuple(width for _length in length_group for width in base_widths)
         first_length = float(length_group[0])
         length_offsets = tuple(
-            float(length) - first_length
-            for length in length_group
-            for _width in base_widths
+            float(length) - first_length for length in length_group for _width in base_widths
         )
         device_stack = interleaved_euler_meander_bundle(
             target_length=first_length,
@@ -146,13 +136,9 @@ def build_component() -> gf.Component:
         if row_is_complete or final_set:
             y_cursor = row_ymax + SET_ROW_GAP
 
-    c.info["device_count"] = sum(
-        len(group) * len(base_widths) for group in LENGTH_GROUPS
-    )
+    c.info["device_count"] = sum(len(group) * len(base_widths) for group in LENGTH_GROUPS)
     c.info["set_count"] = len(LENGTH_GROUPS)
-    c.info["devices_per_set"] = [
-        len(group) * len(base_widths) for group in LENGTH_GROUPS
-    ]
+    c.info["devices_per_set"] = [len(group) * len(base_widths) for group in LENGTH_GROUPS]
     c.info["length_groups"] = [list(group) for group in LENGTH_GROUPS]
     c.info["widths"] = list(base_widths)
     c.info["set_grid_positions"] = set_grid_positions

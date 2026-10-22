@@ -1,4 +1,5 @@
-"""Tests for layout.core.text.
+"""
+Tests for layout.core.text.
 
 One test class for the module; one method per public function, with detailed
 sub-functionality expressed as subtests.
@@ -7,8 +8,8 @@ sub-functionality expressed as subtests.
 import itertools
 import string
 
-import pytest
 import gdsfactory as gf
+import pytest
 from kfactory import kdb
 from shapely.ops import unary_union
 
@@ -66,8 +67,11 @@ class TestText:
 
         with subtests.test("no two alphanumerics draw the same shape"):
             glyphs = {ch: unary_union(_polys(ch)) for ch in holes}
-            assert [(a, b) for a, b in itertools.combinations(glyphs, 2)
-                    if glyphs[a].symmetric_difference(glyphs[b]).area == 0] == []
+            assert [
+                (a, b)
+                for a, b in itertools.combinations(glyphs, 2)
+                if glyphs[a].symmetric_difference(glyphs[b]).area == 0
+            ] == []
 
         with subtests.test("unknown char returns empty list"):
             assert _polys("\x01") == []
@@ -81,7 +85,7 @@ class TestText:
             boxes = []
             for k in range(3):
                 y = 50 - 13.2 * k
-                band = kdb.Box(-10 ** 9, round((y - 0.1) / dbu), 10 ** 9, round((y + 10.1) / dbu))
+                band = kdb.Box(-(10**9), round((y - 0.1) / dbu), 10**9, round((y + 10.1) / dbu))
                 bb = (region & kdb.Region(band)).bbox()
                 boxes.append((bb.left * dbu, bb.right * dbu, bb.bottom * dbu, bb.top * dbu))
             return boxes
@@ -92,7 +96,8 @@ class TestText:
 
         with subtests.test("lines step down by the size plus two strokes"):
             assert [v for b in lines("left") for v in b[2:]] == pytest.approx(
-                [50, 60, 36.8, 46.8, 23.6, 33.6])
+                [50, 60, 36.8, 46.8, 23.6, 33.6]
+            )
 
         with subtests.test("each justify mode aligns every line on the anchor"):
             assert [b[0] for b in lines("left")] == pytest.approx([100] * 3)
@@ -106,8 +111,9 @@ class TestText:
         """Subscript/superscript via backtick LaTeX regions -- a feature of text()."""
         with subtests.test("bare underscore is literal"):
             c = text("a_b", size=10)
-            assert poly_count(c) == poly_count(text("a", size=10)) + poly_count(text("_", size=10)) \
-                + poly_count(text("b", size=10))
+            assert poly_count(c) == poly_count(text("a", size=10)) + poly_count(
+                text("_", size=10)
+            ) + poly_count(text("b", size=10))
 
         with subtests.test("dates and versions render literally"):
             for s in ("2022_11_30", "r3_1.v3"):
@@ -115,8 +121,9 @@ class TestText:
                 assert poly_count(c) > 0 and poly_count(c) >= s.count("_")
 
         with subtests.test("bare caret and braces literal"):
-            assert poly_count(text("x^2", size=10)) == \
-                poly_count(text("x", size=10)) + poly_count(text("^", size=10)) + poly_count(text("2", size=10))
+            assert poly_count(text("x^2", size=10)) == poly_count(text("x", size=10)) + poly_count(
+                text("^", size=10)
+            ) + poly_count(text("2", size=10))
             assert poly_count(text("{a}", size=10)) > poly_count(text("a", size=10))
 
         with subtests.test("subscript sits low"):
@@ -131,7 +138,8 @@ class TestText:
             full = text("ABCD", size=10).dbbox()
             bb = [text(s, size=10).dbbox() for s in ("`_{ABCD}`", "`^{ABCD}`")]
             assert [v for b in bb for v in (b.left, b.right, b.bottom, b.top)] == pytest.approx(
-                [0, full.right / 2, 0, 5, 0, full.right / 2, 5, 10])
+                [0, full.right / 2, 0, 5, 0, full.right / 2, 5, 10]
+            )
             right = text("A`_{BC}`", size=10, position=(100, 0), justify="right").dbbox().right
             assert right == pytest.approx(100)
 
@@ -142,13 +150,18 @@ class TestText:
 
         with subtests.test("multi-char span lowers the whole group"):
             c = text("`n_{eff}`", size=10)
-            assert poly_count(c) == poly_count(text("n", size=10)) + 3 * poly_count(text("e", size=10))
+            assert poly_count(c) == poly_count(text("n", size=10)) + 3 * poly_count(
+                text("e", size=10)
+            )
             assert text("`_{eff}`", size=10).dbbox().top <= 5.0 + 1e-6
 
         with subtests.test("toggle returns to literal"):
             c = text("a`_2`b", size=10)
-            expected = poly_count(text("a", size=10)) + poly_count(text("b", size=10)) \
+            expected = (
+                poly_count(text("a", size=10))
+                + poly_count(text("b", size=10))
                 + poly_count(text("`_2`", size=10))
+            )
             assert poly_count(c) == expected
 
         with subtests.test("superscript span builds and widens"):

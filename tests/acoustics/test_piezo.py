@@ -1,4 +1,5 @@
-"""Tests for :mod:`layout.acoustics.piezo`.
+"""
+Tests for :mod:`layout.acoustics.piezo`.
 
 Every assertion is measured off the drawn metal rather than off the arguments: the
 finger pitch and duty from a cut across the aperture, the aperture itself from the
@@ -7,13 +8,12 @@ metal merges into. A transducer whose combs are shorted, or whose aperture is a 
 longer than asked for, still has the right ports.
 """
 
-import numpy as np
-import pytest
 import gdsfactory as gf
+import pytest
 
-from layout.core.layers import Layers
 from layout.acoustics.piezo import idt_standard, saw_reflect_standard, spudt_idt
-from tests.helpers import assert_orientations, assert_has_ports, assert_valid_component
+from layout.core.layers import Layers
+from tests.helpers import assert_has_ports, assert_orientations, assert_valid_component
 
 kdb = gf.kdb
 
@@ -100,9 +100,9 @@ class TestIdtStandard:
     def test_length_is_the_acoustic_aperture(self, subtests):
         for length in (20.0, 40.0):
             for bus_gap in (1.0, 2.0, 5.0):
-                low, high = _combs(_merged(
-                    idt_standard(length=length, pitch=2, n_cell=4, bus_gap=bus_gap)
-                ))
+                low, high = _combs(
+                    _merged(idt_standard(length=length, pitch=2, n_cell=4, bus_gap=bus_gap))
+                )
                 # The two combs only face each other over the aperture.
                 overlap = low.bbox().top * 1e-3 - high.bbox().bottom * 1e-3
                 with subtests.test(length=length, bus_gap=bus_gap):
@@ -152,9 +152,7 @@ class TestSawReflectStandard:
 
     def test_the_reflector_keeps_the_finger_pitch_and_the_aperture(self, subtests):
         length, pitch, n_cell, duty, bus_w = 40.0, 2.0, 5, 0.5, 4.0
-        c = saw_reflect_standard(
-            length=length, pitch=pitch, n_cell=n_cell, duty=duty, bus_w=bus_w
-        )
+        c = saw_reflect_standard(length=length, pitch=pitch, n_cell=n_cell, duty=duty, bus_w=bus_w)
         box = c.dbbox()
 
         with subtests.test("the fingers span the aperture bus to bus"):
@@ -241,9 +239,7 @@ class TestSpudtIdt:
 
     def test_the_transducer_spans_a_whole_number_of_periods(self, subtests):
         length, period, n_cell, bus_w, bus_gap = 40.0, 4.0, 3, 2.0, 2.0
-        c = spudt_idt(
-            length=length, period=period, n_cell=n_cell, bus_w=bus_w, bus_gap=bus_gap
-        )
+        c = spudt_idt(length=length, period=period, n_cell=n_cell, bus_w=bus_w, bus_gap=bus_gap)
         box = c.dbbox()
 
         with subtests.test("the buslines set the extent, at one period per cell"):
@@ -261,7 +257,7 @@ class TestSpudtIdt:
 
 class TestTheDrawnLayerIsContained:
     """Everything an IDT draws must land on the layer it was handed; stray geometry on a
-    neighbouring mask level is invisible in a bbox check and fatal on a real reticle."""
+    neighboring mask level is invisible in a bbox check and fatal on a real reticle."""
 
     def test_the_requested_layer_is_the_only_one_drawn(self, subtests):
         component = idt_standard(length=50, pitch=4, n_cell=5, layer=Layers.metal2)
@@ -274,5 +270,6 @@ class TestTheDrawnLayerIsContained:
             assert len(drawn) == 1
         with subtests.test("and that layer carries the two combs"):
             region = kdb.Region(
-                component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.metal2))).merged()
+                component.kdb_cell.begin_shapes_rec(gf.get_layer(Layers.metal2))
+            ).merged()
             assert region.count() == 2

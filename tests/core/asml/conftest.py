@@ -1,4 +1,5 @@
-"""Reticles the ASML read-back and wafer tests share.
+"""
+Reticles the ASML read-back and wafer tests share.
 
 Both fixtures are session-scoped: every cell name in a reticle is derived from
 the patch name, so building the same reticle twice would collide in the layout.
@@ -11,9 +12,11 @@ from layout.core.asml import Patch, Reticle
 from layout.core.layers import Layers
 
 #: (name, layer, geometry) of each patch in the fixtures, on the 500 um reticle grid.
-PATCHES = [("ALPHA", Layers.wg, (10000.0, 3500.0)),
-           ("BETA", Layers.metal1, (2000.0, 2000.0)),
-           ("GAMMA", Layers.wg, (2000.0, 2000.0))]
+PATCHES = [
+    ("ALPHA", Layers.wg, (10000.0, 3500.0)),
+    ("BETA", Layers.metal1, (2000.0, 2000.0)),
+    ("GAMMA", Layers.wg, (2000.0, 2000.0)),
+]
 
 SHIFTS = [(0.0, 5000.0), (-8000.0, -6000.0), (8000.0, -6000.0)]
 
@@ -41,7 +44,14 @@ def mask(tmp_path_factory):
 @pytest.fixture(scope="session")
 def reticle():
     """The same three patches, built directly so no GDS has to be read."""
-    patches = [Patch(name=name, layer=lay.name, size=size, shift=shift,
-                     cell=device(f"asml_reticle_{name}", size, lay))
-               for (name, lay, size), shift in zip(PATCHES, SHIFTS)]
+    patches = [
+        Patch(
+            name=name,
+            layer=lay.name,
+            size=size,
+            shift=shift,
+            cell=device(f"asml_reticle_{name}", size, lay),
+        )
+        for (name, lay, size), shift in zip(PATCHES, SHIFTS)
+    ]
     return Reticle("asmltest", patches)

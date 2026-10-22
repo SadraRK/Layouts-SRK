@@ -34,7 +34,7 @@ Supports the following 'methods' of connection (which sometimes fall back to eac
 import gdsfactory as gf
 from layout.core.routing import connect
 
-gf.gpdk.PDK.activate()   # gdsfactory resolves layers through the active PDK
+gf.gpdk.PDK.activate()  # gdsfactory resolves layers through the active PDK
 
 c = gf.Component()
 
@@ -89,23 +89,23 @@ Reticle.write_gds(patterns, "gds/2608_harq_duv.gds", name="2608_harq")
 
 # ... and stepping it, from the plate on disk.
 reticle = Reticle.from_gds("gds/2608_harq_duv.gds")
-print(reticle)              # every patch, with its layer, size and place on the plate
-reticle.plot()              # See the reticle
+print(reticle)  # every patch, with its layer, size and place on the plate
+reticle.plot()  # See the reticle
 
-wafer = Wafer(reticle)                        # sizes in um, as everywhere else
+wafer = Wafer(reticle)  # sizes in um, as everywhere else
 
-wafer.place("WG", [(0, 0), (22000, 0)])       # positions in um
-wafer.place("YFA", sites)                     # many positions
+wafer.place("WG", [(0, 0), (22000, 0)])  # positions in um
+wafer.place("YFA", sites)  # many positions
 
 # Dose and focus ride on the image, so a setting per site is a call per site.
 for site, focus in zip(sites, focuses):
-    wafer.place("WG", site, focus=focus)      # ... which is a focus-exposure matrix
+    wafer.place("WG", site, focus=focus)  # ... which is a focus-exposure matrix
 
-wafer.plot()                                  # colored by layer, faded by dose within it
-wafer.plot(layer="wg")                        # ... or one layer at a time; drawn like the
-                                              #     reticle, so the two read side by side
-wafer.write_gds("gds/2608_harq_wafer.gds")    # a subcell per layer, plus wafer and clearance
-wafer.export("gds/2608_harq_wafer.txt")       # one job per layer: _WG.txt, _METAL1.txt, ...
+wafer.plot()  # colored by layer, faded by dose within it
+wafer.plot(layer="wg")  # ... or one layer at a time; drawn like the
+#     reticle, so the two read side by side
+wafer.write_gds("gds/2608_harq_wafer.gds")  # a subcell per layer, plus wafer and clearance
+wafer.export("gds/2608_harq_wafer.txt")  # one job per layer: _WG.txt, _METAL1.txt, ...
 ```
 
 # Installation

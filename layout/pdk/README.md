@@ -12,7 +12,7 @@ Everything here is a file, and a folder is a **technology** if it holds a `tech.
 import gdsfactory as gf
 from layout import pdk
 
-print(pdk.list_pdks())                  # every technology on disk
+print(pdk.list_pdks())  # every technology on disk
 
 c = gf.Component()
 gc = pdk.load_component("ln400/etch300/cladAir", "gc_1550nm_invdes_f200_bw100")
@@ -32,7 +32,7 @@ An element can be loaded with a process bias already applied, for a dose or etch
 
 ```python
 nominal = pdk.load_component("ln600/etch300/cladSiO2", "dc_1550nm_magic_f547_TE")
-fatter  = pdk.load_component("ln600/etch300/cladSiO2", "dc_1550nm_magic_f547_TE", bias_width=0.05)
+fatter = pdk.load_component("ln600/etch300/cladSiO2", "dc_1550nm_magic_f547_TE", bias_width=0.05)
 ```
 
 The bias is part of the element's identity -- each distinct set of options gets its own cell, so a second bias is never served the first one's geometry -- and any option the element's own kind does not take is an error, whatever its value. A zero bias is the renderer's own default, so it names the unbiased cell rather than a second copy of it.
@@ -45,9 +45,9 @@ The bias is part of the element's identity -- each distinct set of options gets 
 For a device the algebra is the one `layout.devices.couplers.directional_coupler` uses, so an imported coupler and a hand-built one bias identically:
 
 ```python
-width = w + bias_width          # an under-etch: more metal, at a fixed pitch
-gap   = g + bias_spacing - bias_width
-pitch = p + bias_spacing        # bias_width does not move it
+width = w + bias_width  # an under-etch: more metal, at a fixed pitch
+gap = g + bias_spacing - bias_width
+pitch = p + bias_spacing  # bias_width does not move it
 ```
 
 `bias_width` needs a waveguide to widen, so the loader recovers each arm's centerline from its ribbon polygon and validates the result against the element's own ports. An element whose polygons are not ribbons anchored on its ports -- a tapered fiber coupler, whose ports do not lie on its outline -- is refused rather than biased approximately. `bias_spacing` additionally needs two or more arms to separate, so on a single-arm element a non-zero value is an error.
@@ -63,9 +63,9 @@ Names are **generated, never hand-written**. These two functions are the contrac
 ```python
 from photonicspipeline.misc.files import pdk_technology, pdk_element
 
-tech = pdk_technology("ln", 0.6, cladding="SiO2", etch=0.3)   # 'ln600/etch300/cladSiO2'
+tech = pdk_technology("ln", 0.6, cladding="SiO2", etch=0.3)  # 'ln600/etch300/cladSiO2'
 stem = pdk_element("gc", 1.55, technique="invdes", min_feature=0.2, bandwidth=0.1)
-                                                              # 'gc_1550nm_invdes_f200_bw100'
+# 'gc_1550nm_invdes_f200_bw100'
 ```
 
 1. Choose or create the stack folder `<mat><thick>/[etch<n>/]clad<Clad>/` (or `taperedfiber/<mat><thick>/`) and give it a `tech.json`.

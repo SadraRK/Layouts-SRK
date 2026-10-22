@@ -15,11 +15,13 @@ Run from the repo root::
 
 Outputs land under ``<repo>/result`` (an untracked scratch directory).
 """
+
 import sys
 import warnings
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -28,14 +30,19 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 import gdsfactory as gf
+
 gf.gpdk.PDK.activate()
 
 import layout.core  # noqa: F401  (installs the routing methods on gf.Port)
 from layout.core.layers import Layers
 from tests.core.test_routing import (
-    routing_test_tile, routing_test_array, ROUTING_STRATEGIES,
-    count_outline_boxes, EXPECTED_FAIL_LAYER, UNEXPECTED_FAIL_LAYER,
     CROSSING_LAYER,
+    EXPECTED_FAIL_LAYER,
+    ROUTING_STRATEGIES,
+    UNEXPECTED_FAIL_LAYER,
+    count_outline_boxes,
+    routing_test_array,
+    routing_test_tile,
 )
 
 RESULT = REPO / "result"
@@ -46,17 +53,16 @@ FINE_ANGLES = tuple(np.arange(0.0, 360.0, 30.0))
 # (name, array kwargs) -- each exercises a different policy/regime.
 CONFIGS = [
     ("default", dict(separation=200.0)),
-    ("fine30", dict(separation=200.0, angles1=FINE_ANGLES, angles2=FINE_ANGLES,
-                    pitch=700.0)),
+    ("fine30", dict(separation=200.0, angles1=FINE_ANGLES, angles2=FINE_ANGLES, pitch=700.0)),
     ("tight_sep60", dict(separation=60.0)),
     ("radius250", dict(separation=200.0, routing_radius=250.0, pitch=1400.0)),
     ("width_taper", dict(separation=400.0, width1=0.5, width2=2.0, pitch=900.0)),
-    ("taper_curve", dict(separation=400.0, width1=0.5, width2=2.0,
-                         taper_length=None, pitch=900.0)),
-    ("bend_width", dict(separation=400.0, width=2.0, bend_width=0.8,
-                        taper_length=50.0, pitch=900.0)),
-    ("routing_width", dict(separation=600.0, width=0.5, routing_width=3.0,
-                           pitch=1000.0)),
+    ("taper_curve", dict(separation=400.0, width1=0.5, width2=2.0, taper_length=None, pitch=900.0)),
+    (
+        "bend_width",
+        dict(separation=400.0, width=2.0, bend_width=0.8, taper_length=50.0, pitch=900.0),
+    ),
+    ("routing_width", dict(separation=600.0, width=0.5, routing_width=3.0, pitch=1000.0)),
 ]
 
 # Close-up combos rendered per strategy at higher zoom.
@@ -71,8 +77,12 @@ CLOSEUPS = [
 
 
 def render(comp, path, w=2000, h=2000):
-    fig = comp.plot(return_fig=True, show_labels=False, show_ruler=True,
-                    pixel_buffer_options={"width": w, "height": h})
+    fig = comp.plot(
+        return_fig=True,
+        show_labels=False,
+        show_ruler=True,
+        pixel_buffer_options={"width": w, "height": h},
+    )
     fig.savefig(path)
     plt.close(fig)
 
@@ -80,8 +90,7 @@ def render(comp, path, w=2000, h=2000):
 def main():
     render_arrays = "--no-arrays" not in sys.argv
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
-    n_tiles_of = lambda kw: (len(kw.get("angles1", [0] * 8))
-                             * len(kw.get("angles2", [0] * 8)))
+    n_tiles_of = lambda kw: len(kw.get("angles1", [0] * 8)) * len(kw.get("angles2", [0] * 8))
 
     top = gf.Component(name="routing_stress_top")
     with open(RESULT / "array_summary.txt", "w") as summary:
@@ -97,9 +106,11 @@ def main():
                 n_unexp = count_outline_boxes(arr, UNEXPECTED_FAIL_LAYER)
                 n_cross = count_outline_boxes(arr, CROSSING_LAYER)
                 n = n_tiles_of(kw)
-                line = (f"{name:14s} {strategy:9s}: ok={n - n_exp - n_unexp:3d}/{n}"
-                        f"  expected_fail={n_exp:3d}  UNEXPECTED_fail={n_unexp:3d}"
-                        f"  self_crossing={n_cross:3d}")
+                line = (
+                    f"{name:14s} {strategy:9s}: ok={n - n_exp - n_unexp:3d}/{n}"
+                    f"  expected_fail={n_exp:3d}  UNEXPECTED_fail={n_unexp:3d}"
+                    f"  self_crossing={n_cross:3d}"
+                )
                 print(line)
                 summary.write(line + "\n")
                 summary.flush()
@@ -115,8 +126,9 @@ def main():
             rref = top.add_ref(row)
             bb = rref.dbbox()
             rref.move((-bb.left, y - bb.bottom))
-            lbl = top.add_ref(gf.components.text(
-                text=name, size=200.0, layer=Layers.label, justify="left"))
+            lbl = top.add_ref(
+                gf.components.text(text=name, size=200.0, layer=Layers.label, justify="left")
+            )
             lbl.move((0.0, y + (bb.top - bb.bottom) + 100.0))
             y += (bb.top - bb.bottom) + 800.0
             print(f"config {name} done")
@@ -130,8 +142,7 @@ def main():
         for cname, a1, a2 in CLOSEUPS:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                t = routing_test_tile(strategy=strategy, angle1=a1, angle2=a2,
-                                      separation=200.0)
+                t = routing_test_tile(strategy=strategy, angle1=a1, angle2=a2, separation=200.0)
             render(t, RENDER_DIR / f"tile_{strategy}_{cname}.png", w=1200, h=1200)
     print("closeups done")
 

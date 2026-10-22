@@ -24,23 +24,22 @@ from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
 
-
 # ---------------------------- User parameters -----------------------------
-STRUCTURE_LAYER = Layers.wg             # GDS 10/0
-OPEN_WINDOW_LAYER = Layers.grating      # GDS 12/0, positive-resist opening
-LABEL_LAYER = Layers.wg_doubleetch      # GDS 11/0
+STRUCTURE_LAYER = Layers.wg  # GDS 10/0
+OPEN_WINDOW_LAYER = Layers.grating  # GDS 12/0, positive-resist opening
+LABEL_LAYER = Layers.wg_doubleetch  # GDS 11/0
 
 # Full 360-degree sweep; 360 itself is omitted because it duplicates 0 degrees.
 DIRECTION_STEP_DEG = 10
 DIRECTIONS_DEG = tuple(range(0, 360, DIRECTION_STEP_DEG))
 
 HOLDING_SPOT_RADIUS = 10.0
-BEAM_LENGTH = 80.0                     # measured from circle edge
+BEAM_LENGTH = 80.0  # measured from circle edge
 BEAM_INNER_WIDTH = 0.8
 BEAM_OUTER_WIDTHS = (0.2, 0.3)
 BEAM_CIRCLE_OVERLAP = 0.5
 
-CLAMP_SLAB_SIZE = (30.0, 30.0)          # radial length, transverse width
+CLAMP_SLAB_SIZE = (30.0, 30.0)  # radial length, transverse width
 BEAM_SLAB_OVERLAP = 0.5
 
 OPEN_WINDOW_MARGIN = 3.0
@@ -62,9 +61,7 @@ def _copy_layer(source: gf.Component, source_layer, destination_layer):
     copied.add_ref(source)
     copied.flatten()
     source_tuple = tuple(source_layer)
-    copied.remove_layers(
-        [layer for layer in copied.layers if tuple(layer) != source_tuple]
-    )
+    copied.remove_layers([layer for layer in copied.layers if tuple(layer) != source_tuple])
     copied.remap_layers(
         {source_tuple: tuple(destination_layer)},
         recursive=False,
@@ -81,9 +78,7 @@ def radial_stress_pattern(
     if BEAM_LENGTH <= 0:
         raise ValueError("BEAM_LENGTH must be positive")
     if not 0 < beam_outer_width <= BEAM_INNER_WIDTH:
-        raise ValueError(
-            "Widths must satisfy 0 < beam_outer_width <= BEAM_INNER_WIDTH"
-        )
+        raise ValueError("Widths must satisfy 0 < beam_outer_width <= BEAM_INNER_WIDTH")
     if OPEN_WINDOW_MARGIN <= 0:
         raise ValueError("OPEN_WINDOW_MARGIN must be positive")
 

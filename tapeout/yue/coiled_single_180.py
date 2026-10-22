@@ -5,9 +5,8 @@ preserves the positional API of the former local implementation for older Yue sc
 """
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
-
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:

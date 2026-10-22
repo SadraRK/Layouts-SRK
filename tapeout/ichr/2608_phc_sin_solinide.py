@@ -1,33 +1,34 @@
-import numpy as np
+import os
+import sys
 from functools import partial
-import matplotlib.pyplot as plt
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'cavitypipeline')))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'cavitypipeline')))
+import numpy as np
 
-from layout.core import GDS
-from layout.core.qrcodes import add_coordinate_qrcode
-
-from layout.core.routing import route0, extend, route, bend_towards
-
-from layout.resonators.rings import ring_point
-from layout.coupling.grating import grating, grating_loopback
-from layout.core.text import text
-from layout.core.logos import get_harq
-
-from layout.resonators.phc import cavity_bank, edge_cavity, get_modified_cavity, cavity_resolution_test
-
-from cavitypipeline.cavity import Cavity #, Cavity_Tidy
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.append(
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "cavitypipeline"))
+)
+sys.path.append(
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "cavitypipeline"))
+)
 
 # from cavitypipeline.TAPEOUT_0326.cavities import Cavity #, Cavity_Tidy
 # from cavitypipeline.TAPEOUT_0326.mirrors import construct_mirrors, get_mirror_name, render_mirror
-
 import gdsfactory as gf
+from cavitypipeline.cavity import Cavity  # , Cavity_Tidy
+
+from layout.core import GDS
+from layout.core.logos import get_harq
+from layout.core.text import text
+from layout.resonators.phc import (
+    cavity_bank,
+    cavity_resolution_test,
+    edge_cavity,
+    get_modified_cavity,
+)
+
 gf.gpdk.PDK.activate()
 
-import tidy3d as td
 
 def n_pts_for(diameter, grid=0.001, n_min=8, n_max=128):
     """Vertices needed to render a circle of `diameter` on a `grid` write grid.
@@ -74,7 +75,7 @@ def get_cavity_res_test(holes, width, gaps, name="cavity_test", layer=(1, 0)):
     period_ = period - np.concatenate(([0], np.diff(period))) / 2
     x = np.cumsum(period_)
 
-    xx = x[::len(gaps1)]
+    xx = x[:: len(gaps1)]
 
     c = Cavity()
     c.beam_layout["positions"] = x
@@ -84,16 +85,14 @@ def get_cavity_res_test(holes, width, gaps, name="cavity_test", layer=(1, 0)):
     c.context["geometry"] = "ellipse"
 
     c.n_cells = {
-        "N_left_taper":   0,
-        "N_left_mirror":  0,
-        "N_defect":       len(x),
+        "N_left_taper": 0,
+        "N_left_mirror": 0,
+        "N_defect": len(x),
         "N_right_mirror": 0,
-        "N_right_taper":  0,
+        "N_right_taper": 0,
     }
 
-    return c.render_gdsfactory(
-        name=name, layer=layer, label_layer=(1, 1)
-    ), xx
+    return c.render_gdsfactory(name=name, layer=layer, label_layer=(1, 1)), xx
 
 
 if __name__ == "__main__":
@@ -120,34 +119,21 @@ if __name__ == "__main__":
                     get_modified_cavity,
                     class_name=design,
                 ),
-                edge_mapping_spec=partial(
-                    edge_cavity,
-                    waveguide_x=70
-                ),
+                edge_mapping_spec=partial(edge_cavity, waveguide_x=70),
                 layer=(2, 1),
-                center_markers=i==1,
+                center_markers=i == 1,
             )
-        ).rotate(90).move((50 + i*100, 140))
+        ).rotate(90).move((50 + i * 100, 140))
 
-    fin.add_ref(
-        cavity_resolution_test()
-    )
+    fin.add_ref(cavity_resolution_test())
 
     # Chip outline
-    fin.add_ref(
-        gf.components.rectangle(size=(300, 200), layer=(0,0))
-    ).move((0, 0))
-
+    fin.add_ref(gf.components.rectangle(size=(300, 200), layer=(0, 0))).move((0, 0))
 
     # Labels and logos
-    fin.add_ref(
-        get_harq(width=15, layer=(2, 1))
-    ).move((50, 50))
+    fin.add_ref(get_harq(width=15, layer=(2, 1))).move((50, 50))
 
-    fin.add_ref(
-        text(name, size=2, layer=(2, 1), justify="center")
-    ).move((50, 40))
+    fin.add_ref(text(name, size=2, layer=(2, 1), justify="center")).move((50, 40))
 
-
-    gf.kcl.dbu = 0.001    # 1 nm precision required by PDK
+    gf.kcl.dbu = 0.001  # 1 nm precision required by PDK
     fin.write_gds(fname)

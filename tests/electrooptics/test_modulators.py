@@ -1,11 +1,14 @@
-"""Tests for layout.electrooptics.modulators."""
+"""
+Tests for layout.electrooptics.modulators.
+"""
 
-from functools import partial
 import time
+from functools import partial
 
 import numpy as np
 import pytest
 import gdsfactory as gf
+import pytest
 from kfactory import kdb
 
 from layout.core.layers import Layers
@@ -13,8 +16,15 @@ from layout.devices.couplers import directional_coupler, y_junction
 from layout.devices.interferometers import mzi
 from layout.electrooptics.modulators import am, am_bent, am_cascaded, am_pm_pm, pm_pm, recycler
 from layout.electrooptics.rf import coplanar
-from tests.helpers import (assert_has_ports, assert_valid_component, clip, column, drawn_region,
-                           merged_region, mid_gap_offsets)
+from tests.helpers import (
+    assert_has_ports,
+    assert_valid_component,
+    clip,
+    column,
+    drawn_region,
+    merged_region,
+    mid_gap_offsets,
+)
 
 
 @gf.cell
@@ -31,7 +41,8 @@ def _unstamped_electrode(length=5e3):
 def _phantom_layers():
     """Number of anonymous (-1, -1) layers in the global layout."""
     return sum(
-        1 for i in gf.kcl.layout.layer_indexes()
+        1
+        for i in gf.kcl.layout.layer_indexes()
         if (li := gf.kcl.layout.get_info(i)).layer == -1 and li.datatype == -1
     )
 
@@ -167,7 +178,7 @@ class TestModulators:
             assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0, 0.0], abs=1e-3)
 
         with subtests.test("it keeps its guides off the metal between the pads"):
-            span = kdb.Region(kdb.Box(-length // 2 * 1000, -10**9, length // 2 * 1000, 10**9))
+            span = kdb.Region(kdb.Box(-length // 2 * 1000, -(10**9), length // 2 * 1000, 10**9))
             optical = merged_region(c, Layers.wg) + merged_region(c, Layers.ring)
             assert (optical & merged_region(c, Layers.metal1) & span).is_empty()
 
@@ -179,12 +190,14 @@ class TestModulators:
             assert len(xs) == 1 and west < xs[0] < west + 1500, xs
 
         with subtests.test("through path, loop free ends and drive ports"):
-            assert_has_ports(am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6",
-                             "rf1", "rf2", "rf3", "rf4")
+            assert_has_ports(
+                am_pm_pm(), "o1", "o2", "o3", "o4", "o5", "o6", "rf1", "rf2", "rf3", "rf4"
+            )
 
         with subtests.test("without the loop, only the through path and drives"):
-            assert_has_ports(am_pm_pm(coupler_spec2=None), "o1", "o2", "o4",
-                             "rf1", "rf2", "rf3", "rf4")
+            assert_has_ports(
+                am_pm_pm(coupler_spec2=None), "o1", "o2", "o4", "rf1", "rf2", "rf3", "rf4"
+            )
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
@@ -201,8 +214,7 @@ class TestModulators:
                 assert not any(i.cell.name.startswith("recycler") for i in am_pm_pm(**kw).insts)
 
         with subtests.test("both electrodes reference one cell"):
-            names = {i.cell.name for i in am_pm_pm().insts
-                     if i.cell.name.startswith("coplanar_")}
+            names = {i.cell.name for i in am_pm_pm().insts if i.cell.name.startswith("coplanar_")}
             assert len(names) == 1, names
 
         with subtests.test("an electrode that publishes no span raises"):
@@ -231,11 +243,16 @@ class TestModulators:
                 assert c.ports[name].pathlength == pytest.approx(arm)
 
         with subtests.test("larger unbalance length taller bbox"):
-            assert recycler(unbalance_length=3.5e3).dbbox().height() > recycler(unbalance_length=2.0e3).dbbox().height()
+            assert (
+                recycler(unbalance_length=3.5e3).dbbox().height()
+                > recycler(unbalance_length=2.0e3).dbbox().height()
+            )
 
         with subtests.test("pitch spaces the couplers"):
-            a, b = (recycler(pitch=p).ports["o3"].center[0] - recycler(pitch=p).ports["o1"].center[0]
-                    for p in (280, 300))
+            a, b = (
+                recycler(pitch=p).ports["o3"].center[0] - recycler(pitch=p).ports["o1"].center[0]
+                for p in (280, 300)
+            )
             assert b - a == pytest.approx(20)
 
         with subtests.test("unbalance_width sets the delay fold, not the coupler ports"):
@@ -309,7 +326,9 @@ class TestModulators:
                     assert rec.info["unbalance_length"] == pytest.approx(side*r)
 
     def test_recycler_performance(self, subtests):
-        with subtests.test("the loop's waveguides keep their 20 um pitch clear outside the couplers"):
+        with subtests.test(
+            "the loop's waveguides keep their 20 um pitch clear outside the couplers"
+        ):
             for kw in FOLDS:
                 side, kw = kw.get("side", 1), {k: v for k, v in kw.items() if k != "side"}
                 wg = merged_region(recycler(unbalance_length=side*8e3, **kw), Layers.wg)
@@ -345,7 +364,9 @@ class TestModulators:
                 c = pm_pm(coplanar_spec=partial(coplanar, length=6000, waveguide_width=width))
                 port = c.ports["o4"]
                 # o4 faces west onto its guide, so cut just east of the face.
-                spans = column(merged_region(c, Layers.wg) + merged_region(c, Layers.ring),
-                               port.center[0] + 0.05)
+                spans = column(
+                    merged_region(c, Layers.wg) + merged_region(c, Layers.ring),
+                    port.center[0] + 0.05,
+                )
                 near = min(spans, key=lambda s: abs(sum(s) / 2 - port.center[1]))
                 assert port.width == pytest.approx(near[1] - near[0], abs=2e-3), width

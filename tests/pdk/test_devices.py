@@ -1,4 +1,5 @@
-"""Tests for layout.pdk: rebuilding a stored device layout, litho-biased.
+"""
+Tests for layout.pdk: rebuilding a stored device layout, litho-biased.
 
 Payloads are inline dicts in the shape photonicspipeline writes, so the geometry is tested
 without file I/O -- the same reason test_gratings.py calls _focusing_grating_geometry directly.
@@ -26,13 +27,23 @@ def _payload(arms, width=0.7, **kw):
     ports = {}
     for i, (y, poly) in enumerate(zip(arms, polys)):
         x0, x1 = poly[:, 0].min(), poly[:, 0].max()
-        ports["o{}".format(2 * i + 1)] = {
-            "center": [x0, y], "width": width, "orientation": 180.0, "layer": "wg"}
-        ports["o{}".format(2 * i + 2)] = {
-            "center": [x1, y], "width": width, "orientation": 0.0, "layer": "wg"}
-    return {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device", "wavelength": 1.55},
-            "polygons": {"wg": {"vertices": verts.tolist(), "offsets": offsets.tolist()}},
-            "ports": ports}
+        ports[f"o{2 * i + 1}"] = {
+            "center": [x0, y],
+            "width": width,
+            "orientation": 180.0,
+            "layer": "wg",
+        }
+        ports[f"o{2 * i + 2}"] = {
+            "center": [x1, y],
+            "width": width,
+            "orientation": 0.0,
+            "layer": "wg",
+        }
+    return {
+        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device", "wavelength": 1.55},
+        "polygons": {"wg": {"vertices": verts.tolist(), "offsets": offsets.tolist()}},
+        "ports": ports,
+    }
 
 
 #: A symmetric coupler: two 0.7 um guides on a 1.35 um pitch, so the gap is 0.65 um.
@@ -48,16 +59,22 @@ def _measure(component, x=0.123):
     for polys in component.get_polygons().values():
         for poly in polys:
             pts = np.array([[p.x, p.y] for p in poly.each_point_hull()]) * gf.kcl.dbu
-            hits = [a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
-                    for a, b in zip(pts, np.roll(pts, -1, axis=0)) if (a[0] - x) * (b[0] - x) < 0]
+            hits = [
+                a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+                for a, b in zip(pts, np.roll(pts, -1, axis=0))
+                if (a[0] - x) * (b[0] - x) < 0
+            ]
             if len(hits) >= 2:
                 spans.append((min(hits), max(hits)))
     spans.sort()
     widths = [hi - lo for lo, hi in spans]
     if len(spans) != 2:
         return widths, None, None
-    return (widths, spans[1][0] - spans[0][1],
-            ((spans[1][0] + spans[1][1]) - (spans[0][0] + spans[0][1])) / 2)
+    return (
+        widths,
+        spans[1][0] - spans[0][1],
+        ((spans[1][0] + spans[1][1]) - (spans[0][0] + spans[0][1])) / 2,
+    )
 
 
 def test_unbiased_payload_is_drawn_verbatim():
@@ -73,9 +90,9 @@ def test_unbiased_payload_is_drawn_verbatim():
 def test_bias_width_fattens_the_guides_and_holds_the_pitch():
     pytest.importorskip("gdsfactory")
     widths, gap, pitch = _measure(pdk.render_device(COUPLER, bias_width=0.05))
-    assert widths == pytest.approx([0.75, 0.75])     # an under-etch: more metal
-    assert gap == pytest.approx(0.60)                # ...taken out of the gap
-    assert pitch == pytest.approx(1.35)              # ...at a fixed pitch
+    assert widths == pytest.approx([0.75, 0.75])  # an under-etch: more metal
+    assert gap == pytest.approx(0.60)  # ...taken out of the gap
+    assert pitch == pytest.approx(1.35)  # ...at a fixed pitch
 
 
 def test_bias_spacing_opens_the_pitch_and_holds_the_width(subtests):
@@ -103,8 +120,7 @@ def test_the_biases_compose_as_the_parametric_coupler_does():
         for bias_spacing in (-0.05, 0, 0.10):
             bias = dict(bias_width=bias_width, bias_spacing=bias_spacing)
             imported = _measure(pdk.render_device(COUPLER, **bias))
-            built = _measure(couplers.directional_coupler(
-                width=0.7, gap=0.65, length=40, **bias))
+            built = _measure(couplers.directional_coupler(width=0.7, gap=0.65, length=40, **bias))
             assert imported[0] == pytest.approx(built[0], abs=1e-6), bias
             assert imported[1] == pytest.approx(built[1], abs=1e-6), bias
             assert imported[2] == pytest.approx(built[2], abs=1e-6), bias
@@ -121,8 +137,8 @@ def test_ports_translate_with_their_arm():
     plain = {p.name: p.center for p in pdk.render_device(COUPLER).ports}
     moved = {p.name: p.center for p in pdk.render_device(COUPLER, bias_spacing=0.10).ports}
     for name, (x, y) in plain.items():
-        assert moved[name][0] == pytest.approx(x)                       # along the guide: fixed
-        assert moved[name][1] == pytest.approx(y + np.sign(y) * 0.05)   # across it: half of it
+        assert moved[name][0] == pytest.approx(x)  # along the guide: fixed
+        assert moved[name][1] == pytest.approx(y + np.sign(y) * 0.05)  # across it: half of it
     # A width bias moves nothing.
     widened = {p.name: p.center for p in pdk.render_device(COUPLER, bias_width=0.05).ports}
     for name, center in plain.items():
@@ -161,8 +177,9 @@ def test_a_rounded_port_width_still_resolves():
     cross-section; the guard against mis-paired edges must not read that as a mis-pairing."""
     pytest.importorskip("gdsfactory")
     payload = _payload([-0.675, 0.675], width=0.7003063784360822)
-    payload["ports"] = {name: dict(port, width=round(port["width"], 3))
-                        for name, port in payload["ports"].items()}
+    payload["ports"] = {
+        name: dict(port, width=round(port["width"], 3)) for name, port in payload["ports"].items()
+    }
     widths, _, _ = _measure(pdk.render_device(payload, bias_width=0.05))
     assert widths == pytest.approx([0.7503063784360822] * 2, abs=2e-3)
 
@@ -201,18 +218,25 @@ def test_polygon_that_is_not_a_ribbon_raises_and_names_the_element():
 
 
 #: pp's newer device format: design parameters instead of polygons.
-DESIGN = {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
-          "design": {"a": 0.5468099823658038, "gap": 0.7495900176341962,
-                     "L_c": 6.7868903573978505, "R": 40.0,
-                     "theta_deg": 60.0, "trench": 0.403, "Dn": 0.0225},
-          "ports": COUPLER["ports"]}
+DESIGN = {
+    "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
+    "design": {
+        "a": 0.5468099823658038,
+        "gap": 0.7495900176341962,
+        "L_c": 6.7868903573978505,
+        "R": 40.0,
+        "theta_deg": 60.0,
+        "trench": 0.403,
+        "Dn": 0.0225,
+    },
+    "ports": COUPLER["ports"],
+}
 
 
 def test_design_block_is_drawn_at_its_designed_cross_section(subtests, monkeypatch):
     pytest.importorskip("gdsfactory")
     with subtests.test("through the loader"):
-        widths, gap, _ = _measure(
-            pdk.render_device(DESIGN, element_name="dc_1550nm_magic_f547_TE"))
+        widths, gap, _ = _measure(pdk.render_device(DESIGN, element_name="dc_1550nm_magic_f547_TE"))
         # Snapped to the even-dbu grid a drawn width must sit on; the block is full precision.
         assert widths == pytest.approx([DESIGN["design"]["a"]] * 2, abs=0.002)
         assert gap == pytest.approx(DESIGN["design"]["gap"], abs=0.002)
@@ -230,9 +254,10 @@ def test_design_block_takes_the_same_biases():
     pytest.importorskip("gdsfactory")
     plain, gap, pitch = _measure(pdk.render_device(DESIGN))
     widths, biased_gap, biased_pitch = _measure(
-        pdk.render_device(DESIGN, bias_width=0.05, bias_spacing=0.05))
+        pdk.render_device(DESIGN, bias_width=0.05, bias_spacing=0.05)
+    )
     assert widths == pytest.approx([w + 0.05 for w in plain])
-    assert biased_gap == pytest.approx(gap)              # +0.05 -0.05
+    assert biased_gap == pytest.approx(gap)  # +0.05 -0.05
     assert biased_pitch == pytest.approx(pitch + 0.05)
 
 
@@ -257,16 +282,19 @@ def test_render_segments(subtests, monkeypatch):
 
     with subtests.test("the biases compose as the parametric coupler's do"):
         plain = _measure(pdk.render_segments(SEGMENTS), x=-7.5)
-        biased = _measure(pdk.render_segments(SEGMENTS, bias_width=0.05, bias_spacing=0.1),
-                          x=-7.5)
+        biased = _measure(pdk.render_segments(SEGMENTS, bias_width=0.05, bias_spacing=0.1), x=-7.5)
         assert biased[0] == pytest.approx([w + 0.05 for w in plain[0]])
         assert biased[1] == pytest.approx(plain[1] + 0.1 - 0.05)
         assert biased[2] == pytest.approx(plain[2] + 0.1)
 
     with subtests.test("ports follow the 2x2 corner contract at the end widths"):
         ports = {p.name: p for p in pdk.render_segments(SEGMENTS).ports}
-        for name, (sx, sy), width in (("o1", (-1, -1), 0.8), ("o2", (-1, 1), 1.0),
-                                      ("o3", (1, 1), 1.2), ("o4", (1, -1), 1.0)):
+        for name, (sx, sy), width in (
+            ("o1", (-1, -1), 0.8),
+            ("o2", (-1, 1), 1.0),
+            ("o3", (1, 1), 1.2),
+            ("o4", (1, -1), 1.0),
+        ):
             assert np.sign(ports[name].center) == pytest.approx([sx, sy]), name
             assert ports[name].width == pytest.approx(width), name
 
@@ -288,8 +316,10 @@ def test_render_segments(subtests, monkeypatch):
 
 def test_element_with_neither_polygons_nor_design_raises():
     """Drawing nothing is the worst failure a layout library can have; it must be loud."""
-    payload = {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
-               "ports": COUPLER["ports"]}
+    payload = {
+        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
+        "ports": COUPLER["ports"],
+    }
     for bias in ({}, {"bias_width": 0.05}):
         with pytest.raises(ValueError, match="nothing to draw"):
             pdk.render_device(payload, element_name="dc_1550nm_hollow", **bias)
@@ -301,20 +331,33 @@ def test_the_stored_offset_direction_is_preserved():
     otherwise zero bias would already move committed geometry."""
     pytest.importorskip("gdsfactory")
     width, tilt = 0.7, np.deg2rad(20.0)
-    half = np.array([np.sin(tilt), np.cos(tilt)]) * width / 2   # rotated, so |half| is width/2
+    half = np.array([np.sin(tilt), np.cos(tilt)]) * width / 2  # rotated, so |half| is width/2
     x = np.linspace(-10.0, 10.0, 9)
     centers = np.column_stack([x, np.zeros_like(x)])
     poly = np.vstack([centers + half, (centers - half)[::-1]])
-    payload = {"__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
-               "polygons": {"wg": {"vertices": poly.tolist(), "offsets": [0, len(poly)]}},
-               "ports": {"o1": {"center": centers[0].tolist(), "width": width,
-                                "orientation": 180.0, "layer": "wg"},
-                         "o2": {"center": centers[-1].tolist(), "width": width,
-                                "orientation": 0.0, "layer": "wg"}}}
+    payload = {
+        "__meta__": {"__schema__": "pp.pdk.element/1", "kind": "device"},
+        "polygons": {"wg": {"vertices": poly.tolist(), "offsets": [0, len(poly)]}},
+        "ports": {
+            "o1": {
+                "center": centers[0].tolist(),
+                "width": width,
+                "orientation": 180.0,
+                "layer": "wg",
+            },
+            "o2": {
+                "center": centers[-1].tolist(),
+                "width": width,
+                "orientation": 0.0,
+                "layer": "wg",
+            },
+        },
+    }
 
     biased = pdk.render_device(payload, bias_width=0.10)
-    drawn = np.array([[p.x, p.y] for p in
-                      next(iter(biased.get_polygons().values()))[0].each_point_hull()])
+    drawn = np.array(
+        [[p.x, p.y] for p in next(iter(biased.get_polygons().values()))[0].each_point_hull()]
+    )
     drawn = drawn * __import__("gdsfactory").kcl.dbu
     # The widened edge still lies along the stored tilt, not along the vertical. klayout
     # normalizes the winding, so compare the direction without caring which edge came first.

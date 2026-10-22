@@ -1,4 +1,6 @@
-"""Tests for layout.coupling.tapered."""
+"""
+Tests for layout.coupling.tapered.
+"""
 
 from functools import partial
 
@@ -6,17 +8,17 @@ import numpy as np
 import pytest
 from kfactory import kdb
 
+from layout.core.layers import Layers
 from layout.coupling.tapered import (
-    tapered_fiber_1550,
     tapered_fiber_3d,
     tapered_fiber_780,
+    tapered_fiber_1550,
     tapered_fiber_coupler,
     tapered_fiber_device,
     tapered_fiber_inout,
     tapered_fiber_linear,
     tapered_fiber_test,
 )
-from layout.core.layers import Layers
 from layout.devices.couplers import directional_coupler
 from tests.helpers import assert_has_ports, assert_valid_component
 
@@ -215,7 +217,9 @@ class TestTaperedFiberCoupler:
                 # Analytic arc: 30 deg of radius |bend_radius| off an east-facing port.
                 turn = np.radians(-bend_side * np.sign(bend_radius) * 30)
                 radius = abs(bend_radius)
-                arc = np.array([radius * np.sin(abs(turn)), np.sign(turn) * radius * (1 - np.cos(turn))])
+                arc = np.array(
+                    [radius * np.sin(abs(turn)), np.sign(turn) * radius * (1 - np.cos(turn))]
+                )
                 expected = start + arc + 20 * np.array([np.cos(turn), np.sin(turn)])
                 np.testing.assert_allclose(c.ports["o2"].center, expected, atol=0.01)
                 assert c.ports["o2"].orientation % 360 == pytest.approx(np.degrees(turn) % 360)
@@ -234,7 +238,8 @@ class TestTaperedFiberCoupler:
 
         with subtests.test("a larger radius throws the output further off axis"):
             offsets = [
-                abs(tapered_fiber_coupler(bend_radius=r).ports["o2"].center[1]) for r in (20, 40, 80)
+                abs(tapered_fiber_coupler(bend_radius=r).ports["o2"].center[1])
+                for r in (20, 40, 80)
             ]
             assert offsets[0] < offsets[1] < offsets[2]
 
@@ -329,9 +334,7 @@ class TestTaperedFiberCoupler:
                 tapered_fiber_1550.keywords["tapered_fiber_spec"],
             ):
                 windows = _round_windows(
-                    _region(
-                        tapered_fiber_coupler(tapered_fiber_spec=spec), Layers.wg_doubleetch
-                    )
+                    _region(tapered_fiber_coupler(tapered_fiber_spec=spec), Layers.wg_doubleetch)
                 )
                 tip = spec().ports["o2"].center[0]
                 offsets.append([bb.center().x - tip for bb in windows])
@@ -415,8 +418,12 @@ class TestTaperedFiberAssemblies:
         with subtests.test("spacing_y is the coupler-to-coupler separation"):
             heights = []
             for sp in (spacing, spacing + 400):
-                bb = _bbox(_region(tapered_fiber_test(
-                    tapered_fiber_spec=tapered_fiber_1550, spacing_y=sp), Layers.wg))
+                bb = _bbox(
+                    _region(
+                        tapered_fiber_test(tapered_fiber_spec=tapered_fiber_1550, spacing_y=sp),
+                        Layers.wg,
+                    )
+                )
                 heights.append(bb.top - bb.bottom)
             assert heights[1] - heights[0] == pytest.approx(400, abs=0.01)
 
@@ -425,17 +432,27 @@ class TestTaperedFiberAssemblies:
             assert (fiber ^ fiber.transformed(kdb.Trans(kdb.Trans.M0))).is_empty()
 
         with subtests.test("the couplers splay by tapered_fiber_angle"):
-            straight = _bbox(_region(tapered_fiber_test(
-                tapered_fiber_spec=tapered_fiber_1550, tapered_fiber_angle=0), Layers.wg))
-            splayed = _bbox(_region(tapered_fiber_test(
-                tapered_fiber_spec=tapered_fiber_1550, tapered_fiber_angle=20), Layers.wg))
+            straight = _bbox(
+                _region(
+                    tapered_fiber_test(
+                        tapered_fiber_spec=tapered_fiber_1550, tapered_fiber_angle=0
+                    ),
+                    Layers.wg,
+                )
+            )
+            splayed = _bbox(
+                _region(
+                    tapered_fiber_test(
+                        tapered_fiber_spec=tapered_fiber_1550, tapered_fiber_angle=20
+                    ),
+                    Layers.wg,
+                )
+            )
             assert splayed.top - splayed.bottom > straight.top - straight.bottom
 
     def test_tapered_fiber_inout(self, subtests):
         chip_length = 5e3
-        c = tapered_fiber_inout(
-            tapered_fiber_spec=tapered_fiber_1550, chip_length=chip_length
-        )
+        c = tapered_fiber_inout(tapered_fiber_spec=tapered_fiber_1550, chip_length=chip_length)
 
         with subtests.test("the two halves are exact 180 deg rotations of each other"):
             for lay in DRAWN_LAYERS:
@@ -457,10 +474,17 @@ class TestTaperedFiberAssemblies:
 
         with subtests.test("each edge coupler straddles +-chip_length/2, its facet 500 um out"):
             for length in (chip_length, chip_length + 3e3):
-                bb = _bbox(_region(tapered_fiber_inout(
-                    tapered_fiber_spec=tapered_fiber_1550, chip_length=length), Layers.wg))
+                bb = _bbox(
+                    _region(
+                        tapered_fiber_inout(
+                            tapered_fiber_spec=tapered_fiber_1550, chip_length=length
+                        ),
+                        Layers.wg,
+                    )
+                )
                 assert (bb.left, bb.right) == pytest.approx(
-                    (-length / 2 - 500, length / 2 + 500), abs=1e-3)
+                    (-length / 2 - 500, length / 2 + 500), abs=1e-3
+                )
 
     def test_tapered_fiber_device_wiring(self, subtests):
         chip_length = 21e3
@@ -479,10 +503,15 @@ class TestTaperedFiberAssemblies:
         with subtests.test("each edge coupler straddles +-chip_length/2, its facet 500 um out"):
             for length in (chip_length, chip_length + 4e3):
                 for spec1 in (None, tapered_fiber_1550):
-                    bb = _bbox(_region(tapered_fiber_device(
-                        chip_length=length, tapered_fiber_spec1=spec1), Layers.wg))
+                    bb = _bbox(
+                        _region(
+                            tapered_fiber_device(chip_length=length, tapered_fiber_spec1=spec1),
+                            Layers.wg,
+                        )
+                    )
                     assert (bb.left, bb.right) == pytest.approx(
-                        (-length / 2 - 500, length / 2 + 500), abs=1e-3), spec1
+                        (-length / 2 - 500, length / 2 + 500), abs=1e-3
+                    ), spec1
 
         def plain_and_spliced(taper_same_side):
             """The two-fiber composite, without and with a directional coupler spliced in."""
@@ -497,6 +526,7 @@ class TestTaperedFiberAssemblies:
             )
 
         with subtests.test("a device's spare ports get a facet each, one per side"):
+
             def facet_count(c, x):
                 """Separate guides crossing the cleave line at *x*.
 
@@ -504,16 +534,16 @@ class TestTaperedFiberAssemblies:
                 polygons that reach it: two guides joined anywhere else in the device
                 are one polygon but still two crossings.
                 """
-                strip = kdb.Region(
-                    kdb.Box(round(x / DBU) - 1, -BIG, round(x / DBU) + 1, BIG)
-                )
+                strip = kdb.Region(kdb.Box(round(x / DBU) - 1, -BIG, round(x / DBU) + 1, BIG))
                 return (_region(c, Layers.wg) & strip).merged().count()
 
             for taper_same_side in (False, True):
                 plain, with_device = plain_and_spliced(taper_same_side)
                 for x in (-chip_length / 2, chip_length / 2):
                     assert facet_count(with_device, x) == facet_count(plain, x) + 1, (
-                        taper_same_side, x)
+                        taper_same_side,
+                        x,
+                    )
                 # Those facets are the plain ones: nothing is pushed further off the chip.
                 edges = _bbox(_region(with_device, Layers.wg))
                 bare = _bbox(_region(tapered_fiber_device(chip_length=chip_length), Layers.wg))
@@ -521,21 +551,28 @@ class TestTaperedFiberAssemblies:
                 assert edges.right == pytest.approx(bare.right)
 
         with subtests.test("the device's routes close no loops: it adds only its own holes"):
+
             def holes(c):
                 return sum(p.holes() for p in _pieces(_region(c, Layers.wg)))
 
             for taper_same_side in (False, True):
                 plain, with_device = plain_and_spliced(taper_same_side)
                 assert holes(with_device) == holes(plain) + holes(directional_coupler()), (
-                    taper_same_side)
+                    taper_same_side
+                )
 
         def same_side_fibers(taper_same_side):
             """Drawn fiber-footprint bounds with fiber 1 parked beside fiber 2."""
-            return _bbox(_region(tapered_fiber_device(
-                chip_length=chip_length,
-                tapered_fiber_spec1=tapered_fiber_1550,
-                taper_same_side=taper_same_side,
-            ), Layers.fiber))
+            return _bbox(
+                _region(
+                    tapered_fiber_device(
+                        chip_length=chip_length,
+                        tapered_fiber_spec1=tapered_fiber_1550,
+                        taper_same_side=taper_same_side,
+                    ),
+                    Layers.fiber,
+                )
+            )
 
         with subtests.test("taper_same_side lifts fiber 1 by the value given"):
             near, far = same_side_fibers(300), same_side_fibers(500)
@@ -543,9 +580,7 @@ class TestTaperedFiberAssemblies:
             assert far.bottom == pytest.approx(near.bottom, abs=0.01)
 
         with subtests.test("taper_same_side=True means 300"):
-            assert same_side_fibers(True).top == pytest.approx(
-                same_side_fibers(300).top, abs=0.01
-            )
+            assert same_side_fibers(True).top == pytest.approx(same_side_fibers(300).top, abs=0.01)
 
     def test_tapered_fiber_device_rejects_undrawable_arms(self, subtests):
         with subtests.test("a device needs both fibers to splice between"):

@@ -1,19 +1,16 @@
-import sys, os
+import os
+import sys
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import csv
-from functools import partial
 from pathlib import Path
-import numpy as np
 
-import tqdm
 import gdsfactory as gf
 
-from layout.core import GDS
-from layout.core.markers import calipermarker
-from layout.core.layers import Layers
-from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
 from layout.acoustics import piezo
+from layout.core import GDS
+from layout.core.asml import Reticle
+from layout.core.layers import Layers
 
 gf.gpdk.PDK.activate()
 
@@ -29,19 +26,20 @@ gf.gpdk.PDK.activate()
 DEVICES_CSV = Path(__file__).with_name("resonator_devices_combined.csv")
 STUB_LENGTH = 520
 
+
 def load_devices(path=DEVICES_CSV):
-    """Solver device table as a list of dicts, one per device; floats but for ``device``.
-    """
+    """Solver device table as a list of dicts, one per device; floats but for ``device``."""
     with open(path, newline="") as f:
-        devices = [{k: v if k == "device" else float(v) for k, v in row.items()}
-                   for row in csv.DictReader(f)]
+        devices = [
+            {k: v if k == "device" else float(v) for k, v in row.items()}
+            for row in csv.DictReader(f)
+        ]
 
     return devices
 
 
 def import_gds(path, prefix=None):
-    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with.
-    """
+    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with."""
     c = gf.import_gds(path)
 
     prefix = prefix or Path(path).stem.replace(".", "_")
@@ -53,20 +51,26 @@ def import_gds(path, prefix=None):
 
     return c
 
-def device_pairs(devices, ground_widths=(1., 15.)):
+
+def device_pairs(devices, ground_widths=(1.0, 15.0)):
     """The two ground-width variants of each (signal width, Qe) design, narrow first."""
     variants = {}
     for device in devices:
         key = (device["signal_width_nm"], device["Qe_target"])
         variants.setdefault(key, {})[device["ground_width_um"]] = device
 
-    return [tuple(v[g] for g in ground_widths)
-            for v in variants.values() if all(g in v for g in ground_widths)]
+    return [
+        tuple(v[g] for g in ground_widths)
+        for v in variants.values()
+        if all(g in v for g in ground_widths)
+    ]
 
 
 real = 1
-def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
-    gds_path=os.path.join(GDS, f"2608_harq_duv_{name}.gds")
+
+
+def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0, 0)):
+    gds_path = os.path.join(GDS, f"2608_harq_duv_{name}.gds")
     if real and not os.path.exists(gds_path):
         print(f"Could not find {gds_path}, please run the generating file.")
         real = False
@@ -104,7 +108,7 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0,0)):
 
 fin = gf.Component("BASE")
 
-# if True: 
+# if True:
 #     # Two columns
 #     PAIR_COLUMNS = 2
 #     PAIR_PITCH = (12000, 3500)
@@ -112,27 +116,25 @@ fin = gf.Component("BASE")
 
 #     devices = device_pairs(load_devices())#[-2:]
 #     pnc_pitch = [1, 5, 25]
-    
-    
-    # PnC patterns
-    # for i, p in enumerate(pnc_pitch):
-    #     row, column = divmod(11+i, PAIR_COLUMNS)
-    #     fin.add_ref(
-    #         get_harq_gds(name=f"PnC_P{p}", layer=Layers.wg_doubleetch, shrink=(1000, 0))
-    #     )
 
-    #     # Export file:
-    #     fin.write_gds(os.path.join(GDS, f"2608_harq_duv_P{p}_idt.gds"))
+
+# PnC patterns
+# for i, p in enumerate(pnc_pitch):
+#     row, column = divmod(11+i, PAIR_COLUMNS)
+#     fin.add_ref(
+#         get_harq_gds(name=f"PnC_P{p}", layer=Layers.wg_doubleetch, shrink=(1000, 0))
+#     )
+
+#     # Export file:
+#     fin.write_gds(os.path.join(GDS, f"2608_harq_duv_P{p}_idt.gds"))
 
 
 if True:
     # fin.add_ref(
     #     piezo.idt_standard()
     # )
-    fin.add_ref(
-            piezo.spudt_idt(length=29, period=2, n_cell=5)
-        )
-    
+    fin.add_ref(piezo.spudt_idt(length=29, period=2, n_cell=5))
+
     print("Writing")
     fin.write_gds(os.path.join(GDS, "2608_harq_duv_idt.gds"))
     print("Finished")

@@ -1,4 +1,5 @@
-"""Tests for :mod:`layout.acoustics.phononics`.
+"""
+Tests for :mod:`layout.acoustics.phononics`.
 
 The shield is an etch pattern: every drawn polygon is a *void* between two tethers, so
 the tethers themselves are the gaps in the drawn geometry. The assertions below measure
@@ -9,11 +10,10 @@ has the right ports.
 
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 
-from layout.core.layers import Layers
 from layout.acoustics.phononics import (
     get_phononic_tether_length,
     phononic_cap,
@@ -21,6 +21,7 @@ from layout.acoustics.phononics import (
     phononic_test,
     phononic_tether,
 )
+from layout.core.layers import Layers
 from tests.helpers import assert_valid_component, poly_count
 
 kdb = gf.kdb
@@ -251,14 +252,10 @@ class TestPhononicShieldAlongAPath:
         with subtests.test("and the bands are a tether deep either side of it"):
             inner = np.concatenate([r for r in radii if r.mean() < radius])
             outer = np.concatenate([r for r in radii if r.mean() > radius])
-            assert inner.min() == pytest.approx(
-                radius - slab_width / 2 - TETHER_LENGTH, abs=1e-2
-            )
+            assert inner.min() == pytest.approx(radius - slab_width / 2 - TETHER_LENGTH, abs=1e-2)
             assert inner.max() == pytest.approx(radius - slab_width / 2, abs=1e-2)
             assert outer.min() == pytest.approx(radius + slab_width / 2, abs=1e-2)
-            assert outer.max() == pytest.approx(
-                radius + slab_width / 2 + TETHER_LENGTH, abs=1e-2
-            )
+            assert outer.max() == pytest.approx(radius + slab_width / 2 + TETHER_LENGTH, abs=1e-2)
 
     def test_a_usable_radius_does_not_fragment_the_etch(self, subtests):
         # ``transducers`` bends the shield on a 100 um radius; tighten it far enough and the
@@ -295,9 +292,9 @@ class TestPhononicShieldContinuity:
         first, second, pitch = 12.5, 8.5, 1.0
         c = gf.Component()
         c.add_ref(phononic_shield(first, pitch=pitch, side="left"))
-        c.add_ref(
-            phononic_shield(gf.path.straight(length=second), pitch=pitch, side="left")
-        ).move((first, 0))
+        c.add_ref(phononic_shield(gf.path.straight(length=second), pitch=pitch, side="left")).move(
+            (first, 0)
+        )
 
         boxes = _boxes(_merged(c))
         n_first = int(np.floor(first / pitch))
