@@ -110,7 +110,7 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
         ).move((lower_right[0], lower_right[1] - 60))
     c.add_ref(
         gf.components.rectangle(
-            size=(200, 400),
+            size=(400, 200),
             centered=True,
             layer=(17, 0),
         )
