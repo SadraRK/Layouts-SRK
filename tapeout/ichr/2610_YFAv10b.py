@@ -375,9 +375,8 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
             coupler_spec2=partial(
                 recycler,
                 unbalance_length=unbalance_fsr(2 * f0 / 1e12, is_thz=True),
-                direction=1,
+                fold=1,
                 routing_width=routing_width,
-                side=1,
             ),
         )
     )  # , reverse=False))
@@ -385,26 +384,21 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
     # Pre-compression
     bent = []
     for f, y, fold in [(f0 / 2, pad_pitch * 1.5, 1), (f0 / 4, pad_pitch * 1, 2)]:
-        b = (
-            c.add_ref(
-                am_bent(
-                    coplanar_spec=partial(
-                        coplanar,
-                        length=1e4,
-                        sides=(1,),
-                    ),
-                    coupler_spec=partial(
-                        recycler,
-                        unbalance_length=unbalance_fsr(2 * f / 1e12, is_thz=True),
-                        direction=-1,
-                        routing_width=routing_width,
-                        side=-1,
-                        fold=fold,
-                        lead=400 * (fold > 1),
-                        cap_side=-1,
-                        swap_center=True,
-                    ),
-                )
+        b = c.add_ref(
+            am_bent(
+                coplanar_spec=partial(
+                    coplanar,
+                    length=1e4,
+                    sides=(1,),
+                ),
+                coupler_spec=partial(
+                    recycler,
+                    unbalance_length=-unbalance_fsr(2 * f / 1e12, is_thz=True),
+                    routing_width=routing_width,
+                    fold=-fold,
+                    lead=400 * (fold > 1),
+                    cap_side=-1,
+                ),
             )
             .mirror_y(y=0)
             .move((10000, y))

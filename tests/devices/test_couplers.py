@@ -132,6 +132,38 @@ class TestCouplers:
                     drawn_length(c, Layers.wg, 0.8) / 2, abs=0.02
                 ), port.name
 
+        with subtests.test("dy fans each straightened pair out to that separation"):
+            c = directional_coupler_straight(dy=60)
+            for upper, lower in (("ul", "ll"), ("ur", "lr")):
+                assert c.ports[upper].center[1] - c.ports[lower].center[1] == pytest.approx(
+                    60, abs=1e-3
+                )
+
+        with subtests.test("dy adds the fan-out straight at both ends of each guide"):
+            plain = directional_coupler_straight()
+            run = (30 - plain.ports["ur"].center[1]) / np.sin(np.deg2rad(10))
+            for port in c.ports:
+                assert port.pathlength == pytest.approx(
+                    plain.ports["ur"].pathlength + 2 * run, abs=0.01
+                ), port.name
+
+        with subtests.test("sides leaves the other face's ports as the coupler's"):
+            dc, c = directional_coupler(), directional_coupler_straight(dy=60, sides=(1,))
+            for name in ("ul", "ll", "o1", "o2"):
+                assert np.allclose(c.ports[name].center, dc.ports[name].center)
+                assert c.ports[name].orientation == pytest.approx(dc.ports[name].orientation)
+            assert c.ports["ur"].orientation % 360 == pytest.approx(0)
+
+        with subtests.test("a 1x2 fans its branches and keeps its numbering"):
+            c = directional_coupler_straight(y_junction, dy=60)
+            assert {p.name for p in c.ports} == {"o1", "o2", "o3", "ur", "lr"}
+            assert c.ports["o2"].center[1] - c.ports["o3"].center[1] == pytest.approx(60, abs=1e-3)
+            assert c.ports["o1"].pathlength == pytest.approx(c.ports["o2"].pathlength)
+
+        with subtests.test("a dy inside the fan-out raises"):
+            with pytest.raises(ValueError, match="dy"):
+                directional_coupler_straight(dy=1)
+
     def test_directional_coupler_rotated(self, subtests):
         dc = directional_coupler()
         c = directional_coupler_rotated()

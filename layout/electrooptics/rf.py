@@ -123,6 +123,7 @@ rf_default = get_rf_crosssection()
 def coplanar_waveguide(
     length,
     cross_section: CrossSectionSpec = rf_default,
+    segment_spec=coplanar_segmented_electrode,
     inset=20,
     waveguide_width=2,
 ):
@@ -161,11 +162,12 @@ def coplanar_waveguide(
     gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width / 2 - ground_width / 2)
     offset = width / 2 + gap / 2
 
-    segments = coplanar_segmented_electrode(width=width, gap=gap, layer=layer)
-    pitch = segments.settings["segment_pitch"]
+    if segment_spec is not None:
+        segments = segment_spec(width=width, gap=gap, layer=layer)
+        pitch = segments.settings["segment_pitch"]
 
-    for x in np.arange(pitch / 2, length - pitch / 2 + 0.01, pitch):
-        c.add_ref(segments).move((x - length / 2, 0))
+        for x in np.arange(pitch / 2, length - pitch / 2 + 0.01, pitch):
+            c.add_ref(segments).move((x - length / 2, 0))
 
     for x in [0, 1]:
         port = c.add_port(

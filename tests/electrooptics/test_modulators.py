@@ -5,13 +5,16 @@ Tests for layout.electrooptics.modulators.
 import time
 from functools import partial
 
+import numpy as np
+import pytest
 import gdsfactory as gf
 import pytest
 from kfactory import kdb
 
 from layout.core.layers import Layers
-from layout.devices.couplers import directional_coupler
-from layout.electrooptics.modulators import am_bent, am_pm_pm, pm_pm, recycler
+from layout.devices.couplers import directional_coupler, y_junction
+from layout.devices.interferometers import mzi
+from layout.electrooptics.modulators import am, am_bent, am_cascaded, am_pm_pm, pm_pm, recycler
 from layout.electrooptics.rf import coplanar
 from tests.helpers import (
     assert_has_ports,
@@ -49,6 +52,11 @@ def _um2(region):
     return region.area() / 1e6
 
 
+def _window(fold=0):
+    """x-span, in microns, of a recycler's couplers: the second sits at the origin when ``fold < 0``."""
+    return (-500, 200) if fold < 0 else (-200, 500)
+
+
 def _recycler_arms(unbalance_length, side=1, **kwargs):
     """Drawn length of the delay and short arms, in microns.
 
@@ -63,27 +71,103 @@ def _recycler_arms(unbalance_length, side=1, **kwargs):
     couplers = _um2(drawn_region(coupler, Layers.wg).merged())
 
     wg = drawn_region(
-        recycler(unbalance_length=unbalance_length, side=side, **kwargs), Layers.wg
+        recycler(unbalance_length=side * unbalance_length, **kwargs), Layers.wg
     ).merged()
     away = (-1e5, 0) if side > 0 else (0, 1e5)
-    short = (_um2(clip(wg, -200, 500, *away)) - couplers) / width
+    short = (_um2(clip(wg, *_window(kwargs.get("fold", 0)), *away)) - couplers) / width
     delay = (_um2(wg) - 2 * couplers) / width - short
     return delay, short
 
 
 # Every fold the recycler draws: straight out, or sideways in one and three passes
 # capped either way.
+# ``side`` is the sign the unbalance_length is passed with.
 FOLDS = [
-    dict(side=side, direction=direction, fold=fold, cap_side=cap)
+    dict(side=side, fold=fold, cap_side=cap)
     for side in (1, -1)
-    for direction in (-1, 0, 1)
-    for fold in ((1,) if direction == 0 else (1, 3))
-    for cap in ((1,) if direction == 0 else (1, -1))
-] + [dict(direction=1, fold=3, lead=200)]
+    for fold in (-3, -1, 0, 1, 3)
+    for cap in ((1,) if fold == 0 else (1, -1))
+] + [dict(fold=3, lead=200)]
 
 
 class TestModulators:
     """layout.electrooptics.modulators"""
+
+    def test_am(self, subtests):
+        length = 2000
+        cp = partial(coplanar, length=length)
+        cases = {
+            "2x2-2x2": (dict(), ("o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr")),
+            "1x2-1x2": (dict(coupler_spec=y_junction), ("o1", "o2")),
+            "1x2-2x2": (
+                dict(coupler_spec=y_junction, coupler_spec2=directional_coupler),
+                ("o1", "o2", "o3", "ur", "lr"),
+            ),
+            "2x2-1x2": (dict(coupler_spec2=y_junction), ("o1", "o2", "o3", "ll", "ul")),
+        }
+        for name, (kwargs, ports) in cases.items():
+            c = am(coplanar_spec=cp, **kwargs)
+            optical = {p.name for p in c.ports if p.port_type == "optical"}
+            with subtests.test("it publishes the mzi port set", couplers=name):
+                assert optical == set(ports)
+                assert_has_ports(c, "rf1", "rf2")
+
+            with subtests.test("it runs its arms down the middle of the gaps", couplers=name):
+                assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0, 0.0], abs=1e-3)
+
+            with subtests.test("it keeps its guides off the metal between the pads", couplers=name):
+                span = kdb.Region(kdb.Box(-length // 2 * 1000, -(10**9), length // 2 * 1000, 10**9))
+                guides = merged_region(c, Layers.wg) + merged_region(c, Layers.ring)
+                assert (guides & merged_region(c, Layers.metal1) & span).is_empty()
+
+            with subtests.test("each optical port leaves outward", couplers=name):
+                for p in c.ports:
+                    if p.port_type == "optical":
+                        assert np.cos(np.deg2rad(p.orientation)) * p.center[0] > 0, p.name
+
+    def test_am_cascaded(self, subtests):
+        cp = partial(coplanar, length=6000)
+        c = am_cascaded(coplanar_spec=cp, unbalance_length=(1e3, -2e3))
+        with subtests.test("each stage's arms differ by its unbalance, signed by the arm"):
+            (u1, l1), (u2, l2) = c.info["arm_lengths"]
+            assert u1 - l1 == pytest.approx(1e3, abs=1e-3)
+            assert u2 - l2 == pytest.approx(-2e3, abs=1e-3)
+
+        with subtests.test("the trombones leave the electrode on their own arm's side"):
+            box = c.dbbox()
+            assert box.top > 500 and box.bottom < -1000
+
+        with subtests.test("it runs its arms down the middle of the gaps in every stage"):
+            for x in (-1500.0, 1500.0):
+                assert mid_gap_offsets(c, x) == pytest.approx([0.0, 0.0], abs=1e-3)
+
+        with subtests.test("it publishes the mzi port set"):
+            assert_has_ports(c, "o1", "o2", "o3", "o4", "ll", "ul", "ur", "lr", "rf1", "rf2")
+            ys = am_cascaded(
+                coplanar_spec=cp, coupler_spec=[y_junction, directional_coupler, y_junction]
+            )
+            assert {p.name for p in ys.ports if p.port_type == "optical"} == {"o1", "o2"}
+
+        with subtests.test("an unbalanced 2x2 drops in at any position"):
+            tuned = partial(mzi, coupler_spec=directional_coupler, unbalance_length=20)
+            assert_valid_component(
+                am_cascaded(coplanar_spec=cp, coupler_spec=[tuned, directional_coupler, tuned])
+            )
+
+        with subtests.test("a coupler count off the stage count raises"):
+            with pytest.raises(ValueError, match="couplers"):
+                am_cascaded(coplanar_spec=cp, coupler_spec=[directional_coupler] * 2)
+
+        with subtests.test("a 1x2 between stages raises"):
+            with pytest.raises(ValueError, match="2x2"):
+                am_cascaded(
+                    coplanar_spec=cp,
+                    coupler_spec=[directional_coupler, y_junction, directional_coupler],
+                )
+
+        with subtests.test("an unbalance inside the trombone's bends raises"):
+            with pytest.raises(ValueError, match="trombone"):
+                am_cascaded(coplanar_spec=cp, unbalance_length=100)
 
     def test_am_bent(self, subtests):
         with subtests.test("building it registers no anonymous layer"):
@@ -134,7 +218,7 @@ class TestModulators:
         with subtests.test(
             "coupler_spec2 is the recycler, drawn at the device's pitch and arm width"
         ):
-            spec = partial(recycler, unbalance_length=3.5e3, direction=1)
+            spec = partial(recycler, unbalance_length=3.5e3, fold=1)
             recs = [
                 i.cell
                 for i in am_pm_pm(coupler_spec2=spec).insts
@@ -195,16 +279,16 @@ class TestModulators:
             assert c.ports["o1"].width == recycler().ports["o1"].width
             assert c.dbbox().width() >= recycler().dbbox().width()
 
-        with subtests.test("direction=1/-1 folds the delay east/west"):
-            west, out, east = (recycler(direction=d).dbbox() for d in (-1, 0, 1))
+        with subtests.test("fold=1/-1 folds the delay east/west"):
+            west, out, east = (recycler(fold=f).dbbox() for f in (-1, 0, 1))
             assert east.right > out.right + 500 and east.top < out.top
             assert west.left < out.left - 500 and west.top < out.top
 
-        with subtests.test("side=-1 mirrors the loop below the couplers"):
-            for direction in (-1, 0, 1):
+        with subtests.test("a negative unbalance_length mirrors the loop below the couplers"):
+            for fold in (-1, 0, 1):
                 up, down = (
-                    merged_region(recycler(direction=direction, side=side), Layers.wg)
-                    for side in (1, -1)
+                    merged_region(recycler(unbalance_length=u, fold=fold), Layers.wg)
+                    for u in (2.8e3, -2.8e3)
                 )
                 # Euler arcs snap to the grid a nanometer apart under mirroring.
                 assert (up.transformed(kdb.Trans.M0) ^ down).sized(-5).is_empty()
@@ -212,39 +296,34 @@ class TestModulators:
         with subtests.test("lead lengthens the first pass, pulling the later ones back"):
             # The first pass grows by lead while each of the fold passes gives up lead / fold.
             short, long_ = (
-                recycler(unbalance_length=8e3, direction=1, fold=3, lead=l).dbbox()
-                for l in (0, 200)
+                recycler(unbalance_length=8e3, fold=3, lead=l).dbbox() for l in (0, 200)
             )
             assert long_.right - short.right == pytest.approx(200 * (1 - 1 / 3), abs=1)
-            assert recycler(unbalance_length=8e3, direction=1, fold=3, lead=200).info[
+            assert recycler(unbalance_length=8e3, fold=3, lead=200).info[
                 "unbalance_length"
             ] == pytest.approx(8e3)
 
-        with subtests.test("swap_center puts the second coupler at the origin"):
-            a, b = recycler(), recycler(swap_center=True)
+        with subtests.test("a westward fold puts the second coupler at the origin"):
+            a, b = recycler(fold=1), recycler(fold=-1)
             for name in ("o1", "o2", "o3", "o4"):
                 assert b.ports[name].center[0] == pytest.approx(a.ports[name].center[0] - 300)
 
-        with subtests.test("an unknown direction, side, fold or cap_side raises"):
-            for kw in ({"direction": 2}, {"side": 0}, {"fold": 0}, {"fold": 1.5}, {"cap_side": 0}):
-                with pytest.raises(ValueError, match="direction"):
+        with subtests.test("an unknown fold or cap_side raises"):
+            for kw in ({"fold": 1.5}, {"cap_side": 0}):
+                with pytest.raises(ValueError, match="fold"):
                     recycler(**kw)
 
         with subtests.test("fold stacks the sideways delay into shorter passes"):
-            one, three = (
-                recycler(unbalance_length=8e3, direction=1, fold=f).dbbox() for f in (1, 3)
-            )
+            one, three = (recycler(unbalance_length=8e3, fold=f).dbbox() for f in (1, 3))
             assert three.width() < one.width() / 2 and three.height() > 2 * one.height()
 
-        with subtests.test("fold needs a sideways direction and room for its turns"):
-            with pytest.raises(ValueError, match="fold"):
-                recycler(direction=0, fold=2)
+        with subtests.test("a fold needs room for its turns"):
             with pytest.raises(ValueError, match="too short"):
-                recycler(unbalance_length=1e3, direction=1, fold=3)
+                recycler(unbalance_length=1e3, fold=3)
 
         with subtests.test("kwargs reach the router"):
             narrow, wide = (
-                _um2(drawn_region(recycler(direction=1, **kw), Layers.wg))
+                _um2(drawn_region(recycler(fold=1, **kw), Layers.wg))
                 for kw in ({}, {"routing_width": 2})
             )
             assert wide > narrow
@@ -269,25 +348,30 @@ class TestModulators:
                 for r in (6e3, 8e3):
                     delay, short = _recycler_arms(r, **kw)
                     assert delay - short == pytest.approx(r, abs=0.2)
-                    assert recycler(unbalance_length=r, **kw).info[
-                        "unbalance_length"
-                    ] == pytest.approx(r)
+                    side = kw.get("side", 1)
+                    rec = recycler(
+                        unbalance_length=side * r, **{k: v for k, v in kw.items() if k != "side"}
+                    )
+                    assert rec.info["unbalance_length"] == pytest.approx(side * r)
 
     def test_recycler_performance(self, subtests):
         with subtests.test(
             "the loop's waveguides keep their 20 um pitch clear outside the couplers"
         ):
             for kw in FOLDS:
-                wg = merged_region(recycler(unbalance_length=8e3, **kw), Layers.wg)
+                side, kw = kw.get("side", 1), {k: v for k, v in kw.items() if k != "side"}
+                wg = merged_region(recycler(unbalance_length=side * 8e3, **kw), Layers.wg)
                 # Outside the couplers' window, where the short arm and couplers sit.
-                loop = wg - kdb.Region(kdb.Box(*(int(v * 1000) for v in (-200, -30, 500, 30))))
+                x0, x1 = _window(kw.get("fold", 0))
+                loop = wg - kdb.Region(kdb.Box(*(int(v * 1000) for v in (x0, -30, x1, 30))))
                 # Edges of the 20 um pair sit 19.2 um apart; smoothing the arcs moves them up to 0.5 um.
                 assert loop.smoothed(500).space_check(18000).is_empty(), kw
 
         with subtests.test("each fold builds in well under a second"):
             for i, kw in enumerate(FOLDS):
+                side, kw = kw.get("side", 1), {k: v for k, v in kw.items() if k != "side"}
                 start = time.perf_counter()
-                recycler(unbalance_length=8e3 + 0.01 * i + 0.001, **kw)
+                recycler(unbalance_length=side * (8e3 + 0.01 * i + 0.001), **kw)
                 assert time.perf_counter() - start < 0.5, kw
 
     def test_pm_pm(self, subtests):

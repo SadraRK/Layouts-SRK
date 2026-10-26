@@ -261,6 +261,7 @@ def resonator(
     first_length=-250,
     radius=100,
     label="",
+    str_tether=None,
 ):
     """Meandered nanowire resonator hanging off a feedline stub.
 
@@ -297,6 +298,8 @@ def resonator(
         Meander turn radius, in microns.
     label : str
         Text written beside the part; empty skips it.
+    str_tether : str, optional
+        Text describing the phononic tether type.
 
     Returns
     -------
@@ -451,15 +454,15 @@ def resonator(
     c.info["length"] = drawn_length
 
     # Labeling
-
     text_x = -450
     text_height = 50
     text_shift = text_height / 2
     text_y = 100
 
-    tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
+    if str_tether is None:
+        tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
+        str_tether = f"p={tether_pitch:g}um"
 
-    str_tether = f"p={tether_pitch:g}um"
     str_wg = f"a={1000 * wg_width:.0f}nm"
     str_wire = f"w={1000 * wire_width:.0f}nm"
     str_length = f"l={int(np.round(drawn_length / 1000)):.0f}mm"
@@ -501,7 +504,7 @@ def resonator(
 @gf.cell
 def resonator_coupled(
     resonator_spec=resonator,
-    pad_spec=partial(coplanar_pads, width=350, length=500, gap=130),
+    pad_spec=partial(coplanar_pads, width=350, length=500, gap=130, style="square"),
 ):
     """Resonator with its feedline routed out to coplanar pads on ``ALP_PAD_PITCH``."""
     c = gf.Component()
