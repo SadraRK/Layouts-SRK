@@ -201,10 +201,9 @@ def test_device_element_rejects_an_option_it_does_not_take(tmp_lib):
 
 
 def _write_coupler_json(path, width=0.7, pitch=1.35):
-    """A two-arm ribbon coupler, numbered the way pp numbers a dc_* element.
+    """A two-arm ribbon coupler, numbered the way pp numbers a ``mux_*`` element.
 
-    pp puts o1/o3 on the *lower* guide and o2/o4 on the upper -- the transposition
-    ``couplers.coupler_element`` exists to undo.
+    pp puts o1/o3 on the *lower* guide and o2/o4 on the upper, which the loader renumbers.
     """
     polys, ports = [], {}
     x = np.linspace(-10.0, 10.0, 5)
@@ -276,30 +275,22 @@ def test_build_pdk_ignores_a_sidecar_json_beside_its_element(tmp_lib):
     assert "dc_1550nm_dump" in pdk.build_pdk(tmp_lib).cells  # a sidecar, registered by .h5
 
 
-def test_coupler_element_matches_the_library_port_convention(tmp_lib):
-    """pp numbers its east ports the other way round; an imported coupler must not cross arms."""
+def test_a_2x2_element_is_published_in_the_library_port_convention(tmp_lib):
+    """Renumbered by corner, aliased, and each port carrying its guide's drawn length."""
     pytest.importorskip("gdsfactory")
     from layout.devices import couplers
 
     _write_coupler_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_conv.json")
-    raw = ppl.load_element(tmp_lib, "dc_1550nm_conv")
-    assert raw.ports["o3"].center[1] < 0  # the file's own numbering: lower right
-
-    c = couplers.coupler_element(tmp_lib, "dc_1550nm_conv")
     reference = couplers.directional_coupler(width=0.7, gap=0.65, length=40)
-    for name in ("o1", "o2", "o3", "o4"):
-        got, want = c.ports[name].center, reference.ports[name].center
-        assert (got[0] > 0) == (want[0] > 0) and (got[1] > 0) == (want[1] > 0), name
-    assert {"ll", "ul", "ur", "lr"} <= {p.name for p in c.ports}  # what the consumers index
-
-
-def test_coupler_element_carries_the_bias_through(tmp_lib):
-    pytest.importorskip("gdsfactory")
-    from layout.devices import couplers
-
-    _write_coupler_json(pdk.LIBRARY / tmp_lib / "dc_1550nm_carry.json")
-    c = couplers.coupler_element(tmp_lib, "dc_1550nm_carry", bias_width=0.05)
-    assert c.ports["o1"].width == pytest.approx(0.75)
+    for kw in ({}, {"bias_width": 0.05, "bias_spacing": 0.1}):
+        c = ppl.load_element(tmp_lib, "dc_1550nm_conv", **kw)
+        for name in ("o1", "o2", "o3", "o4"):
+            got, want = c.ports[name].center, reference.ports[name].center
+            assert (got[0] > 0) == (want[0] > 0) and (got[1] > 0) == (want[1] > 0), (name, kw)
+        for corner, name in (("ll", "o1"), ("ul", "o2"), ("ur", "o3"), ("lr", "o4")):
+            assert tuple(c.ports[corner].center) == tuple(c.ports[name].center), (corner, kw)
+        for port in c.ports:
+            assert port.info["pathlength"] == pytest.approx(20.0, abs=1e-3), (port.name, kw)
 
 
 def test_bad_schema_raises(tmp_lib, subtests):

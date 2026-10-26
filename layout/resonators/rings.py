@@ -29,15 +29,15 @@ def ring_point(
         Ring radius, in microns.
     gap : float
         Ring-to-bus edge-to-edge gap, in microns.
-    bus_x_offset : float
-        Shift of the bus in x after it is placed, in microns, so that a guide routed back to
-        its ports lands at ``gap`` from the ring instead of the bus itself; the bus then sits
-        ``gap - bus_x_offset`` away, published as ``info["bus_separation"]``.
     bus_width : float
         Bus waveguide width, in microns.
     bus_length : float
         Length of the bus straight, in microns; also the pathlength stamped on
         ``o1``/``o2``.
+    bus_x_offset : float
+        Shift of the bus in x after it is placed, in microns, so that a guide routed back to
+        its ports lands at ``gap`` from the ring instead of the bus itself; the bus then sits
+        ``gap - bus_x_offset`` away, published as ``info["bus_separation"]``.
     metal : float
         Electrode over the ring, in microns: a positive value draws a single track of
         that width centered on the guide, a negative one a pair of ``metal_width``

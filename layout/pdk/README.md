@@ -54,7 +54,7 @@ pitch = p + bias_spacing  # bias_width does not move it
 
 ### Port numbering on an imported 2x2
 
-Every committed `dc_*` element numbers its east ports the library's way, `o3` upper right, and ships the `ll`/`ul`/`ur`/`lr` aliases; the `mux_*` elements are the ones that put `o1`/`o3` on the lower guide. `couplers.coupler_element` relabels by corner either way, so an imported coupler can stand in for `directional_coupler` as a `coupler_spec`.
+A stored 2x2 may number its east ports either way round: the committed `mux_*` elements put `o1`/`o3` on the lower guide. The loader renumbers every 2x2 by corner to the library's contract -- `o1`-`o4` counterclockwise from the lower left, aliased `ll`/`ul`/`ur`/`lr`, each port's `pathlength` the drawn length of its guide -- so a loaded coupler or mux stands in for `directional_coupler` as a `coupler_spec`.
 
 ## Adding a device
 
@@ -104,7 +104,7 @@ pdk/
 | `<stem>.gds` | optional | flattened GDS of the rendered element |
 | `<stem>.png` | optional, at most one | **one performance figure** for the device (efficiency / spectrum / field) -- the element's thumbnail, not a layout render |
 
-A stack-level `.json` may instead be a frozen layout-native component (schema `layout.pdk.component/1`) rather than a copy of an element. The two `.json` roles are told apart by schema, and a component never shares a stem with an element `.h5`. None is committed today: every `.json` in the library is currently an element copy or a `tech.json`.
+A stack-level `.json` may instead be a frozen layout-native component (schema `layout.pdk.component/1`) rather than a copy of an element. The two `.json` roles are told apart by schema, and a component never shares a stem with an element `.h5`.
 
 Campaign-wide artifacts -- multi-device summary plots, result CSVs -- do **not** belong in a stack folder; keep them with the design campaign.
 
@@ -125,7 +125,7 @@ Anything wavelength-dependent lives under a `wavelengths` map, keyed by the same
 
 `build_pdk` registers one `strip_<wl>` cross-section per entry, plus a plain `strip` when the stack defines exactly one -- otherwise routing that does not name `strip_<wl>` silently falls back to `gdsfactory`'s generic 0.5 um / R=10 um strip, which no stack here can fabricate.
 
-The element loader checks that an element's wavelength is one the stack declares. That check is **skipped entirely when a stack has no `wavelengths` map**, so a stack without one -- the `taperedfiber/*` stacks today -- accepts an element designed for any wavelength.
+The element loader checks that an element's wavelength is one the stack declares. That check is **skipped entirely when a stack has no `wavelengths` map**, so a stack without one accepts an element designed for any wavelength.
 
 ## Element filenames
 
@@ -145,7 +145,7 @@ Tokens read left-to-right from *what the device is* toward *how it was made*, an
 | `f<feature>` | minimum feature, as a **lower bound** | `f200` = 0.20 um: nothing in the device is narrower than 200 nm | the element has no min-feature knob (`dc`, `mux`) |
 | `pol` | polarization designed / guided | `TE` / `TM` / `TETM` | grating couplers (TE by design) |
 | `bw<band>` | design bandwidth | `bw100` = 0.10 um | `bw = 0` (single-frequency) |
-| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant) and `r<nm>` (a coupler's fan-out bend radius, on a variant of a plain build) are the only ones the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric; reuse before inventing | a plain build (`tolerance = none`) |
+| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant), `fabtol` (tolerant over the fabrication box its `tolerance_box` records), `adiabatic` (a mux built as an adiabatic coupler), `magic` (the trailing tag on analytic builds) and `r<nm>` (a coupler's fan-out bend radius, on a variant of a plain build) are the ones the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric; reuse before inventing | a plain build (`tolerance = none`) |
 
 Trailing qualifiers carry a device-specific descriptor and then a variant, in that order -- a coupler's splitting ratio then its bend style (`dc_1550nm_5050_compact`), a rotator's mode pair (`rot_1550nm_te0tm0`), a taper's robustness variant (`tf_1300nm_f200_TE_hmulti`). Only the last names a file that exists; the other two show the scheme.
 
@@ -161,4 +161,4 @@ This is a layout-native build from the designed cross-section, **not** a copy of
 
 A device that is not one coupling length -- an adiabatic coupler, a mode-evolution taper -- stores its cross-section *per segment* instead: `a` (mean or first rail width), `b` (the width asymmetry), a `gap` or `spacing`, and a per-segment length array `L`. Any cross-section knob may be a scalar (held along the device) or an array (walked); `differential_asymmetry`, `centered` and `oy` carry their photonicspipeline meanings. `layout.pdk.render_segments` draws it, and `render_device` picks it over `render_design` when `L` has more than one entry.
 
-This block does **not** have the coupler block's caveat. Its propagation axis is straight and every turn the device makes is already in the swept `gap`, so there is no bend for the library to substitute: the rebuild redraws the stored outline rather than restyling it, and `mux_780+1550nm_adiabatic` comes back to the stored bounding box and area. It is not identical, though. The outline is resampled, so a small XOR residue against the stored polygons remains; and `render_segments` numbers the east ports by this library's corner contract (`o3` upper right) while every stored `mux_*` puts `o1`/`o3` on the lower guide, which is the numbering `resonators.opos` assumes. Every committed segmented element ships polygons, so the loader never reaches this path today -- but a segmented mux stored without them would come out of `opos` with crossed arms. The outline is sampled at segment centers and stops there, which is photonicspipeline's `crop_ends`: a segment states its cross-section at its middle, so the half-segment past the first and last centers is not geometry the device claims.
+This block does **not** have the coupler block's caveat. Its propagation axis is straight and every turn the device makes is already in the swept `gap`, so there is no bend for the library to substitute: the rebuild redraws the stored outline rather than restyling it, and `mux_780+1550nm_adiabatic` comes back to the stored bounding box and area. It is not identical, though. The outline is resampled, so a small XOR residue against the stored polygons remains;. `render_segments` publishes the same 2x2 contract as the polygon path, aliases and `pathlength` included. Every committed segmented element ships polygons, so the loader does not reach this path today. The outline is sampled at segment centers and stops there, which is photonicspipeline's `crop_ends`: a segment states its cross-section at its middle, so the half-segment past the first and last centers is not geometry the device claims.

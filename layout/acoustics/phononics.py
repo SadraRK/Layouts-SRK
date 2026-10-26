@@ -10,6 +10,7 @@ is drawn on ``wg_doubleetch``.
 """
 
 import inspect
+import numbers
 
 import gdsfactory as gf
 import numpy as np
@@ -131,14 +132,12 @@ def phononic_shield(
 ):
     """Bands of phononic tethers either side of a path, suspending what runs between them.
 
-    ``path`` picks the geometry: a number tiles the unit cell along a straight run of
-    that length starting at the origin, a ``gf.Path`` extrudes the bands along it as a
-    ``ComponentAlongPath``, and ``None`` is a 100 micron straight.
-
     Parameters
     ----------
     path : float or gf.Path, optional
-        Straight length, in microns, or the curve to follow.
+        A number tiles the unit cell along a straight run of that length, in microns,
+        starting at the origin; a ``gf.Path`` extrudes the bands along it as a
+        ``ComponentAlongPath``; ``None`` is a 100 micron straight.
     pitch : float
         Tether-to-tether spacing along the path's centerline, in microns; opened out just
         enough that a whole number of tethers spans the run.
@@ -161,7 +160,7 @@ def phononic_shield(
     if path is None:
         path_is_linear = True
         path_length = 100
-    elif isinstance(path, (int, float)):
+    elif isinstance(path, numbers.Real):
         path_is_linear = True
         path_length = path
     else:
@@ -237,10 +236,19 @@ def phononic_cap(
 ):
     """Bracket closing off the end of a :func:`phononic_shield`.
 
-    A slab from ``inset`` to ``outset + offset`` across both tether bands, joined over
-    the ``slab_width`` between them by a spine from ``outset`` to ``outset + offset``,
-    so it caps the bands clear of whatever that opening suspends. A negative ``inset``
-    reaches back over the last tether and merges with the shield.
+    A slab across both tether bands, joined over the opening between them by a spine, so
+    it caps the bands clear of whatever that opening suspends.
+
+    Parameters
+    ----------
+    slab_width : float
+        Opening between the two tether bands, in microns.
+    inset : float
+        Inner edge of the slab, in microns; a negative value reaches back over the last
+        tether and merges with the shield.
+    outset, offset : float
+        The spine runs from ``outset`` to ``outset + offset``, in microns; the latter is
+        also the slab's outer edge.
 
     Warnings
     --------

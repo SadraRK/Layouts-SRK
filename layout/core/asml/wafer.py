@@ -140,7 +140,7 @@ class Wafer:
         return list(self._layers)
 
     def place(self, name, positions, layer=None, energy=None, focus=None):
-        """Expose the patch called *name* centered on every one of *positions*.
+        """Expose the patch called ``name`` centered on every one of ``positions``.
 
         Warns about the two ways an exposure goes quietly wrong: a position
         that hangs off the wafer, and one that lands on an exposure already
@@ -153,7 +153,7 @@ class Wafer:
             carry is warned about and skipped.
         positions : tuple(float, float) or iterable of them
             Where the patch's center lands on the wafer, in microns.
-        layer : str
+        layer : str, optional
             Process layer to expose on, and the job :meth:`export` writes it to.
             Defaults to the layer the patch was drawn on. Naming one explicitly
             puts a patch on a layer it was not drawn for -- an alignment marker
@@ -255,8 +255,15 @@ class Wafer:
 
         Parameters
         ----------
-        layer : str
+        ax : matplotlib.axes.Axes, optional
+            Axes to draw on; ``None`` opens a new figure.
+        layer : str, optional
             Show one layer only, as :meth:`place` spells it (``"metal1"``).
+
+        Raises
+        ------
+        ValueError
+            If nothing is placed on ``layer``.
         """
         import matplotlib.pyplot as plt
         from matplotlib.patches import Polygon, Rectangle
@@ -345,20 +352,28 @@ class Wafer:
         return _finish(ax, swatches, f"{self.name}{f' -- {layer}' if layer else ''}")
 
     def write_gds(self, filename):
-        """Write the rearrangement to *filename*."""
+        """Write the rearrangement to ``filename``."""
         self.component.write_gds(filename)
 
     def export(self, filename):
         """Write one ASML job per layer, for ``pas_recipe_import`` on the machine.
 
-        Each layer is a separate lithography step, so each gets its own file,
-        named for the layer it exposes: ``wafer.txt`` becomes ``wafer_WG.txt``
-        beside ``wafer_METAL1.txt``. Returns the paths written. The multi-layer
-        job they were split from is :attr:`job`, if one file is wanted instead.
+        Each layer is a separate lithography step, so each gets its own file. The
+        multi-layer job they were split from is :attr:`job`, if one file is wanted
+        instead. Every file is :attr:`job` with the other layers hidden, so the
+        stepping grid, the alignment marks and everything else set on it carry into
+        all of them. A layer added to the job directly gets a file of its own too.
 
-        Every file is :attr:`job` with the other layers hidden, so the stepping
-        grid, the alignment marks and everything else set on it carry into all
-        of them. A layer added to the job directly gets a file of its own too.
+        Parameters
+        ----------
+        filename : str or Path
+            Base path, suffixed with the layer each file exposes: ``wafer.txt``
+            becomes ``wafer_WG.txt`` beside ``wafer_METAL1.txt``.
+
+        Returns
+        -------
+        list of Path
+            The paths written.
         """
         filename = Path(filename)
 
@@ -389,11 +404,22 @@ class Wafer:
         return written
 
     def _cell(self, position):
-        """The stepping cell a wafer position exposes in, and its offset from that cell's
-        center, in microns.
+        """The stepping cell a wafer position exposes in, and its offset from that cell's center.
 
         In ASML's own arithmetic (``Cell.Wafer2Cell``) so that a position on a cell
         boundary lands in the same cell it would there.
+
+        Parameters
+        ----------
+        position : (float, float)
+            Wafer position, in microns.
+
+        Returns
+        -------
+        index : tuple of int
+            Column and row of the stepping cell.
+        offset : tuple of float
+            Offset of ``position`` from that cell's center, in microns.
         """
         pitch, matrix = self.job.Cell.get_CellSize(), self.job.Cell.get_MatrixShift()
         index = tuple(
@@ -411,7 +437,17 @@ class Wafer:
 
     @staticmethod
     def _boundary(radius, flat, points=721):
-        """Closed outline of a wafer of *radius*, cut by a flat *flat* below its center, in microns."""
+        """Outline of a wafer cut by its flat, as ``(points, 2)`` vertices in microns.
+
+        Parameters
+        ----------
+        radius : float
+            Wafer radius, in microns.
+        flat : float
+            How far below the center the flat runs, in microns.
+        points : int
+            Vertices along the arc; the flat is the edge closing its two ends.
+        """
         half = np.arccos(np.clip(flat / radius, -1, 1))
         turn = np.linspace(-np.pi / 2 + half, 3 * np.pi / 2 - half, points)
         return radius * np.column_stack([np.cos(turn), np.sin(turn)])
@@ -428,10 +464,17 @@ class Wafer:
         return job
 
     def _distribute(self, patch, position, layer, setting):
-        """Expose *patch* at *position* on *layer* of the job, defining the image it needs.
+        """Expose ``patch`` at ``position`` on ``layer`` of the job, defining the image it needs.
 
         The job carries dose and focus per image, so a second setting needs a
         second image, as does a second exposure of one patch in one cell.
+
+        Parameters
+        ----------
+        position : (float, float)
+            Wafer position of the patch center, in microns.
+        setting : (float, float)
+            Dose and focus of the exposure.
         """
         if layer not in self._layers:
             taken = ["0"] + [one.LayerID for one in self.job.LayerList]
@@ -472,12 +515,16 @@ class Wafer:
         image.distribute(cellCR=list(cell), shiftXY=self._mm(shift))
 
     def _collides(self, patch, position, layer, skip=None):
-        """The exposures already on *layer* whose image overlaps this one.
+        """The patches already exposed on ``layer`` whose image overlaps ``patch`` at ``position``.
 
         Abutting does not count, and neither does an exposure on another layer:
         layers print one at a time, so only same-layer images can collide.
-        ``skip`` is the index of the placement being asked about, for a caller
-        walking exposures that are already recorded.
+
+        Parameters
+        ----------
+        skip : int, optional
+            Index of the placement being asked about, for a caller walking
+            exposures that are already recorded.
         """
         return [
             other
@@ -492,7 +539,15 @@ class Wafer:
 
     @staticmethod
     def _identifier(name, allowed, taken=()):
-        """*name* as an ASML identifier: upper case, allowed characters only, short, unique."""
+        """``name`` as an ASML identifier: upper case, allowed characters only, short, unique.
+
+        Parameters
+        ----------
+        allowed : str
+            Characters kept; any other becomes ``_``.
+        taken : iterable of str
+            Identifiers already in use, which a numbered suffix avoids.
+        """
         base = "".join(c if c in allowed else "_" for c in str(name).upper())[:ID_LENGTH]
         identifier, count = base, 0
         while identifier in taken:

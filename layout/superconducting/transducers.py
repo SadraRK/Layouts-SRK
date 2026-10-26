@@ -83,25 +83,38 @@ def transducer(
 
     The tapers are the top and bottom arms of the same serpentine, each forced to
     exactly ``meander_length``, so the whole part is one meander wide.  The taper is
-    built at the wire's own cross-section (``wire_width``, ``ground_width``,
-    ``ground_gap``), so it butts straight onto the meander; its two waveguides thread
-    down the middle of the coplanar gaps, extruded along the gap centerline rather than
-    offset off the axis so they keep their width instead of shearing as the gap opens.
-    The shield follows the outside of the ground the whole way.
+    built at the wire's own cross section, so it butts straight onto the meander; its
+    two waveguides follow the centerlines of the coplanar gaps, keeping their width as
+    the gap opens. The shield follows the outside of the ground the whole way.
 
     Parameters
     ----------
+    wire_width, ground_width : float
+        Signal wire and ground trace widths, in microns, of the meander and of the narrow
+        end of each taper.
+    ground_gap : float
+        Opening between the grounds' inner edges, in microns.
+    wg_width : float
+        Width of each optical waveguide, in microns.
     taper_spec : callable
         Measured with :func:`klopfenstein_widths` to place the waveguides and the
         shield, so a spec that reshapes the taper has to be a
         :func:`klopfenstein_taper` partial for those to keep tracking it.
+    phononic_shield_spec, phononic_shield_bend_spec : callable
+        Shield along the rows and the taper arms, and around the turns.
     n_segments : int
         Number of meander rows; each one adds ``2 * radius`` of height at the same width.
+    meander_length : float
+        Length of each meander row, in microns, and the drawn length of each taper arm.
+    radius : float
+        Meander turn radius, in microns.
     end_radius : float
         Radius of the two turns onto the tapers, in microns, opened out from
         ``radius`` far enough for the pads to clear the meander.
     pad_gap : float
         Pulls the bond pads apart from their grounds at the far end, in microns.
+    label : str
+        Text written above the part; empty skips it.
 
     Returns
     -------

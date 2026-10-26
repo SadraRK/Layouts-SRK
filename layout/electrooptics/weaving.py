@@ -1,14 +1,13 @@
 """
-Woven modulator assemblies: Q-switches and composite
-test/trap structures built from the coplanar modulators in
-:mod:`layout.electrooptics.modulators`.
+Woven modulator assemblies: Q-switches and composite test and trap structures.
 
+Each is built from the coplanar modulators in :mod:`layout.electrooptics.modulators`.
 A woven assembly threads one optical path repeatedly through the same
 electrodes, so its two arms are followed by hand rather than routed, each
 drawn segment's length collected into a list as it is placed.
 :func:`q_switch` reports its round-trip total on ``component.info["length"]``,
 the same channel :func:`layout.resonators.racetracks.racetrack` and the routers
-report through; the others only log theirs.
+report through; :func:`pm_pm_trap` only logs its own.
 """
 
 from functools import partial
@@ -36,13 +35,25 @@ def q_switch(
 ):
     """Q-switch: a loop closed by two couplers, driven by one coplanar electrode.
 
-    Light entering ``o1`` circulates through both arms of a ``length``-long
-    coplanar phase modulator and leaves at ``o2``.  The two arms are traced by
-    hand so the loop's round-trip length can be reported on
-    ``c.info["length"]``: ``pl_common`` holds the segments both arms share,
-    ``pl_inside``/``pl_outside`` the segments unique to each, and the total is
-    the common path plus the mean of the two arms.  ``delay_angle`` sets the
-    turn of the inside return bends, which is what trims the arm imbalance.
+    Light entering ``o1`` circulates through both arms of the coplanar phase modulator
+    and leaves at ``o2``.  The two arms are traced by hand so the loop's round-trip
+    length -- the path both arms share plus the mean of the two arms -- can be reported.
+
+    Parameters
+    ----------
+    coupler_spec : callable
+        Coupler factory for both couplers, called with ``layer``.
+    coplanar_spec : callable
+        Electrode factory, called with ``length`` and pads on its west end only.
+    length : float
+        Electrode length, in microns.
+    delay_angle : float
+        Turn, in degrees, of the inside return bends, which trims the arm imbalance.
+
+    Returns
+    -------
+    gf.Component
+        Optical ports ``o1``/``o2``; the round-trip length in ``info["length"]``.
     """
     layer = Layers.wg
 
@@ -173,11 +184,26 @@ def am_bent_qswitch_test(
 ):
     """Test structure: a folded AM whose lower output feeds a Q-switch.
 
-    :func:`layout.electrooptics.modulators.am_bent` (mirrored so its ports face
-    east) routes its ``o1`` port down and west into ``o1`` on a :func:`q_switch`
-    one ``pad_pitch`` below.  ``o3`` is the input, on the AM's upper
-    coupler; ``o1`` sits on its lower one -- the recycling loop that
-    ``am_bent_spec`` defaults to -- and ``o2`` is the switched output.
+    The AM, mirrored so its ports face east, routes its ``o1`` port down and west into
+    the Q-switch's ``o1``.
+
+    Parameters
+    ----------
+    am_bent_spec : callable
+        Folded AM factory, called with ``coplanar_spec``; defaults to
+        :func:`layout.electrooptics.modulators.am_bent` on a recycling loop.
+    q_switch_spec : callable
+        Q-switch factory, called with no arguments.
+    coplanar_spec : callable
+        Electrode factory for the AM, called with its length and pads on both ends.
+    pad_pitch : float
+        Distance, in microns, by which the Q-switch sits below the AM.
+
+    Returns
+    -------
+    gf.Component
+        ``o3`` is the input, on the AM's upper coupler; ``o1`` sits on its lower one --
+        the recycling loop by default -- and ``o2`` is the switched output.
     """
     c = gf.Component()
 
@@ -214,14 +240,25 @@ def am_bent_qswitch_test(
 def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     """Trap drive assembly: a phase-modulator pair and an amplitude arm interfered.
 
-    A :func:`layout.electrooptics.modulators.pm_pm` sits at the origin and an
-    ``am_length``-long coplanar amplitude section one and a half ``pad_pitch``
-    above it; two ``coupler_spec`` couplers close them into one interferometer,
-    entered at ``o1`` and left at ``o2``, with ``bypass`` marking the loop.  Each arm of the upper coupler
-    carries a nichrome heater drawn on its own offset cross-section over the
-    waveguide, wired out to the ``metal1`` pads on the west edge.
-    ``am_length`` and ``pad_pitch`` are read here; the rest of ``kwargs`` goes
-    to :func:`layout.electrooptics.modulators.am_pm_pm`.
+    A :func:`layout.electrooptics.modulators.pm_pm` sits at the origin and a coplanar
+    amplitude section one and a half ``pad_pitch`` above it; two couplers close them
+    into one interferometer.  Each arm of the upper coupler carries a nichrome heater
+    drawn on its own offset cross-section over the waveguide, wired out to the
+    ``metal1`` pads on the west edge.
+
+    Parameters
+    ----------
+    coupler_spec : callable
+        Factory for both couplers, called with no arguments.
+    **kwargs
+        ``am_length`` (default 12000), the amplitude section's length in microns, is
+        consumed here; ``pad_pitch`` and ``coplanar_spec`` are read here too, and all
+        but ``am_length`` go to :func:`layout.electrooptics.modulators.am_pm_pm`.
+
+    Returns
+    -------
+    gf.Component
+        Entered at ``o1`` and left at ``o2``, with ``bypass`` marking the loop.
     """
     c = gf.Component()
 

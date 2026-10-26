@@ -33,7 +33,7 @@ def idt_standard(
     n_cell : int
         Number of finger cells (2 fingers per cell).
     duty : float
-        Duty cycle of metal to non-metal.
+        Metal fraction of each pitch.
     bus_w : float
         Width of the mini busline the ports connect to, in microns.
     round_corner : bool
@@ -94,7 +94,7 @@ def saw_reflect_standard(
     n_cell : int
         Number of finger cells (2 fingers per cell).
     duty : float
-        Duty cycle of metal to non-metal.
+        Metal fraction of each pitch.
     bus_w : float
         Width of the mini busline the ports connect to, in microns.
     layer : LayerSpec

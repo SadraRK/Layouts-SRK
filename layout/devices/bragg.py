@@ -170,15 +170,19 @@ def dispersive_element(
     coupler_spec=partial(directional_coupler, bend_angle=5),
     outcoupling="testing",
 ):
-    """Directional coupler with a *bragg_spec* grating on each of its east arms.
+    """Directional coupler with a Bragg grating on each of its east arms.
 
     Keeps the coupler's 2x2 numbering, with ``o3``/``o4`` moved past their Bragg. Every
     port reports its whole waveguide: its own arm, its partner's across the coupler, and
-    one full Bragg. *coupler_spec* is called with no arguments, so a spec passed in keeps
-    its own bend angle.
+    one full Bragg.
 
     Parameters
     ----------
+    bragg_spec : callable
+        Grating factory, called with no arguments; one copy goes on each east arm.
+    coupler_spec : callable
+        Coupler factory, called with no arguments, so a spec passed in keeps its own
+        bend angle.
     outcoupling : str or None
         Routes the west pair: ``"left"`` sends both west, ``"updown"`` sends them apart
         vertically, ``"testing"`` fans ``o1`` south then east, or ``None`` leaves them bare.

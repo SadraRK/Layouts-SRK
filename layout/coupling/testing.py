@@ -1,8 +1,9 @@
 """
 Test-structure builders: grating-to-grating loopbacks and facet fan-outs.
 
-`connect_grating_couplers` routes a device between two gratings; `connect_edge_couplers` runs
-every port of a device out to the chip facets and caps each one with an `edge_coupler`.
+:func:`connect_grating_couplers` routes a device between two gratings;
+:func:`connect_edge_couplers` runs every port of a device out to the chip facets and caps
+each one with a :func:`layout.coupling.edge.edge_coupler`.
 """
 
 import warnings
@@ -33,29 +34,24 @@ def connect_edge_couplers(
     edge_width=3,
     label_size=20,
 ):
-    """Run each optical port of *component* out to a chip facet, capped with an `edge_coupler`.
+    """Run each optical port of ``component`` out to a chip facet, capped with an edge coupler.
 
-    *component* is placed at *position* and each of its ports is bent toward a facet at
-    plus or minus half *chip_length*, routed out with an ``ata`` route and terminated in an
-    `edge_coupler` straddling that facet. A port already on the *horizontal* axis runs
-    straight out to its own side; a port on the other axis takes a quarter turn, putting
-    the two ends of that axis into a Z: with *horizontal* unset the west-facing ports go
-    north and the east-facing ports go south, with it set the north-facing ports go west
-    and the south-facing ports go east. A port off the 90 deg grid raises.
-
-    The returned component carries *component*'s own ports plus one ``ec_<name>`` facet
-    port per coupler, facing off the chip and continuing that port's ``pathlength`` chain.
+    Each port is bent toward a facet, routed out with an ``ata`` route and terminated in a
+    :func:`layout.coupling.edge.edge_coupler` straddling that facet.
 
     Parameters
     ----------
     position : (float, float)
-        Placement of *component*, in microns.
+        Placement of ``component``, in microns.
     chip_length : float
         Facet-to-facet span, in microns. Each coupler's cell origin lands at
-        plus or minus half *chip_length*, putting its facet end half an *edge_length*
+        plus or minus half ``chip_length``, putting its facet end half an ``edge_length``
         beyond.
     horizontal : bool
-        Axis the couplers run along.
+        Axis the couplers run along. A port already on this axis runs straight out to its
+        own side; a port on the other axis takes a quarter turn, putting the two ends of
+        that axis into a Z: unset, the west-facing ports go north and the east-facing ports
+        go south; set, the north-facing ports go west and the south-facing ports go east.
     label : str
         Written beside each coupler, suffixed with the port name.
     dy : float, optional
@@ -70,7 +66,20 @@ def connect_edge_couplers(
         Bend radius, in microns, for the turn out of each port and the route to its
         coupler.
     taper_length, edge_length, edge_width : float
-        `edge_coupler` geometry, in microns: widening taper, facet run, facet width.
+        Edge-coupler geometry, in microns: widening taper, facet run, facet width.
+    label_size : float
+        Text size of each label, in microns.
+
+    Returns
+    -------
+    gf.Component
+        The ports of ``component`` plus one ``ec_<name>`` facet port per coupler, facing
+        off the chip and continuing that port's ``pathlength`` chain.
+
+    Raises
+    ------
+    ValueError
+        If a port sits off the 90 degree grid.
     """
     c = gf.Component()
     ref = c.add_ref(component).move(position)
@@ -171,6 +180,11 @@ def connect_grating_couplers(
 
     Parameters
     ----------
+    device_spec : ComponentFactory, optional
+        Device to test, called with ``kwargs``.
+    grating_spec : ComponentFactory
+        Grating factory; called with ``kwargs`` when there is no ``device_spec``, else
+        with no arguments.
     ports : (str, str), optional
         The two device ports the gratings attach to -- ``("o1", "o3")`` when the device
         has an ``o3``, else ``("o1", "o2")``. Only three orientation pairs are handled;
@@ -188,19 +202,26 @@ def connect_grating_couplers(
         * one north and one south, box 500 microns or wider: the gratings are anchored
           three bend radii west of ``ports[0]`` -- the port, not the bounding box, so a
           device wider than six radii spans its own gratings -- and the two ports route
-          straight to them. ``shift_grating_x`` moves them back toward ``+x``.
+          straight to them.
     separation : (float, float)
         *Added*, in microns, to the output grating's offset from the input one -- the
         opposite sign to :func:`layout.coupling.grating.grating_loopback`, which subtracts it, so
         ``separation=(0, 100)`` moves the output grating *up*. Where the device ports are
         vertical, ``dx`` displaces the input grating along ``-x`` instead.
     shape : (float, float), optional
-        Overrides all three branches: the device is moved 40 microns clear of the first
-        grating and the route turns at ``(x, y/2)`` and ``(x/2, y)`` on its way to the
-        second.
+        Overrides all three branches: the device origin goes 40 microns east of the first
+        grating's port and the route turns at ``(x, y/2)`` and ``(x/2, y)`` on its way to
+        the second.
+    shift_grating_x : float
+        Moves the gratings toward ``+x`` in the wide north/south branch, in microns.
     label : str
-        Drawn beside the input grating; its default names the grating and device cells
-        instead.
+        Drawn beside the input grating; the default ``"test_grating"`` is replaced by the
+        grating and device cell names.
+    bend_kwargs : dict
+        Forwarded to every route; the wide north/south branch defaults ``radius`` to 50
+        and ``method`` to ``"ata"``.
+    **kwargs
+        Forwarded to ``device_spec``, or to ``grating_spec`` when there is no device.
     """
     bend_kwargs = dict(bend_kwargs)  # the branches below fill in defaults
 

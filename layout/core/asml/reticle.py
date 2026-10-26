@@ -46,7 +46,7 @@ FIDUCIALS = "_fiducials"
 #: The stepper's demagnification, from plate to wafer.
 REDUCTION = 4.0
 
-#: Largest field the stepper prints in one exposure, um.
+#: Largest field the stepper prints in one exposure, in microns.
 ASML_SHAPE_PATTERN = (27400.0, 22000.0)
 
 # The same field on the reticle plate, at reticle scale.
@@ -59,13 +59,13 @@ CRESCENT_POSITION_RETICLE = (
     +ASML_SHAPE_RETICLE[0] / 2 + CRESCENT_POSITION_PATTERN_TOPLEFT[1] * REDUCTION,
 )
 
-#: Largest image the blades open to, um. ``ASML_SHAPE_PATTERN`` states it as ``(y, x)``.
+#: Largest image the blades open to, in microns. ``ASML_SHAPE_PATTERN`` states it as ``(y, x)``.
 FIELD_SHAPE = ASML_SHAPE_PATTERN[::-1]
 
 #: What :meth:`Reticle.metadata` draws around a patch, and what compiling drops again.
 METADATA_LAYERS = (Layers.outline, (Layers.outline[0], 1))
 
-#: Margin a patch declares around its geometry by default, um.
+#: Margin a patch declares around its geometry by default, in microns.
 MARGIN = 100.0
 
 #: Color per layer, so a plate and the wafer it prints read as the same picture.
@@ -94,7 +94,7 @@ GRID = 1e-3
 
 
 def _overlaps(one, at_one, other, at_other):
-    """Whether two images of size *one* and *other*, centered at their *at*, cover each other."""
+    """Whether images of size ``one`` at ``at_one`` and ``other`` at ``at_other`` overlap."""
     return all(
         min(at_one[i] + one[i] / 2, at_other[i] + other[i] / 2)
         - max(at_one[i] - one[i] / 2, at_other[i] - other[i] / 2)
@@ -104,7 +104,7 @@ def _overlaps(one, at_one, other, at_other):
 
 
 def _printed(patch):
-    """The plate area *patch* prints: its geometry within its image, else the image itself."""
+    """The plate area ``patch`` prints: its geometry within its image, else the image itself."""
     image = kf.kdb.DBox(*patch.size).moved(kf.kdb.DVector(*patch.shift))
     drawn = kf.kdb.DBox()
     if patch.cell is not None:
@@ -257,6 +257,11 @@ class Reticle:
         The job's own view of the same plate, once a :class:`.Wafer` exists, is
         ``wafer.job.Plot.plot_reticles()``. The dashed rectangle is the exposure
         field, which is what the blades can open to.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes, optional
+            Axes to draw on; ``None`` opens a new figure.
         """
         import matplotlib.pyplot as plt
         from matplotlib.patches import Rectangle
@@ -299,15 +304,20 @@ class Reticle:
         """A color per layer, in the order the plate lays them down.
 
         :class:`.Wafer` draws with the same mapping, so a layer keeps its color
-        from the plate to the wafer; *extra* appends layers it exposes that the
-        plate does not carry.
+        from the plate to the wafer.
+
+        Parameters
+        ----------
+        extra : iterable of str
+            Layers the wafer exposes that the plate does not carry, appended after
+            the plate's own.
         """
         names = dict.fromkeys([patch.layer for patch in self] + list(extra))
         return {name: LAYER_COLORS[i % len(LAYER_COLORS)] for i, name in enumerate(names)}
 
     @staticmethod
     def metadata(component, name, layer=Layers.wg, shrink=(0, 0), margin=MARGIN):
-        """Extract a pattern's layers into a cell whose *name* carries its metadata.
+        """Extract a pattern's layers into a cell whose name carries its metadata.
 
         The returned cell holds the extracted geometry, its labels, an outline
         rectangle on ``(0, 0)`` and a ``(0, 1)`` label, all named
@@ -460,7 +470,7 @@ class Reticle:
         ignore_layers=METADATA_LAYERS,
         top=TOP_CELL,
     ):
-        """Write *component* to *filename* as a reticle, framed by the ASML fiducials.
+        """Write ``component`` to ``filename`` as a reticle, framed by the ASML fiducials.
 
         The fiducials -- Code-39 barcode, the name split across two lines of large
         text opposite it, a ring marking the crescent defect, and the nanolab's
@@ -468,9 +478,12 @@ class Reticle:
 
         Parameters
         ----------
+        component : gf.Component
+            Pattern, drawn at wafer scale. Renamed in place to ``name``, with a
+            ``"_compiled"`` suffix when ``compiled``.
         name : str
             Reticle name; barcoded, and split on its first ``-``/``_`` into the two
-            lines of large text. Also renames *component* in place.
+            lines of large text.
         compiled : bool
             Which of the two frames the file lands in. ``False`` is the design view:
             the pattern keeps its 1x size, every layer and every label, and the

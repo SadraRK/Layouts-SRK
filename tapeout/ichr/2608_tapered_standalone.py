@@ -140,6 +140,7 @@ if True:
             tapered_fiber_spec1=couplers["100:VIS:NL"],
             tapered_fiber_spec2=couplers["100:NIR:NL"],
             device_spec=mux_spec,
+            ports=("o2", "o3"),
         )
     ).move((0, -5000))
 

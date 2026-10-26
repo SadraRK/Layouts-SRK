@@ -84,7 +84,7 @@ def test_unbiased_payload_is_drawn_verbatim():
     assert widths == pytest.approx([0.7, 0.7])
     assert gap == pytest.approx(0.65)
     assert pitch == pytest.approx(1.35)
-    assert sorted(p.width for p in c.ports) == pytest.approx([0.7] * 4)
+    assert [p.width for p in c.ports] == pytest.approx([0.7] * 8)
 
 
 def test_bias_width_fattens_the_guides_and_holds_the_pitch():
@@ -129,7 +129,7 @@ def test_the_biases_compose_as_the_parametric_coupler_does():
 def test_ports_report_the_biased_width():
     pytest.importorskip("gdsfactory")
     c = pdk.render_device(COUPLER, bias_width=0.05)
-    assert sorted(p.width for p in c.ports) == pytest.approx([0.75] * 4)
+    assert [p.width for p in c.ports] == pytest.approx([0.75] * 8)
 
 
 def test_ports_translate_with_their_arm():
@@ -153,7 +153,7 @@ def _with_corner_aliases(payload):
     return dict(payload, ports=ports)
 
 
-#: Every committed ``dc_*`` element is stored this way.
+#: Corner aliases filed as ports of their own, as every committed ``dc_*`` carries them.
 ALIASED = _with_corner_aliases(COUPLER)
 
 
@@ -167,9 +167,22 @@ def test_corner_aliases_are_one_arm_end_not_two():
     moved = {p.name: p.center for p in pdk.render_device(ALIASED, bias_spacing=0.10).ports}
     assert len(moved) == 8
     assert moved["o1"][1] == pytest.approx(-0.675 - 0.05)
-    for alias, name in (("ll", "o1"), ("lr", "o2"), ("ul", "o3"), ("ur", "o4")):
+    for alias, name in (("ll", "o1"), ("ul", "o2"), ("ur", "o3"), ("lr", "o4")):
         # An alias left behind at its stored center would put the arm's two names 0.05 apart.
         assert moved[alias] == pytest.approx(moved[name])
+
+
+def test_a_grid_of_ports_not_facing_west_and_east_keeps_its_names():
+    """Four ports on a grid are a 2x2 coupler only when they face out along the guides."""
+    pytest.importorskip("gdsfactory")
+    payload = dict(COUPLER)
+    payload["ports"] = {
+        name: dict(port, orientation=90.0 if port["center"][1] > 0 else 270.0)
+        for name, port in COUPLER["ports"].items()
+    }
+    c = pdk.render_device(payload)
+    assert sorted(p.name for p in c.ports) == ["o1", "o2", "o3", "o4"]
+    assert c.ports["o2"].center == pytest.approx(COUPLER["ports"]["o2"]["center"])
 
 
 def test_a_rounded_port_width_still_resolves():
@@ -297,6 +310,10 @@ def test_render_segments(subtests, monkeypatch):
         ):
             assert np.sign(ports[name].center) == pytest.approx([sx, sy]), name
             assert ports[name].width == pytest.approx(width), name
+        for corner, name in (("ll", "o1"), ("ul", "o2"), ("ur", "o3"), ("lr", "o4")):
+            assert tuple(ports[corner].center) == tuple(ports[name].center), corner
+        for port in ports.values():
+            assert port.info["pathlength"] == pytest.approx(30.0, abs=1e-3), port.name
 
     with subtests.test("a spacing block sets the pitch directly"):
         design = {"a": 0.8, "spacing": [2.0, 2.5], "L": [10.0, 10.0]}

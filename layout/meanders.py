@@ -103,15 +103,50 @@ def euler_meander(
 ) -> gf.Component:
     """Meander made from straight arms and alternating 180-degree Euler bends.
 
-    ``bend_radii`` can specify a different radius for every 180-degree turn.
-    The number of turns must be odd, so the last meander reversal is one
-    continuous 180-degree Euler U-bend and the two facets naturally share x.
-    The external input bends downward and the external output bends upward.
-    ``target_length`` describes only the horizontal meander section.
-    ``total_length`` includes the meander, access bends, and horizontal access
-    offsets, but excludes the two vertical terminal straights because their
-    final lengths are determined by cleaving. ``drawn_total_length`` retains
-    the complete as-drawn centerline length.
+    The number of turns is odd, so the last meander reversal is one continuous
+    180-degree Euler U-bend and the two facets share x.  The input bends downward and
+    the output upward, each through a 90-degree Euler access bend.
+
+    Parameters
+    ----------
+    width : float
+        Waveguide width, in microns.
+    arm_length : float
+        Length of each straight arm, in microns; solved instead when *target_length*
+        is given.
+    target_length : float or None
+        Length, in microns, of the horizontal meander section alone.
+    n_turns : int
+        Number of 180-degree turns; odd, and equal to the length of *bend_radii* when
+        that is given.
+    bend_radius : float
+        Radius, in microns, of every turn when *bend_radii* is ``None``.
+    bend_radii : tuple of float or None
+        Radius, in microns, of each turn in order.
+    facet_straight_length : float
+        Extension, in microns, of the first and last arms; at least twice the largest
+        bend radius, so the facets extend beyond the bends.
+    facet_bend_radius : float
+        Radius, in microns, of the two 90-degree access bends.
+    input_straight_length, output_straight_length : float
+        Vertical terminal straights, in microns, whose final lengths are set by
+        cleaving.
+    input_horizontal_offset, output_horizontal_offset : float
+        Horizontal straights, in microns, between the meander and each access bend.
+    same_x_facets : bool
+        Requires the two facets to share x, so the two horizontal offsets must match.
+    euler_ratio : float
+        Euler fraction ``p`` of every bend, in ``(0, 1]``.
+    npoints : int
+        Points sampling each 180-degree bend; at least 3.
+
+    Returns
+    -------
+    gf.Component
+        Port ``o1`` (input) facing down and ``o2`` (output) facing up.
+        ``info["total_length"]`` covers the meander, access bends and horizontal
+        offsets but not the two terminal straights; ``info["drawn_total_length"]`` is
+        the complete as-drawn centerline length.
     """
     if width <= 0:
         raise ValueError("width must be positive")
@@ -242,9 +277,7 @@ def euler_meander(
         input_straight.connect("o2", input_connection)
         input_connection = input_straight.ports["o1"]
 
-    # With an odd number of core U-turns, o2 points west at the same x as o1.
-    # Therefore the output needs only one 90-degree Euler bend to point upward;
-    # no 90 + 90 approximation is used for a meander reversal.
+    # An odd number of U-turns leaves o2 pointing west, so one 90-degree bend turns it up.
     bend_up = gf.components.bend_euler(
         radius=facet_bend_radius,
         angle=-90,
@@ -351,17 +384,54 @@ def interleaved_euler_meander_bundle(
 ) -> gf.Component:
     """Nest several meanders using complementary alternating bend radii.
 
-    The function generates ``n_meanders`` widths unless ``widths`` is supplied.
-    ``target_length`` is the first device length, excluding only the two
-    terminal vertical cleave straights. By default every width has that same
-    length. A positive ``length_step`` or explicit ``length_offsets`` can make
-    later devices longer. Set ``allow_duplicate_widths=True`` when multiple
-    length groups repeat the same width sweep inside one nested stack.
-    For each waveguide, the radius alternates between its inside and outside
-    values for exactly ``n_turns`` bends. The initial y offsets make
-    corresponding turns concentric, so the waveguides interleave without
-    crossing while keeping the same target centerline length.
-    ``facet_straight_length`` is raised to twice the largest bend radius when shorter.
+    For each waveguide, the radius alternates between its inside and outside values
+    for exactly ``n_turns`` bends.  The initial y offsets make corresponding turns
+    concentric, so the waveguides interleave without crossing while keeping their
+    target centerline lengths.
+
+    Parameters
+    ----------
+    target_length : float
+        Length, in microns, of the first device, excluding only the two terminal
+        vertical cleave straights.
+    widths : tuple of float or None
+        Width of each meander, in microns; ``None`` generates ``n_meanders`` widths
+        from *width_start* in steps of *width_step*.
+    length_step : float
+        Length increase, in microns, of each later device; ``0`` gives every device
+        *target_length*.
+    length_offsets : tuple of float or None
+        Non-decreasing offset of each device's length from *target_length*, in
+        microns; takes precedence over *length_step*.
+    n_turns : int
+        Number of 180-degree turns per meander; positive and odd.
+    minimum_bend_radius, bend_radius_step : float
+        Smallest radius level and the step between levels, in microns; the step must
+        cover the widest waveguide plus *minimum_waveguide_gap*.
+    facet_straight_length : float
+        As in :func:`euler_meander`, raised to twice the largest bend radius when
+        shorter.
+    access_x_step : float
+        Step, in microns, in horizontal access offset between neighboring waveguides;
+        at least the widest waveguide plus *minimum_waveguide_gap*.
+    minimum_waveguide_gap : float
+        Smallest clearance between neighboring waveguides, in microns.
+    label_size, label_offset : float
+        Label text size and its distance east of the meanders, in microns.
+    allow_duplicate_widths : bool
+        Lets a width repeat, for several length groups sweeping the same widths inside
+        one nested stack; ports are then named per device and length.
+
+    Returns
+    -------
+    gf.Component
+        Ports ``w<width>_o1``/``w<width>_o2`` per meander, or
+        ``d<index>_L<length>mm_w<width>_o1``/``_o2`` with *allow_duplicate_widths*,
+        decimal points written ``p``.
+
+    See Also
+    --------
+    euler_meander : The single meander and the parameters not listed here.
     """
     widths = _resolve_widths(
         n_meanders=n_meanders,
@@ -461,9 +531,7 @@ def interleaved_euler_meander_bundle(
             layer=layer,
         )
         reference = c.add_ref(meander)
-        # This offset makes the first bend centers concentric. Complementary
-        # radius patterns then swap the inside/outside order at each U-turn,
-        # allowing all waveguides to remain closely nested without crossing.
+        # Concentric first bends; complementary radii then nest the guides without crossing.
         start_y_offset = maximum_radius - inside_radius
         reference.movey(start_y_offset)
         references.append(reference)
@@ -545,10 +613,27 @@ def interleaved_width_length_euler_meander_sweep(
 ) -> gf.Component:
     """Arrange compact interleaved width bundles in a configurable grid.
 
-    ``lengths`` is consumed row by row. ``bundles_per_row=2`` therefore pairs
-    the first two lengths in the first row and the next two in the second.
-    ``bundle_column_gap`` separates adjacent bundles, while
-    ``bundle_x_offset`` shifts each later row horizontally.
+    Parameters
+    ----------
+    lengths : tuple of float
+        Target length of each bundle, in microns, consumed row by row:
+        ``bundles_per_row=2`` pairs the first two lengths in the first row and the next
+        two in the second.
+    bundle_gap : float
+        Vertical gap between rows, in microns.
+    bundle_x_offset : float
+        Horizontal shift, in microns, of each later row over the one before it.
+    bundle_column_gap : float
+        Gap between adjacent bundles in a row, in microns.
+
+    Returns
+    -------
+    gf.Component
+        Each bundle's ports, prefixed ``L<length>mm_``.
+
+    See Also
+    --------
+    interleaved_euler_meander_bundle : One bundle and the parameters not listed here.
     """
     if not lengths:
         raise ValueError("lengths must contain at least one value")

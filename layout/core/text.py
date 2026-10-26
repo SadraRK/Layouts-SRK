@@ -81,7 +81,16 @@ def _char_polys(
     width: float,
     cut: float | bool = True,
 ) -> list[Polygon]:
-    """Shapely polygons for a single character at unit position."""
+    """Shapely polygons for a single character at unit position.
+
+    Parameters
+    ----------
+    thick, height, width : float
+        Stroke thickness, glyph height and glyph width, in microns.
+    cut : float or bool
+        Gap left where a stroke stops short of another, in microns; ``True`` is
+        ``thick / 2``.
+    """
     bot = thick / 2
     mid = height / 2
     top = height - thick / 2
@@ -766,13 +775,24 @@ def _char_polys(
 
 
 def _emit_char(glyphs, ch, x, metrics, scale=1.0, y_off=0.0):
-    """Collect one glyph at (x, y_off), scaled by *scale*; return the advanced x cursor.
+    """Collect one glyph at ``(x, y_off)``, scaled by ``scale``; return the advanced x cursor.
 
-    Each glyph is appended as a ``(geometry, x, y, y_scale)`` tuple for `_add_geom`,
-    so a whole line can be placed once its width is known. *metrics* is the
-    ``(thick, height, width, space)`` tuple for the full-size font. Letters/most
-    punctuation are built tall then squished vertically by *stretch*; the
-    arrow/symbol set keeps its natural height.
+    Letters and most punctuation are built tall, then squished vertically by a fixed
+    stretch factor; the arrow/symbol set keeps its natural height.
+
+    Parameters
+    ----------
+    glyphs : list
+        Receives each polygon as a ``(geometry, x, y, y_scale)`` tuple for
+        :func:`_add_geom`, so a whole line can be placed once its width is known.
+    x : float
+        Cursor position, in microns.
+    metrics : tuple of float
+        ``(thick, height, width, space)`` of the full-size font, in microns.
+    scale : float
+        Size relative to the full-size font.
+    y_off : float
+        Baseline offset, in microns.
     """
     thick, height, width, space = metrics
     stretch = 0.6
@@ -820,9 +840,9 @@ def text(
     text : str
         String to render.
     size : float
-        Character height in microns.
+        Character height, in microns.
     position : (float, float)
-        (x, y) anchor position.
+        (x, y) anchor position, in microns.
     justify : str
         Horizontal alignment: ``"left"``, ``"center"`` or ``"right"``.
     layer : LayerSpec

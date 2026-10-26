@@ -321,9 +321,11 @@ def load_component(pdk_name, name, **kwargs):
 
 
 def load_element(pdk_name, element_name, **kwargs):
-    """Load a photonicspipeline PDK element (``.h5``) into a ``gf.Component``.
+    """Load a photonicspipeline PDK element (``.h5`` or ``.json``) into a ``gf.Component``.
 
-    See :func:`layout.pdk.photonicspipeline.load_element`.
+    See Also
+    --------
+    :func:`layout.pdk.photonicspipeline.load_element`
     """
     from layout.pdk.photonicspipeline import load_element as _load
 
@@ -334,12 +336,28 @@ def load_element(pdk_name, element_name, **kwargs):
 
 
 def build_layer_stack(stack):
-    """Build a gdsfactory ``LayerStack`` from a tech's physical ``stack`` knobs.
+    """Build a gdsfactory ``LayerStack`` from a tech's physical stack.
 
     In gdsfactory's generic-stack convention: the film's ``core`` under ``wg``, drawn at its top
     width, over the wafer-wide ``slab`` a partial etch leaves, the buried-oxide ``box`` beneath,
-    and the ``clad`` reaching ``cladding_thickness`` above the film. Empty levels are left out,
-    and a missing knob raises ``KeyError``.
+    and the ``clad`` reaching ``cladding_thickness`` above the film. Empty levels are left out.
+
+    Parameters
+    ----------
+    stack : dict
+        The ``stack`` section of ``tech.json``: ``film_thickness``, ``etch_depth``,
+        ``box_thickness`` and ``cladding_thickness`` in microns, ``sidewall_angle`` in
+        degrees, ``film_material`` and ``cladding_material``.
+
+    Returns
+    -------
+    LayerStack or None
+        ``None`` when ``stack`` is empty.
+
+    Raises
+    ------
+    KeyError
+        If a knob is missing.
     """
     if not stack:
         return None
@@ -470,17 +488,17 @@ def build_pdk(pdk_name):
 
 
 def activate(pdk_name):
-    """Build a technology's ``gf.Pdk`` and activate it. Returns the Pdk."""
+    """Build a technology's ``gf.Pdk``, activate it, and return it."""
     pdk = build_pdk(pdk_name)
     pdk.activate()
     logger.info("activated pdk {!r} ({} cells)", pdk_name, len(pdk.cells))
     return pdk
 
 
-#: A port center has to land this close (um) to the outline to cut it.
+#: A port center has to land this close to the outline to cut it, in microns.
 _CAP_TOL = 1e-6
 
-#: How far a recovered width may sit from the one the file declares (um).
+#: How far a recovered width may sit from the one the file declares, in microns.
 _WIDTH_TOL = 5e-3
 
 
@@ -665,7 +683,8 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
     Returns
     -------
     gf.Component
-        Ports ``o1``/``o4`` at the first rail's ends, ``o2``/``o3`` at the second's.
+        Ports ``o1``/``o4`` at the first rail's ends, ``o2``/``o3`` at the second's, aliased
+        ``ll``/``lr``/``ul``/``ur``, each carrying its rail's drawn ``pathlength``.
     """
     _ensure_active_pdk()
     lengths = np.atleast_1d(np.asarray(design[_SEGMENT_KEY], dtype=float)).ravel()
@@ -744,7 +763,7 @@ def render_segments(design, bias_width=0, bias_spacing=0, element_name=""):
         n,
         float(x[-1] - x[0]),
     )
-    return component
+    return _add_corner_ports(component)
 
 
 def _arms(data, element_name):
@@ -795,19 +814,86 @@ def _add_polygons(data, component):
     return component
 
 
+#: Corner of a 2x2 device -> the numbered port there, counterclockwise from the lower left.
+_CORNERS = {"ll": "o1", "ul": "o2", "ur": "o3", "lr": "o4"}
+
+
+def _corner_names(ports):
+    """Stored name -> library name for a 2x2 grid of numbered optical ports, else empty.
+
+    Stored elements number their east ports either way round, so a 2x2 device is renumbered
+    by where each port sits. Only a grid whose west ports face west and east ports face east
+    is a 2x2 in this sense.
+    """
+    numbered = {
+        name: port
+        for name, port in ports.items()
+        if name[:1] == "o" and name[1:].isdigit() and port.get("port_type", "optical") == "optical"
+    }
+    if len(numbered) != 4:
+        return {}
+    centers = {
+        name: np.asarray(port["center"], dtype=float).ravel() for name, port in numbered.items()
+    }
+    middle = np.mean(list(centers.values()), axis=0)
+    corners = {
+        ("u" if y > middle[1] else "l") + ("r" if x > middle[0] else "l"): name
+        for name, (x, y) in centers.items()
+    }
+    if len(corners) != 4 or any(
+        float(numbered[name]["orientation"]) % 360 != (0 if corner[1] == "r" else 180)
+        for corner, name in corners.items()
+    ):
+        return {}
+    return {name: _CORNERS[corner] for corner, name in corners.items()}
+
+
+def _add_corner_ports(component):
+    """Alias a 2x2 device's numbered ports by corner and set each one's guide ``pathlength``.
+
+    A guide's drawn length is half its ribbon's perimeter, less the caps at its two ends.
+    """
+    ports = {corner: component.ports[name] for corner, name in _CORNERS.items()}
+    length = {}
+    for row in "lu":
+        west, east = ports[row + "l"], ports[row + "r"]
+        guide = gf.kdb.Region(component.kdb_cell.begin_shapes_rec(west.layer)).interacting(
+            gf.kdb.Region(gf.kdb.Box(2).moved(west.trans.disp))
+        )
+        if guide.count() != 1:
+            raise ValueError(f"Port {west.name!r} ends {guide.count()} drawn guides, not one.")
+        length[row] = (guide.perimeter() * component.kcl.dbu - west.width - east.width) / 2
+    for corner, port in ports.items():
+        port.info["pathlength"] = length[corner[0]]
+        component.add_ports([port.copy(name=corner)])
+    return component
+
+
 def _add_ports(data, component, moved=None, bias_width=0.0):
     """Add the stored ports, each one an arm carried at that arm's biased center and width.
 
-    ``moved`` maps those port names to their biased centers, so every name at an end -- a
-    corner alias as much as the numbered port it duplicates -- travels with the arm. A port
-    on no ribbon at all (an electrical pad, say) is not a waveguide end and passes through
-    untouched.
+    A port on no ribbon at all (an electrical pad, say) is not a waveguide end and passes
+    through untouched. A 2x2 device is published as
+    :func:`layout.devices.couplers.directional_coupler` is: ``o1``-``o4`` counterclockwise
+    from the lower left, aliased ``ll``/``ul``/``ur``/``lr``.
+
+    Parameters
+    ----------
+    moved : dict, optional
+        Port name to biased center, so every name at an end -- a corner alias as much as
+        the numbered port it duplicates -- travels with the arm.
+    bias_width : float
+        Added to the width of every port in ``moved``, in microns.
     """
     moved = moved or {}
-    for name, port in data.get("ports", {}).items():
+    stored = data.get("ports", {})
+    renamed = _corner_names(stored)
+    for name, port in stored.items():
+        if renamed and name in _CORNERS:
+            continue
         on_arm = name in moved
         component.add_port(
-            name,
+            renamed.get(name, name),
             center=tuple(
                 moved[name] if on_arm else np.asarray(port["center"], dtype=float).ravel()
             ),
@@ -817,8 +903,8 @@ def _add_ports(data, component, moved=None, bias_width=0.0):
             port_type=str(port.get("port_type", "optical")),
         )
         if "pathlength" in port:
-            component.ports[name].info["pathlength"] = float(port["pathlength"])
-    return component
+            component.ports[renamed.get(name, name)].info["pathlength"] = float(port["pathlength"])
+    return _add_corner_ports(component) if renamed else component
 
 
 def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
@@ -842,7 +928,8 @@ def render_device(data, bias_width=0, bias_spacing=0, element_name=""):
     -------
     gf.Component
         A polygon-stored device carries the file's own ports, each at its (possibly
-        biased) center and width; a design-parameter device carries whatever its
+        biased) center and width, except that a 2x2 is renumbered ``o1``-``o4`` with corner
+        aliases (:func:`_add_ports`); a design-parameter device carries whatever its
         renderer publishes instead (:func:`render_design`, :func:`render_segments`).
     """
     _ensure_active_pdk()

@@ -10,7 +10,9 @@ Wouldn't it be dumb if everyone wrote their own layout code independently? Let's
   * `layout.coupling` contains the ways light gets on and off the chip: tapered fibers, edge couplers, gratings, and the test structures built from them.
   * `layout.electrooptics` contains RF electrodes, modulators, and the woven assemblies built on them.
   * `layout.nonlinear` contains the poling electrodes for periodically poled devices.
-  * `layout.superconducting` contains microwave tapers, phononic structures, resonators, and transducers.
+  * `layout.superconducting` contains microwave tapers, resonators, and transducers.
+  * `layout.acoustics` contains phononic crystal shielding and piezoelectric transducers.
+  * `layout.meanders` contains exact-length Euler meanders and compact nested sweeps.
   * `layout.pdk` stores `.json` files with inverse-designed components, importable via `load_component`.
   * `layout.core` contains elements that are not exactly photonic components but are used to build layouts, such as waveguide `routing`, `markers`, `logos`, etc.
 - The `tapeout` folder contains the tapeout scripts for various projects for reference.

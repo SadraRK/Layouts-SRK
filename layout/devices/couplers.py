@@ -1,5 +1,5 @@
 """
-MMIs, Y-junctions, directional couplers, X-crossings, edge couplers, mode transformers, etc.
+Directional couplers, X-crossings and Y-junctions.
 
 This module defines the **2x2 port contract** the rest of the package indexes couplers by.
 A 2x2 device numbers its four ports and aliases each to the corner it sits in::
@@ -10,14 +10,15 @@ A 2x2 device numbers its four ports and aliases each to the corner it sits in::
 ``o1`` lower-left, ``o2`` upper-left, ``o3`` upper-right, ``o4`` lower-right.  A 1x2
 junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/lower
 branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
-:func:`directional_coupler`, :func:`coupler_element`, ``mzi`` -- honors it, so the pieces
-are interchangeable; :func:`crossing` is an X on its own counter-clockwise numbering.
+:func:`directional_coupler`, a 2x2 PDK element (:func:`layout.pdk.load_component`), ``mzi``
+-- honors it, so the pieces are interchangeable; :func:`crossing` is an X on its own
+counter-clockwise numbering.
 
 A coupler that draws its own guides -- :func:`crossing`, :func:`crossing_bent`,
 :func:`y_junction`, :func:`directional_coupler` and the two that wrap it -- reports in
 ``port.info["pathlength"]`` the *whole* waveguide each port terminates, including the half
 drawn at its partner across the coupler, so an arm measures the same from either end.
-:func:`coupler_element` reports the same off the element's drawn guides, and the MZ composites
+A 2x2 PDK element reports the same off its drawn guides, and the MZ composites
 report their input coupler's guide alone.  Litho bias follows the package algebra
 ``width = width + bias_width``, ``gap = gap + bias_spacing - bias_width``;
 :func:`directional_coupler` is the reference implementation.
@@ -27,7 +28,6 @@ from functools import partial
 
 import gdsfactory as gf
 import numpy as np
-from kfactory import kdb
 
 from layout.core.layers import Layers
 from layout.core.ports import Port
@@ -109,7 +109,7 @@ def crossing(
 def crossing_bent(
     crossing_spec=crossing,
 ):
-    """*crossing_spec* turned 45 deg, each arm bent back onto the vertical.
+    """*crossing_spec* turned 45 degrees, each arm bent back onto the vertical.
 
     ``o1``/``o2`` leave north and ``o3``/``o4`` south; every port reports the
     crossing plus both of its guide's fan-out bends.
@@ -262,65 +262,6 @@ def directional_coupler(
 
 
 @gf.cell
-def coupler_element(pdk_name, element_name, bias_width=0, bias_spacing=0):
-    """A pp 2x2 coupler element in this library's port convention.
-
-    A pp element numbers its east ports either way round: the stored ``mux_*`` write ``o3``
-    at the *lower* right, where :func:`directional_coupler` puts ``o4``, so one handed
-    straight to :func:`directional_coupler_straight` or ``mzi`` crosses its own arms and then
-    fails on the corner names they index; the ``dc_*`` already agree and come through
-    unmoved. This re-labels by geometry, so either is interchangeable with
-    `directional_coupler` as a ``coupler_spec``; ``bias_width``/``bias_spacing`` mean what
-    they mean everywhere else.
-    """
-    from layout import pdk
-
-    element = pdk.load_element(
-        pdk_name, element_name, bias_width=bias_width, bias_spacing=bias_spacing
-    )
-    c = gf.Component()
-    ref = c.add_ref(element)
-
-    optical = [p for p in ref.ports if p.port_type == "optical"]
-    # The numbered ports are the canonical set; corner aliases would count each guide twice.
-    numbered = [p for p in optical if p.name[:1] == "o" and p.name[1:].isdigit()]
-    if len(numbered) == 4:
-        optical = numbered
-    if len(optical) != 4:
-        raise ValueError(
-            f"Element {element_name!r} has {len(optical)} optical ports; a 2x2 coupler needs 4."
-        )
-    middle = np.mean([p.center for p in optical], axis=0)
-    corners = {}
-    for port in optical:
-        corner = ("u" if port.center[1] > middle[1] else "l") + (
-            "r" if port.center[0] > middle[0] else "l"
-        )
-        if corner in corners:
-            raise ValueError(
-                f"Element {element_name!r} puts two ports in the {corner} corner; its ports are not a 2x2 "
-                "grid."
-            )
-        corners[corner] = port
-
-    # A guide's drawn length: half its ribbon's perimeter, less the caps at its two ends.
-    length = {}
-    for row in "lu":
-        west, east = corners[row + "l"], corners[row + "r"]
-        guide = kdb.Region(element.kdb_cell.begin_shapes_rec(west.layer)).interacting(
-            kdb.Region(kdb.Box(2).moved(west.trans.disp))
-        )
-        length[row] = (guide.perimeter() * c.kcl.dbu - west.width - east.width) / 2
-
-    # The same o-numbering directional_coupler assigns, so either can stand in for the other.
-    for alias, corner in [("o1", "ll"), ("o2", "ul"), ("o3", "ur"), ("o4", "lr")]:
-        c.add_ports([corners[corner].copy(name=alias, pathlength=length[corner[0]])])
-    for corner, port in corners.items():
-        c.add_ports([port.copy(name=corner, pathlength=length[corner[0]])])
-    return c
-
-
-@gf.cell
 def directional_coupler_straight(
     coupler_spec=directional_coupler,
     dy=None,
@@ -329,13 +270,28 @@ def directional_coupler_straight(
 ) -> gf.Component:
     """*coupler_spec* with its fan-out bent back onto the horizontal.
 
-    Each arm turns a further *angle_out* deg outward from the coupler axis before
-    straightening, so all four ports leave along ``+-x``.  A negative value bends back into
-    the fan-out and turns inward once it exceeds ``bend_angle``; far enough past that the
-    arms cross and the corner names stop matching their corners, so the 2x2 contract holds
-    only while ``-angle_out`` stays under ``bend_angle``.  Each port still reports its whole
-    waveguide: the coupler arm plus the bends drawn at both of its ends.  ``**kwargs`` go to
-    *coupler_spec*.
+    All four ports leave along ``+-x``, and each still reports its whole waveguide: the
+    coupler arm plus the bends drawn at both of its ends.
+
+    Parameters
+    ----------
+    coupler_spec : callable
+        2x2 coupler factory publishing the corner aliases, called with ``**kwargs``.
+    dy : float or None
+        Fan-out to a target port separation, in microns; only ``None`` is implemented.
+    angle_out : float
+        Further turn, in degrees, of each arm outward from the coupler axis before
+        straightening.  A negative value bends back into the fan-out and turns inward once
+        it exceeds ``bend_angle``; far enough past that the arms cross and the corner names
+        stop matching their corners, so the 2x2 contract holds only while ``-angle_out``
+        stays under ``bend_angle``.
+    **kwargs
+        Passed to *coupler_spec*.
+
+    Raises
+    ------
+    NotImplementedError
+        If *dy* is not ``None``.
     """
     c = gf.Component()
     cross = c.add_ref(coupler_spec(**kwargs))
@@ -391,11 +347,16 @@ def directional_coupler_rotated(
     coupler_spec=directional_coupler,
     **kwargs,
 ) -> gf.Component:
-    """*coupler_spec* rotated 180 deg, with ports renamed to the corners they land on.
+    """*coupler_spec* rotated 180 degrees, with ports renamed to the corners they land on.
 
     Diagonal corners swap (``ll`` <-> ``ur``, ``ul`` <-> ``lr``) and the
     o-numbers follow (``o1`` ll, ``o2`` ul, ``o3`` ur, ``o4`` lr); both are
     always emitted, read by o-number when the coupler has no corner aliases.
+
+    Parameters
+    ----------
+    coupler_spec : callable
+        2x2 coupler factory, called with ``**kwargs``.
     """
     c = gf.Component()
     ref = c.add_ref(coupler_spec(**kwargs)).rotate(180)

@@ -16,6 +16,7 @@ from layout.resonators.racetracks import (
     coupler_pulley,
     nonuniform_ring_racetrack_v4,
     racetrack,
+    racetrack_split,
 )
 from tests.helpers import assert_has_ports, assert_valid_component, merged_region
 
@@ -198,3 +199,45 @@ class TestRacetracks:
                     (p.bbox().left * dbu, p.bbox().right * dbu) for p in (wg & row).each()
                 )[:2]
                 assert ring_left - bus_right == pytest.approx(gap, abs=2e-3)
+
+    def test_racetrack_split(self, subtests):
+        base = dict(length=3000, radius=100, taper_length=50, deep_etch=0.5)
+        whole = racetrack(**base)
+        dbu = whole.kcl.dbu
+        bb = whole.dbbox()
+        for split in (40, -40):
+            c = racetrack_split(length_split=split, **base)
+            keep = kdb.DBox(bb.left - 1, bb.bottom - 1, 0, bb.top + 1)
+            if split < 0:
+                keep = kdb.DBox(0, bb.bottom - 1, bb.right + 1, bb.top + 1)
+            keep = kdb.Region(keep.to_itype(dbu))
+
+            with subtests.test(
+                f"length_split={split} is the whole clipped on every layer, plus tips"
+            ):
+                for layer in (Layers.wg, Layers.wg_doubleetch, Layers.via):
+                    extra = merged_region(c, layer) ^ (merged_region(whole, layer) & keep)
+                    tips = abs(split) * 1.6 if layer == Layers.wg else 0  # two triangles
+                    assert extra.area() * dbu**2 == pytest.approx(tips, abs=0.05), layer
+
+            with subtests.test(f"length_split={split} keeps the whole's ports on its side"):
+                names = {"o1", "o2", "u", "d"} if split > 0 else {"u", "d"}
+                assert {p.name for p in c.ports} == names
+                for name in names:
+                    assert c.ports[name].center == pytest.approx(whole.ports[name].center)
+
+        w = 1.2
+        with subtests.test("info['length'] is the drawn half, tips included"):
+            c = racetrack_split(
+                length_split=-40, length=3000, radius=100, bend_width=w, arm_width=w, bus_width=w
+            )
+            # Each tip is a triangle: half the area of a straight as long.
+            drawn = merged_region(c, Layers.wg).area() * dbu**2 / w + 40
+            assert c.info["length"] == pytest.approx(drawn, abs=0.05)
+            assert c.info["length"] == pytest.approx(1500 + 80, abs=0.05)
+
+        with subtests.test("a zero split or an interrupter on the cut is refused"):
+            with pytest.raises(ValueError, match="nonzero"):
+                racetrack_split(length_split=0)
+            with pytest.raises(ValueError, match="device_spec"):
+                racetrack_split(length_split=40, device_spec=bragg)

@@ -40,7 +40,7 @@ def _element_kind(pdk_name, element_name, suffix):
 
 
 def _check_wavelength(meta, pdk_name, rtol=1e-3):
-    """Error if an element's design wavelength is none of the ones its technology declares.
+    """Raise ``ValueError`` if an element's design wavelength is none its technology declares.
 
     A stack spans wavelengths, so the test is membership in ``tech.json``'s ``wavelengths``
     map rather than equality. A multi-wavelength device need only match one of them -- it may
@@ -98,7 +98,7 @@ def _read_element(folder, stem, suffix=None):
 
 
 def _check_knobs(kwargs, accepted, stem):
-    """Error naming any option outside *accepted*.
+    """Raise ``TypeError`` naming any option in ``kwargs`` outside ``accepted``.
 
     A mis-spelled bias must fail rather than be silently dropped -- the geometry would look
     plausible and be wrong.
@@ -113,7 +113,7 @@ def _check_knobs(kwargs, accepted, stem):
 
 
 def _render(renderer, params, kwargs, stem, kind, **fixed):
-    """Call an element renderer with the biases a *kind* of element takes."""
+    """Call an element renderer with the biases its ``kind`` of element takes."""
     _check_knobs(kwargs, _KNOBS[kind], stem)
     return renderer(params, **kwargs, **fixed)
 
@@ -122,7 +122,7 @@ def _cache_suffix(kwargs):
     """Name-safe spelling of renderer overrides: two biases must be two cells, not one reused.
 
     A zero (or ``None``) option is the renderer's own default, so it names the plain cell
-    rather than a second copy of it -- ``coupler_element`` and the sweep helpers pass every
+    rather than a second copy of it -- ``mux_rep`` and the sweep helpers pass every
     bias on every call, and an unbiased placement should not mint ``..._bias_width0``.
     """
     return "".join(

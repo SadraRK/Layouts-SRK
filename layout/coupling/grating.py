@@ -2,8 +2,8 @@
 Grating couplers and the loopback test structures built from them.
 
 Composites take their grating as a ``grating_spec`` callable (customize with
-``functools.partial``).  Gratings carry their own litho-bias pair -- *bias_tooth*, an
-under-etch fattening the tooth, and *bias_gap*, an over-etch widening the space -- not the
+``functools.partial``).  Gratings carry their own litho-bias pair -- ``bias_tooth``, an
+under-etch fattening the tooth, and ``bias_gap``, an over-etch widening the space -- not the
 ``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
 lengthens the period, so a sweep of one bias is a period sweep and gdsfactory's
 period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b`` here.
@@ -38,11 +38,22 @@ def grating(
 ):
     """Elliptical uniform grating coupler with a single ``o1`` waveguide port.
 
-    *period* is the design pitch; the drawn one is ``period + bias_tooth + bias_gap``,
-    the grating bias pair described in the module docstring. ``n_periods``,
-    ``taper_length``, ``taper_angle``, ``wavelength`` and ``layer_slab`` are accepted but
-    not yet forwarded: the grating is drawn at 12 periods, a 20 um flare at 20 degrees,
-    1.55 um and no slab, whatever they are set to.
+    Parameters
+    ----------
+    period : float
+        Design pitch, in microns; the drawn one is ``period + bias_tooth + bias_gap``.
+    bias_tooth, bias_gap : float
+        The grating bias pair described in the module docstring, in microns.
+    width : float
+        Waveguide width at ``o1``, in microns.
+    n_periods, taper_length, taper_angle, wavelength, layer_slab
+        Accepted but not forwarded: the grating is drawn at 12 periods, a 20 micron flare
+        at 20 degrees, 1.55 microns and no slab, whatever they are set to.
+
+    Returns
+    -------
+    gf.Component
+        Port ``o1``.
     """
     c = gf.Component()
 
@@ -76,6 +87,11 @@ def grating_loopback(
 
     Parameters
     ----------
+    grating_spec : ComponentFactory
+        Grating factory, called with no arguments; its cell publishes ``o1``.
+    device_spec : ComponentFactory, optional
+        Device placed between the gratings: its ``o2`` connects to the input grating and
+        its ``o1`` is routed to the output one. ``None`` loops the gratings back to each other.
     reduce_etaloning : bool
         Insert a short tap coupler with radiating tapers, so reflections do not etalon
         between the gratings.
@@ -87,6 +103,11 @@ def grating_loopback(
         which adds it, so ``separation=(0, 100)`` moves the output grating *down*.
     label : str, optional
         Defaults to the grating and device cell names.
+
+    Returns
+    -------
+    gf.Component
+        Publishes no ports.
     """
     c = gf.Component()
 
@@ -265,38 +286,37 @@ def render_focusing_grating(
 ):
     """Focusing grating coupler built from a photonicspipeline element's stored parameters.
 
-    Taper, fill, teeth and rails all go on ``layer_name`` (the waveguide layer), the same
-    layer the input port ``o1`` is declared on, so the element is one connected body that a
-    route can abut. The taper widens linearly from ``wg_width`` over ``adiabat``, out to the
-    half-width the cone has reached where the fill begins -- the full grating width only with
-    ``follow_taper`` off. Plain function (not ``@gf.cell``): the dict argument isn't a cacheable
-    cell setting, and it is built once per file.
-
-    A rail of width ``support_width`` at each end of the arcs ties the teeth to the
-    fill region so the resist cannot collapse; ``support_inset`` moves it in from the
-    tooth tips. Set ``support_width`` to 0 for the bare grating. ``follow_taper``
-    (default on) makes the taper and grating one cone spreading from the waveguide
-    base, sized to the fiber spot at the middle of the teeth, rather than a flaring
-    taper butted against a straight grating.
+    Taper, fill, teeth and rails all go on one layer, the same layer the input port ``o1``
+    is declared on, so the element is one connected body that a route can abut. Plain
+    function (not ``@gf.cell``): the dict argument is not a cacheable cell setting, and it
+    is built once per file.
 
     Parameters
     ----------
     params : dict
         Stored ``focusing_grating`` element payload (``teeth``, ``neff_slab``,
-        ``focus_distance``, ``wg_width``, ``wavelength``, ``support_width``,
-        ``follow_taper``, ...).
+        ``focus_distance``, ``wg_width``, ``wavelength``, ...). Of its optional keys,
+        ``layer_name`` is the waveguide layer. The taper widens linearly from ``wg_width``
+        over ``adiabat``, out to the half-width the cone has reached where the fill
+        begins. A rail of width ``support_width`` at each end of the arcs ties the teeth
+        to the fill region so the resist cannot collapse, and ``support_inset`` moves it
+        in from the tooth tips; a ``support_width`` of 0 leaves the bare grating.
+        ``follow_taper`` (default on) makes the taper and grating one cone spreading from
+        the waveguide base, sized to the fiber spot at the middle of the teeth; off, a
+        flaring taper reaching the full grating width butts against a straight grating.
     bias_tooth : float
-        Added to every drawn tooth -- an under-etch. Lengthens the period.
+        Added to every drawn tooth, in microns -- an under-etch. Lengthens the period.
     bias_gap : float
-        Added to every gap between teeth -- an over-etch. Lengthens the period too, so
-        gdsfactory's period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b``.
+        Added to every gap between teeth, in microns -- an over-etch. Lengthens the period
+        too, so gdsfactory's period-preserving ``bias_gap=b`` is
+        ``bias_gap=b, bias_tooth=-b``.
     num_points : int
         Points sampled across each parabolic arc.
     layer : LayerSpec, optional
         Overrides the element's own ``layer_name``.
     width : float, optional
         Overrides the element's stored ``wg_width``, the waveguide width at the taper's
-        narrow end. The cone is re-solved from it, so the taper still opens to the
+        narrow end, in microns. The cone is re-solved from it, so the taper still opens to the
         fiber-matched half-width at the middle of the teeth; the teeth themselves are set
         by the fiber spot and do not move.
 

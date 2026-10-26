@@ -28,11 +28,13 @@ def _coiled(
     layer,
     _width_key: str = "",
 ) -> gf.Component:
-    """Cell behind :func:`coiled` (see it for parameters).
+    """Cell behind :func:`coiled`, which documents the other parameters.
 
-    *_width_key* fingerprints a width callable -- kfactory hashes function
-    parameters by name only, so distinct profiles would otherwise share one
-    cached cell.
+    Parameters
+    ----------
+    _width_key : str
+        Fingerprint of a width callable: kfactory hashes function parameters by name
+        only, so distinct profiles would otherwise share one cached cell.
     """
     g, s = arm_gap, arm_spacing
     if turn_side not in ("left", "right"):
@@ -192,12 +194,12 @@ def coiled(
 ) -> gf.Component:
     r"""Coiled delay waveguide of exact path length.
 
-    A racetrack double spiral: horizontal arms joined by concentric 180 deg
+    A racetrack double spiral: horizontal arms joined by concentric 180-degree
     bends (radii :math:`g/2 + k s` for *arm_gap* :math:`g` and *arm_spacing* :math:`s`;
-    euler by default, every turn composed of 90 deg segments).  The
+    euler by default, every turn composed of 90-degree segments).  The
     classic center S-bend is replaced by an edge-hugging coil -- a 270 + -90
-    deg turnback nested concentrically in one end's curves, and a single 180
-    deg bend of diameter ``arm_gap`` at the other end -- so the innermost
+    degree turnback nested concentrically in one end's curves, and a single
+    180-degree bend of diameter ``arm_gap`` at the other end -- so the innermost
     waveguide runs along the edge of the cavity, its middle open.  The coil
     count and true arm length ``arm_length0`` (closest to *arm_length*, above
     or below) are solved so the

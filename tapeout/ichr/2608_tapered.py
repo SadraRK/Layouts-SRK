@@ -156,6 +156,7 @@ if True:
             tapered_fiber_spec1=couplers["100:VIS:NL"],
             tapered_fiber_spec2=couplers["100:NIR:NL"],
             device_spec=mux_spec,
+            ports=("o2", "o3"),
         )
     ).move((0, 200))
 
@@ -199,8 +200,8 @@ if True:
 
         mux2 = c.add_ref(mux_spec_()).mirror_x().mirror_y().move(((length + gap) / 2, 0))
 
-        port_join = "o3" if small_join == cross else "o4"
-        port_dump1 = "o4" if small_join == cross else "o3"
+        port_join = "o4" if small_join == cross else "o3"
+        port_dump1 = "o3" if small_join == cross else "o4"
         port_dump2 = "o1" if small_join else "o2"
         port_export = "o2" if small_join else "o1"
 

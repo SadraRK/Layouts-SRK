@@ -1,13 +1,13 @@
 """
-Machine-readable QR fiducials, drawn one `pixel` per QR module.
+Machine-readable QR fiducials, drawn one :func:`pixel` per QR module.
 
-A code stamps its own physical scale into its payload: `get_coordinate_qrcode_data`
-writes a ``d=??`` field, and `qrcode` replaces the ``??`` with the matrix dimension
+A code stamps its own physical scale into its payload: :func:`get_coordinate_qrcode_data`
+writes a ``d=??`` field, and :func:`qrcode` replaces the ``??`` with the matrix dimension
 it settles on, iterating because a longer payload can bump the QR version. Together
 with ``s=`` (the pixel pitch in microns) that lets a reader recover the drawn size of the
 code from the code itself, and so calibrate a camera against the chip.
 
-`qrcode_array` tiles a chip with them, skipping any position whose bounding box
+:func:`qrcode_array` tiles a chip with them, skipping any position whose bounding box
 would land on existing geometry.
 """
 
@@ -27,10 +27,12 @@ qr_counter = 0
 
 @gf.cell
 def pixel(size: int = 1, layer=Layers.wg, pixel_type: str = "square") -> gf.Component:
-    """One QR module of side ``size`` microns.
+    """One QR module, centered on the origin.
 
     Parameters
     ----------
+    size : float
+        Module side, in microns.
     pixel_type : str
         ``"square"`` fills the module solid; ``"lines"`` strokes it with
         horizontal bars and ``"hatch"`` crosses those with vertical ones,
@@ -80,21 +82,21 @@ def qrcode(
     layer=Layers.wg,
     pixel_type: "str | None" = None,
 ) -> gf.Component:
-    """QR code encoding *data* (error-correction level H), one `pixel` per module.
+    """QR code encoding ``data`` (error-correction level H), one :func:`pixel` per module.
 
     Parameters
     ----------
     data : str
-        String to encode.  A ``"??"`` placeholder is replaced by the matrix
-        dimension (see `get_coordinate_qrcode_data`), so a reader can
+        String to encode. A ``"??"`` placeholder is replaced by the matrix
+        dimension (see :func:`get_coordinate_qrcode_data`), so a reader can
         recover the physical scale from the payload.
     scale : float
         Pixel pitch, in microns.
     layer : LayerSpec
         Layer to draw the pixels on.
     pixel_type : str, optional
-        ``"square"``, ``"lines"`` or ``"hatch"`` (see `pixel`); ``None`` picks
-        a default by *layer*, falling back to ``"hatch"``.
+        ``"square"``, ``"lines"`` or ``"hatch"`` (see :func:`pixel`); ``None`` picks
+        a default by ``layer``, falling back to ``"hatch"``.
     """
     import qrcode as qr
 
@@ -151,11 +153,19 @@ def get_coordinate_qrcode_data(
     scale: int = 5,
     pattern_name: str = "TODO",
 ):
-    """Payload for one coordinate fiducial: pattern name, serial ``n=``, pitch ``s=``,
-    dimension placeholder ``d=??`` and format ``v=``.
+    """Payload for one coordinate fiducial, one field per line.
 
-    Each call advances the module-level `qr_counter`, so ``n=`` is unique within a
-    build and a reader can index back into the GDS labels for the position.
+    The fields are the pattern name, serial ``n=``, pitch ``s=``, dimension
+    placeholder ``d=??`` and format ``v=``. Each call advances the module-level
+    ``qr_counter``, so ``n=`` is unique within a build and a reader can index back
+    into the GDS labels for the position.
+
+    Parameters
+    ----------
+    scale : float
+        Pixel pitch written as ``s=``, in microns.
+    pattern_name : str
+        First line of the payload.
     """
     version = 3
 
@@ -173,7 +183,7 @@ def add_coordinate_qrcode(
     pattern_name: str = "unnamed_pattern",
     **kwargs,
 ):
-    """Add a QR code carrying the coordinate data to *component*.
+    """Add a QR code carrying the coordinate data to ``component``.
 
     Parameters
     ----------
@@ -184,7 +194,7 @@ def add_coordinate_qrcode(
     pattern_name : str
         Encoded into the QR data.
     **kwargs
-        Forwarded to `qrcode` (``scale``, ``layer``, ``pixel_type``).
+        Forwarded to :func:`qrcode` (``scale``, ``layer``, ``pixel_type``).
     """
     string = get_coordinate_qrcode_data(
         scale=kwargs.get("scale", 5),
@@ -203,28 +213,28 @@ def qrcode_array(
     avoid_layers=None,
     **kwargs,
 ):
-    """Array of QR codes, skipping any placement that overlaps *component*'s geometry.
+    """Array of QR codes, skipping any placement that overlaps ``component``'s geometry.
 
     Not a ``@gf.cell``: every call stamps fresh serials, so the cell is named by hand.
 
     Parameters
     ----------
     array_shape : tuple[int, int], optional
-        (nx, ny) of the array; ``None`` with a *component* fills its extent at
+        (nx, ny) of the array; ``None`` with a ``component`` fills its extent at
         ``array_pitch``.
     array_pitch : tuple[float, float]
         (x, y) spacing, in microns.
     array_offset : tuple[float, float], optional
-        Center of the array; defaults to *component*'s bbox center, else the origin.
+        Center of the array, in microns; defaults to ``component``'s bbox center, else the origin.
     pattern_name : str
         Encoded into the QR data.
     component : gf.Component, optional
-        Existing geometry to avoid overlapping; required when *array_shape* is left
+        Existing geometry to avoid overlapping; required when ``array_shape`` is left
         as ``None``.
     avoid_layers : LayerSpecs, optional
-        Layers of *component* a QR code may not overlap; ``None`` avoids all of them.
+        Layers of ``component`` a QR code may not overlap; ``None`` avoids all of them.
     **kwargs
-        Additional keyword arguments for the qrcode function (``scale``, ``layer``, ``pixel_type``).
+        Forwarded to :func:`qrcode` (``scale``, ``layer``, ``pixel_type``).
     """
     name = get_name_short(clean_name(f"qrcode_array_{pattern_name}_{qr_counter}"))
     c = gf.Component(name)

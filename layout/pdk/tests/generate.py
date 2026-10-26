@@ -10,8 +10,8 @@ Produces authentic PDK files exercising every ``layout.pdk`` element kind:
 
 The element writers need only photonicspipeline (its ``Device`` and drawing code
 import without MEEP). The component writers need gdsfactory (to import the
-``layout.devices`` modules); if gdsfactory is unavailable, that step is skipped
-with a warning, so the elements can still be generated in a bare environment.
+``layout.devices`` modules); if they fail to import, that step is skipped with a
+printed note, so the elements can still be generated in a bare environment.
 
 Run from any environment with ``photonicspipeline`` (and, for components,
 ``layout`` + gdsfactory) importable::
@@ -73,7 +73,17 @@ def make_tech(path):
 
 
 def make_taper_element(path, *, length=30.0, n=12, w0=1.0, w1=2.0, layer="wg"):
-    """Write a single-waveguide linear-taper device element via the real ``Device.save``."""
+    """Write a single-waveguide linear-taper device element via the real ``Device.save``.
+
+    Parameters
+    ----------
+    length : float
+        Taper length, in microns.
+    n : int
+        Number of segments.
+    w0, w1 : float
+        Start and end widths, in microns.
+    """
     device = Device.from_parameters({"L": length / n, "a": np.linspace(w0, w1, n)})
     device.save(
         str(path), layer=layer, wavelength=1.55, description=f"linear taper {w0}->{w1} um (fixture)"

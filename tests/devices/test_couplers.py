@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from kfactory import kdb
 
+from layout import pdk
 from layout.core.layers import Layers
 from layout.core.ports import Port
 from layout.devices.couplers import (
-    coupler_element,
     crossing,
     crossing_bent,
     crossing_tapered,
@@ -97,12 +97,12 @@ class TestCouplers:
             for port in c.ports:
                 assert port.pathlength == pytest.approx(arm, abs=0.02), port.name
 
-    def test_coupler_element(self, subtests):
+    def test_pdk_element(self, subtests):
         with subtests.test("a straightened element reports the drawn length of its guides"):
             c = directional_coupler_straight(
-                coupler_spec=coupler_element,
+                coupler_spec=pdk.load_component,
                 pdk_name="ln600/etch300/cladSiO2",
-                element_name="dc_1550nm_magic_f547_TE",
+                name="dc_1550nm_magic_f547_TE",
             )
             area = drawn_region(c, Layers.wg).merged().area() * c.kcl.dbu**2
             for name in ("o1", "o2", "o3", "o4"):
