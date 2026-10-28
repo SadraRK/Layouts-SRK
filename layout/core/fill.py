@@ -79,12 +79,12 @@ def _lattices(tiling, w, h, gap):
 def fill(
     cell,
     layer,
-    keepout,
-    size=(5.0, 2.0),
-    gap=3.0,
+    keepout=5.0,
+    size=(7.0, 1.0),
+    gap=2.0,
     tiling="hatch",
     pattern="rect",
-    angle=0.0,
+    angle=20.0,
     outline=Layers.outline,
 ):
     """Fill the empty area of ``cell`` with rectangles or crosses on ``layer``, in place.
