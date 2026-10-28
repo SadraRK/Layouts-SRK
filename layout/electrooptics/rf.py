@@ -382,7 +382,7 @@ def coplanar(
     c = gf.Component()
     c.add_ref(waveguide)
 
-    if len(sides) > 0:
+    if sides is not None and len(sides) > 0:
         if np.min(sides) < 0:
             c.add_ref(pads).move((-length / 2, 0))
         if np.max(sides) > 0:
