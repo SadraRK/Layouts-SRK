@@ -248,7 +248,7 @@ def waveguide(
 
 
 c = gf.Component("FIN")
-fname_out = os.path.join(GDS, name + ".gds")
+fname_out = os.path.join(GDS, name + ".v2.gds")
 
 
 @gf.cell
@@ -275,6 +275,7 @@ def lc_nonlinear(
     for port in elec.ports:
         route_x = -8.25e3
         route_y = 2e3 - 560
+        # pad_offset = 2.9e3
         pad_pitch = 200
         pad_x = pad_pitch * (i - (N - 1) / 2)
         pad_y = pad_offset
@@ -484,14 +485,86 @@ def lc_nonlinear_chip(
         )
     )
 
-    # Labels
+    # Electrodes around racetracks.
+    for s in [-1, 1]:
+        c.add_ref(
+            gf.components.rectangle(
+                size=(2.5e3, 20),
+                layer=Layers.metal1,
+                centered=True,
+            )
+        ).move((6.5e3, s*165))
+        c.add_ref(
+            gf.components.rectangle(
+                size=(2.5e3, 20),
+                layer=Layers.metal1,
+                centered=True,
+            )
+        ).move((6.5e3-100, s*215))
+        c.add_ref(
+            gf.components.circle(
+                radius=290//2,
+                layer=Layers.metal1,
+            )
+        ).move((6.5e3+.75e3*s, 0))
+
     c.add_ref(
-        text(
-            text=chip_name,
+        gf.components.rectangle(
+            size=(1.5e3, 290),
             layer=Layers.metal1,
-            size=100,
+            centered=True,
         )
-    )
+    ).move((6.5e3, 0))
+    c.add_ref(
+        gf.components.rectangle(
+            size=(100, 450),
+            layer=Layers.metal1,
+            centered=True,
+        )
+    ).move((5.1e3, 0))
+
+
+    # Extra pads
+    for i in range(4):
+        pad_pitch = 200
+        pad_x = pad_pitch * 10
+        pad_y = -2.9e3 - 250.
+
+        if i == 2:
+            y = [-1., 1.]
+        else:
+            y = [1.,]
+
+        for yy in y:
+            pad = (pad_x + pad_pitch*i, pad_y*yy)
+            marker = gf.components.rectangle(
+                size=(pad_pitch - 40, 2 * pad_pitch),
+                layer=Layers.metal1,
+                centered=True,
+            )
+            c.add_ref(marker).move(pad)
+
+
+    # Labels
+    for s in [-1, 1]:
+        c.add_ref(
+            text(
+                text=chip_name,
+                layer=Layers.metal1,
+                size=500,
+                justify="center",
+            )
+        ).move((-s*1.5e3, -s*2e3-250))
+
+        c.add_ref(
+            text(
+                text=name,
+                layer=Layers.metal1,
+                size=50,
+                justify="center",
+            )
+        ).move((-s*1.5e3, -s*2e3-350))
+
 
     c.add_ref(get_cal())
 
@@ -506,9 +579,92 @@ def lc_nonlinear_chip(
     mzi1 = c.add_ref(mzi_).move((4e3, -1e3 + 1e3 / 6))
     mzi2 = c.add_ref(mzi_).move((4e3, -1e3 - 1e3 / 6))
 
-    for dev in [mzi1, mzi2]:
+    for i, dev in enumerate([mzi1, mzi2]):
         for port in dev.ports:
             make_ec(port, add_to_component=c, dy=0, chip_edge=17e3 / 2, routing_width=0.8)
+
+        # Add rectangle above upper arm
+        c.add_ref(
+            gf.components.rectangle(
+                size=(600, 50),
+                layer=(14, 0),
+                centered=True,
+            )
+        ).move((4e3, port.center[1] + 53))
+
+        for s in [-1, 1]:
+            c.add_ref(
+                gf.components.rectangle(
+                    size=(1e3, 20),
+                    layer=Layers.metal1,
+                    centered=True,
+                )
+            ).move((4e3 + s*50, port.center[1] + 53+15*s))
+
+        x0 = 4e3 + s*50
+        y0 = port.center[1] + 53-15
+
+        x1 = 2e3 + i * 200
+        y1 = -3150
+
+        path = [(x0, y0), (x1, y0), (x1, y1)]
+        
+        cross_section = gf.cross_section.strip(
+            width=12,
+            layer=Layers.metal1,
+        )
+
+        c.add_ref(
+            gf.path.extrude(gf.path.Path(path), cross_section)
+        )
+
+        c.add_ref(
+            gf.components.rectangle(
+                size=(50, 520),
+                layer=Layers.metal1,
+                centered=True,
+            )
+        ).move((4e3 + 550, y0 + 10 - 230))
+
+    for s in [-1, 1]:
+        x0 = 7650
+        y0 = -205
+
+        x1 = 2e3 + 2 * 200
+        y1 = -3150
+
+        yi = y1 + 1.5e3
+
+        path = [(x0, s*y0), (x0, s*yi), (x1, s*yi), (x1, s*y1)]
+        
+        cross_section = gf.cross_section.strip(
+            width=100,
+            layer=Layers.metal1,
+        )
+
+        c.add_ref(
+            gf.path.extrude(gf.path.Path(path), cross_section)
+        )
+
+    if True:
+        x0 = 7750
+        y0 = 170
+
+        x1 = 2e3 + 3 * 200
+        y1 = -3150
+
+        yi = y1 + 1.3e3
+
+        path = [(x0, y0), (x0, yi), (x1, yi), (x1, y1)]
+        
+        cross_section = gf.cross_section.strip(
+            width=12,
+            layer=Layers.metal1,
+        )
+
+        c.add_ref(
+            gf.path.extrude(gf.path.Path(path), cross_section)
+        )
 
     t = text(
         text="MZI",
@@ -519,6 +675,22 @@ def lc_nonlinear_chip(
 
     for s in [-1, 1]:
         c.add_ref(t).move((s * (16.5e3) / 2, -1e3 - 25))
+
+        c.add_ref(
+            gf.components.rectangle(
+                size=(100, 1e3),
+                layer=(14, 0),
+                centered=True,
+            )
+        ).move((s*6e3, -s*850))
+
+        c.add_ref(
+            gf.components.rectangle(
+                size=(100, 600),
+                layer=(14, 0),
+                centered=True,
+            )
+        ).move((s*7e3, -s*700))
 
     return c
 
