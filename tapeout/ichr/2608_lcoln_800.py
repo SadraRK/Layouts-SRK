@@ -411,9 +411,9 @@ def lc_nonlinear_chip(
     invdes_dir = "ln600/etch300/cladSiO2/"
 
     files = {
-        # 1.0 : "gc_1000nm_invdes_f250_bw100.json",
-        1.3: "gc_1300nm_invdes_f250_bw100.json",
-        1.55: "gc_1550nm_invdes_f300_bw100.json",
+        # 1.0 : "gc_1000nm_invdes_f250_bw100",
+        1.3: "gc_1300nm_invdes_f250_bw100",
+        1.55: "gc_1550nm_invdes_f300_bw100",
     }
 
     for i, (wl, invdes_file) in enumerate(files.items()):

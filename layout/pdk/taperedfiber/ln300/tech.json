@@ -1,18 +1,12 @@
 {
-  "__schema__": "layout.pdk.tech/1",
-  "name": "taperedfiber/ln300",
-  "stack": {
-    "film_material": "MgOLN",
-    "film_thickness": 0.3,
-    "etch_depth": 0.3,
-    "slab_thickness": 0.0,
-    "sidewall_angle": 30.0,
-    "cladding_material": "Air",
-    "cladding_thickness": 0.0,
-    "box_thickness": 0.0,
-    "substrate_material": "Air"
-  },
-  "layers": [
-    "wg"
-  ]
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "MgOLN",
+  "film_thickness": 0.3,
+  "etch_depth": 0.3,
+  "sidewall_angle": 30.0,
+  "cladding_material": "Air",
+  "cladding_thickness": 0.0,
+  "box_thickness": 0.0
+ }
 }

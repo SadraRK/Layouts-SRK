@@ -43,7 +43,7 @@ gf.gpdk.PDK.activate()
 
 
 invdes_dir = "sin150/cladAir/"
-invdes_file = "gc_780nm_invdes_f120.json"
+invdes_file = "gc_780nm_invdes_f120"
 invdes = partial(load_component, invdes_dir, invdes_file)
 
 

@@ -238,13 +238,9 @@ y = y0 - 4 * 3600
 lambdas = [1520, 1550, 1580, 1610]
 
 tapers = {
-    "100:NIR:NL": partial(
-        load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"
-    ),
-    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE.json"),
-    "250:NIR:NL": partial(
-        load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE.json"
-    ),
+    "100:NIR:NL": partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE"),
+    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE"),
+    "250:NIR:NL": partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE"),
     "100:NIR:L": partial(tapered_fiber_linear, width1=0.98, width2=0.2, length=45, taper_length=10),
     "100:VIS:L": partial(tapered_fiber_linear, width1=0.5, width2=0.2, length=70),
     "250:NIR:L": partial(tapered_fiber_linear, width1=0.68, width2=0.2, length=65, taper_length=40),
@@ -379,8 +375,8 @@ cases = [
         "pump": 780,
         "width": 1.6,
         "radius": 10,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc": "dc_1300nm_magic_f460_TE.json",
-        "mux": "mux_780+1300nm_f600_TE.json",
+        "dc": "dc_1300nm_magic_f460_TE",
+        "mux": "mux_780+1300nm_f600_TE",
     },
     {
         "lambda1": 1550,
@@ -388,8 +384,8 @@ cases = [
         "pump": 780,
         "width": 1.6,
         "radius": 20,  # Don't suppress modes.
-        "dc": "dc_1550nm_magic_f533_TE.json",
-        "mux": "mux_780+1550nm_f600_TE.json",
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_780+1550nm_f600_TE",
     },
     {
         "lambda1": 1550,
@@ -397,8 +393,8 @@ cases = [
         "pump": 880,
         "width": 1.0,
         "radius": 12,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc": "dc_1550nm_magic_f533_TE.json",
-        "mux": "mux_980+1550nm_f600_TE.json",
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_980+1550nm_f600_TE",
     },
 ]
 

@@ -15,8 +15,6 @@ dependencies = [
     "scipy",
     "shapely",
     "tqdm",
-    "h5py",
-    "slmsuite",
     "matplotlib",
 ]
 
@@ -27,9 +25,8 @@ test = ["pytest", "pytest-subtests", "opencv-python", "ruff==0.17.*"]
 include = ["layout*"]
 
 [tool.setuptools.package-data]
-# Committed PDK data (tech.json, frozen component specs, pp element copies); technologies nest,
-# so a stack sits up to three levels below the package. The .h5 originals are not in the
-# repository, so the .json copies are what ships -- see layout/pdk/README.md.
+# Committed PDK data (tech.json and the element .json files); technologies nest, so a stack
+# sits up to three levels below the package -- see layout/pdk/README.md.
 "layout.pdk" = ["README.md", "**/*.json"]
 "layout.core.asml" = ["*.gds"]
 "layout.core.logos" = ["*.gds"]

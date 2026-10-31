@@ -38,7 +38,7 @@ gf.gpdk.PDK.activate()
 import tidy3d as td
 
 invdes_dir = "sin250/cladAir/"
-invdes_file = "gc_1324nm_invdes_f200.json"
+invdes_file = "gc_1324nm_invdes_f200"
 invdes = partial(load_component, invdes_dir, invdes_file)
 
 

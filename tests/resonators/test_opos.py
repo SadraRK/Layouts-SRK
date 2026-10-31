@@ -112,7 +112,7 @@ class TestMuxElements:
         for path in elements:
             tech = path.parent.relative_to(pdk.LIBRARY).as_posix()
             with subtests.test(element=f"{tech}/{path.stem}"):
-                c = pdk.load_component(tech, path.name, bias_width=0)
+                c = pdk.load_component(tech, path.stem, bias_width=0)
                 ports = {p.name: p for p in c.ports}
                 assert sorted(ports) == ["ll", "lr", "o1", "o2", "o3", "o4", "ul", "ur"]
 

@@ -148,23 +148,23 @@ def resonator_pair_chip(
     grating_400_300 = partial(
         load_component,
         "ln400/etch300/cladAir",
-        "gc_1300nm_invdes_f250.json",
+        "gc_1300nm_invdes_f250",
     )
     grating_600_500 = partial(
         load_component,
         "ln600/etch500/cladAir",
-        "gc_1300nm_invdes_f250.json",
+        "gc_1300nm_invdes_f250",
     )
 
     coupler_400_300 = partial(
         load_component,
         "ln400/etch300/cladAir",
-        "dc_1300nm_magic_f476_TE.json",
+        "dc_1300nm_magic_f476_TE",
     )
     coupler_600_500 = partial(
         load_component,
         "ln600/etch500/cladAir",
-        "dc_1300nm_magic_f384_TE.json",
+        "dc_1300nm_magic_f384_TE",
     )
 
     gratings = {
