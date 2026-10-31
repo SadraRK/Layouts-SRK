@@ -20,9 +20,13 @@ gf.gpdk.PDK.activate()
 name = __file__.split(os.sep)[-1].split(".")[0]
 
 
-@gf.cell
 def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
-    c = gf.Component()
+    if chip_name:
+        full_name = name + "_" + chip_name
+    else:
+        full_name = name
+
+    c = gf.Component(full_name)
 
     # Outline
     c.add_ref(gf.components.rectangle(size=shape, centered=True, layer=Layers.outline))
@@ -34,15 +38,20 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
             size=(shape[0] - 2 * inset, shape[1] - 2 * inset), centered=True, layer=Layers.outline
         )
     )
+    c.add_ref(
+        gf.components.rectangle(
+            size=(shape[0] - 2 * inset, shape[1] - 2 * inset), centered=True, layer=Layers.apolemapping
+        )
+    )
+    c.add_label(
+        text=full_name,
+        position=(0, 0),
+        layer=Layers.apolemapping,
+    )
 
     # QRs
     pitch = 5e3
     inset = 5e3
-
-    if chip_name:
-        full_name = name + "_" + chip_name
-    else:
-        full_name = name
 
     c.add_ref(
         qrcode_array(

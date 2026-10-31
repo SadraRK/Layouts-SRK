@@ -61,6 +61,7 @@ class Layers(LayerMap):
     poleelectrodetop: Layer = (35, 0)
 
     # Adaptive poling variants.
+    apolemapping: Layer = (40, 0)
     apolemarker: Layer = (41, 0)
     apoleelectrode: Layer = (42, 0)
     apolewindow: Layer = (43, 0)
