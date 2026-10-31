@@ -1,150 +1,97 @@
 {
-  "NA": 0.2,
-  "__meta__": {
-    "__schema__": "pp.pdk.element/1",
-    "__time__": "2026-08-09 10:08:49.025907",
-    "__timestamp__": 1786295329.025907,
-    "__version__": "sin-pdk-export",
-    "description": "invdes eff(res30)=0.183",
-    "design_bandwidth": 0.0,
-    "eff_mean_res30": 0.18315914860060134,
-    "kind": "focusing_grating",
-    "method": "invdes",
-    "min_feature": 0.3,
-    "name": "gc_1300nm_invdes_f300",
-    "source": "eff=0.183-bandwidth=0.000-NA=0.20-gap=20.0-feature=0.300-invdes.h5",
-    "wavelength": 1.3
+ "schema": "layout.pdk.element/2",
+ "type": "gc",
+ "wavelength": [1.3],
+ "technique": "invdes",
+ "min_feature": 0.3,
+ "description": "invdes eff(res30)=0.183",
+ "performance": [
+  {
+   "at": {"polarization": "TE", "cladding": "Air"},
+   "eff": 0.1472,
+   "up": 0.3649,
+   "down": 0.5395,
+   "transmit": 0.0036,
+   "reflect": 0.0526,
+   "up_angle": -19.0373,
+   "fiber_angle": -11.6318,
+   "budget": 0.9606
   },
-  "adiabat": 30.0,
-  "focus_distance": 20.0,
-  "follow_taper": true,
-  "layer_name": "wg",
-  "neff_slab": 1.8960233530013122,
-  "support_inset": 0.0,
-  "support_width": 0.3,
-  "teeth": [
-    [
-      0.3,
-      2.7062997322860336
-    ],
-    [
-      0.32716606075775323,
-      0.30510417220712893
-    ],
-    [
-      0.746926658984169,
-      0.3
-    ],
-    [
-      0.7513665985111472,
-      0.3
-    ],
-    [
-      0.740591935302206,
-      0.3
-    ],
-    [
-      0.694321683486653,
-      0.3
-    ],
-    [
-      0.6908534129353445,
-      0.3
-    ],
-    [
-      0.6264233650280259,
-      0.3
-    ],
-    [
-      0.5835862106661938,
-      0.3031766863393862
-    ],
-    [
-      0.5519274932654111,
-      0.31975242545590465
-    ],
-    [
-      0.544725954995488,
-      0.3148407927907394
-    ],
-    [
-      0.514584156774045,
-      0.31345708406790573
-    ],
-    [
-      0.5454930451629834,
-      0.3008346804059268
-    ],
-    [
-      0.5079204546982868,
-      0.31636238900413793
-    ],
-    [
-      0.5240718310533291,
-      0.3100593233793947
-    ],
-    [
-      0.5070531671547883,
-      0.3091671573718619
-    ],
-    [
-      0.5044714464643668,
-      0.30815484636116847
-    ],
-    [
-      0.4541139430543859,
-      0.3040810715685359
-    ]
-  ],
-  "wg_width": 0.67,
-  "verification": {
-    "te/asclad": {
-      "eff": 0.1472,
-      "eff_worst": 0.1472,
-      "up": 0.3649,
-      "down": 0.5395,
-      "transmit": 0.0036,
-      "reflect": 0.0526,
-      "up_angle_deg": -19.0373,
-      "fiber_angle_deg": -11.6318,
-      "budget": 0.9606,
-      "clad": "air"
-    },
-    "te/swap": {
-      "eff": 0.0318,
-      "eff_worst": 0.0318,
-      "up": 0.4664,
-      "down": 0.4416,
-      "transmit": 0.0523,
-      "reflect": 0.0309,
-      "up_angle_deg": -15.7104,
-      "fiber_angle_deg": -8.0,
-      "budget": 0.9913,
-      "clad": "SiO2"
-    },
-    "tm/asclad": {
-      "eff": 0.0361,
-      "eff_worst": 0.0361,
-      "up": 0.3525,
-      "down": 0.5212,
-      "transmit": 0.0408,
-      "reflect": 0.06,
-      "up_angle_deg": -8.4526,
-      "fiber_angle_deg": -11.6318,
-      "budget": 0.9744,
-      "clad": "air"
-    },
-    "tm/swap": {
-      "eff": 0.1086,
-      "eff_worst": 0.1086,
-      "up": 0.3656,
-      "down": 0.2921,
-      "transmit": 0.3192,
-      "reflect": 0.0007,
-      "up_angle_deg": -12.3181,
-      "fiber_angle_deg": -8.0,
-      "budget": 0.9777,
-      "clad": "SiO2"
-    }
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.1472},
+  {
+   "at": {"polarization": "TE", "cladding": "SiO2"},
+   "eff": 0.0318,
+   "up": 0.4664,
+   "down": 0.4416,
+   "transmit": 0.0523,
+   "reflect": 0.0309,
+   "up_angle": -15.7104,
+   "fiber_angle": -8.0,
+   "budget": 0.9913
+  },
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0318},
+  {
+   "at": {"polarization": "TM", "cladding": "Air"},
+   "eff": 0.0361,
+   "up": 0.3525,
+   "down": 0.5212,
+   "transmit": 0.0408,
+   "reflect": 0.06,
+   "up_angle": -8.4526,
+   "fiber_angle": -11.6318,
+   "budget": 0.9744
+  },
+  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0361},
+  {
+   "at": {"polarization": "TM", "cladding": "SiO2"},
+   "eff": 0.1086,
+   "up": 0.3656,
+   "down": 0.2921,
+   "transmit": 0.3192,
+   "reflect": 0.0007,
+   "up_angle": -12.3181,
+   "fiber_angle": -8.0,
+   "budget": 0.9777
+  },
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.1086},
+  {"at": {"resolution": 30}, "eff": 0.18315914860060134}
+ ],
+ "provenance": {
+  "source": "eff=0.183-bandwidth=0.000-NA=0.20-gap=20.0-feature=0.300-invdes.h5",
+  "version": "sin-pdk-export",
+  "date": "2026-08-09"
+ },
+ "geometry": {
+  "focusing_grating": {
+   "layer": "wg",
+   "wg_width": 0.67,
+   "neff_slab": 1.8960233530013122,
+   "focus_distance": 20.0,
+   "NA": 0.2,
+   "adiabat": 30.0,
+   "support_width": 0.3,
+   "support_inset": 0.0,
+   "follow_taper": true,
+   "teeth": [
+    [0.30000000, 2.70629973],
+    [0.32716606, 0.30510417],
+    [0.74692666, 0.30000000],
+    [0.75136660, 0.30000000],
+    [0.74059194, 0.30000000],
+    [0.69432168, 0.30000000],
+    [0.69085341, 0.30000000],
+    [0.62642337, 0.30000000],
+    [0.58358621, 0.30317669],
+    [0.55192749, 0.31975243],
+    [0.54472595, 0.31484079],
+    [0.51458416, 0.31345708],
+    [0.54549305, 0.30083468],
+    [0.50792045, 0.31636239],
+    [0.52407183, 0.31005932],
+    [0.50705317, 0.30916716],
+    [0.50447145, 0.30815485],
+    [0.45411394, 0.30408107]
+   ]
   }
+ }
 }

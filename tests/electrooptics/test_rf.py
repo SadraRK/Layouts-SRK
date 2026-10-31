@@ -140,8 +140,9 @@ class TestRf:
             assert_has_ports(coplanar_pads(), "rf1")
 
         with subtests.test("unrecognized style raises"):
-            with pytest.raises(ValueError):
-                coplanar_pads(style="nonsense")
+            for style in ("nonsense", "roundsquare"):
+                with pytest.raises(ValueError, match="exactly one of"):
+                    coplanar_pads(style=style)
 
         for name, xs in (
             ("default", get_rf_crosssection()),

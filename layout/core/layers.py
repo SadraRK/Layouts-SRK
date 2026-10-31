@@ -87,12 +87,11 @@ for _member in Layers:
 def layer(name):
     """Resolve a semantic layer name to its ``(gdslayer, gdspurpose)`` tuple.
 
-    A tuple or list is passed through as a tuple, so callers may also supply an explicit layer.
-
     Parameters
     ----------
     name : str or Layers or tuple of int
-        A ``Layers`` attribute name (e.g. ``"wg"``), a member, or a ``(layer, purpose)`` tuple.
+        A ``Layers`` attribute name (e.g. ``"wg"``), a member, or an explicit
+        ``(layer, purpose)`` tuple or list, which is passed through as a tuple.
 
     Returns
     -------
@@ -117,79 +116,60 @@ def layer(name):
     return (int(member.layer), int(member.datatype))
 
 
+#: KLayout view of each :class:`Layers` member, as ``(color, description)``, in file order.
+_LAYER_VIEWS = {
+    "outline": ("White", "Chip outline"),
+    "label": ("Pink", "General label"),
+    "globalmarker": ("LightPink", "Global marker"),
+    "patternmarker": ("HotPink", "EBL marker"),
+    "aligncheck": ("DeepPink", "alignment"),
+    "dieetch": ("PaleVioletRed", "deep etch"),
+    "title": ("MediumVioletRed", "General label"),
+    "wg": ("CadetBlue", "LN wg"),
+    "wg_doubleetch": ("SteelBlue", "LN wg deepetched"),
+    "grating": ("LightSteelBlue", "bragg_grating"),
+    "ring": ("LightBlue", "LN ring"),
+    "via": ("PowderBlue", "hole"),
+    "mc": ("LightSkyBlue", "mode converter"),
+    "mc2": ("SkyBlue", "mode converter"),
+    "shield": ("CornflowerBlue", "shield"),
+    "metal1": ("gold", "Gold electrode"),
+    "metal2": ("goldenrod", "2nd Gold electrode"),
+    "heater": ("#667FCC", "heater"),
+    "metal_remove": ("khaki", "Gold removal"),
+    "polemarker": ("Cornsilk", "polemarker"),
+    "poleelectrode": ("BlanchedAlmond", "Poling electrode"),
+    "polewindow": ("Bisque", "Windows for Poling electrode"),
+    "poleetchwindow": ("NavajoWhite", "Etching windows for Poling electrode"),
+    "poleelectrodetop": ("Wheat", "Top poling electrode (2-layer)"),
+    "apolemarker": ("Moccasin", "Adaptive-poling marker"),
+    "apoleelectrode": ("PeachPuff", "Adaptive-poling electrode"),
+    "apolewindow": ("PapayaWhip", "Windows for adaptive-poling electrode"),
+    "packaging": ("Silver", "Packaging"),
+    "fiber": ("DarkGray", "Fiber"),
+}
+
+
 def generate_lyp(filename="layer_properties.lyp"):
-    """Write a KLayout .lyp file of layer colors and names (File > Load Layer Properties)."""
+    """Write a KLayout .lyp file of layer colors and names (File > Load Layer Properties).
+
+    Raises
+    ------
+    KeyError
+        If a :class:`Layers` member has no entry in ``_LAYER_VIEWS``, or an entry names no
+        member.
+    """
+    missing = set(Layers.__members__) ^ set(_LAYER_VIEWS)
+    if missing:
+        raise KeyError(f"_LAYER_VIEWS and Layers disagree on {sorted(missing)}.")
     layer_views = LayerViews()
-
-    def add_layer(lv, n, lay, c, d):
-        """Add one named, colored, described view of ``lay`` to the ``lv`` LayerViews."""
-        lv.add_layer_view(
-            name=n,
+    for name, (color, description) in _LAYER_VIEWS.items():
+        lay = getattr(Layers, name)
+        layer_views.add_layer_view(
+            name=name,
             layer=lay,
-            layer_view=LayerView(layer=lay, color=c, visible=True, name=n, description=d),
+            layer_view=LayerView(
+                layer=lay, color=color, visible=True, name=name, description=description
+            ),
         )
-
-    # Label layers
-    add_layer(layer_views, "outline", Layers.outline, "White", "Chip outline")
-    add_layer(layer_views, "label", Layers.label, "Pink", "General label")
-    add_layer(layer_views, "globalmarker", Layers.globalmarker, "LightPink", "Global marker")
-    add_layer(layer_views, "patternmarker", Layers.patternmarker, "HotPink", "EBL marker")
-    add_layer(layer_views, "aligncheck", Layers.aligncheck, "DeepPink", "alignment")
-    add_layer(layer_views, "dieetch", Layers.dieetch, "PaleVioletRed", "deep etch")
-    add_layer(layer_views, "title", Layers.title, "MediumVioletRed", "General label")
-    # WG layers
-    add_layer(layer_views, "wg", Layers.wg, "CadetBlue", "LN wg")
-    add_layer(layer_views, "wg_doubleetch", Layers.wg_doubleetch, "SteelBlue", "LN wg deepetched")
-    add_layer(layer_views, "grating", Layers.grating, "LightSteelBlue", "bragg_grating")
-    add_layer(layer_views, "ring", Layers.ring, "LightBlue", "LN ring")
-    add_layer(layer_views, "via", Layers.via, "PowderBlue", "hole")
-    add_layer(layer_views, "mc", Layers.mc, "LightSkyBlue", "mode converter")
-    add_layer(layer_views, "mc2", Layers.mc2, "SkyBlue", "mode converter")
-    add_layer(layer_views, "shield", Layers.shield, "CornflowerBlue", "shield")
-    # Metal layers
-    add_layer(layer_views, "metal1", Layers.metal1, "gold", "Gold electrode")
-    add_layer(layer_views, "metal2", Layers.metal2, "goldenrod", "2nd Gold electrode")
-    add_layer(layer_views, "heater", Layers.heater, "#667FCC", "heater")
-    add_layer(layer_views, "metal_remove", Layers.metal_remove, "khaki", "Gold removal")
-    # Poling Layers
-    add_layer(layer_views, "polemarker", Layers.polemarker, "Cornsilk", "polemarker")
-    add_layer(
-        layer_views, "poleelectrode", Layers.poleelectrode, "BlanchedAlmond", "Poling electrode"
-    )
-    add_layer(
-        layer_views, "polewindow", Layers.polewindow, "Bisque", "Windows for Poling electrode"
-    )
-    add_layer(
-        layer_views,
-        "poleetchwindow",
-        Layers.poleetchwindow,
-        "NavajoWhite",
-        "Etching windows for Poling electrode",
-    )
-    add_layer(
-        layer_views,
-        "poleelectrodetop",
-        Layers.poleelectrodetop,
-        "Wheat",
-        "Top poling electrode (2-layer)",
-    )
-    add_layer(layer_views, "apolemarker", Layers.apolemarker, "Moccasin", "Adaptive-poling marker")
-    add_layer(
-        layer_views,
-        "apoleelectrode",
-        Layers.apoleelectrode,
-        "PeachPuff",
-        "Adaptive-poling electrode",
-    )
-    add_layer(
-        layer_views,
-        "apolewindow",
-        Layers.apolewindow,
-        "PapayaWhip",
-        "Windows for adaptive-poling electrode",
-    )
-    # Packaging layers
-    add_layer(layer_views, "packaging", Layers.packaging, "Silver", "Packaging")
-    add_layer(layer_views, "fiber", Layers.fiber, "DarkGray", "Fiber")
-
     layer_views.to_lyp(filename)

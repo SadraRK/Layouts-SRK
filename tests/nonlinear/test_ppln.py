@@ -194,6 +194,11 @@ class TestPpln:
             large = ppln_electrode(period=4, range_x=(0, 1000), max_length=500, name="ml_large")
             assert len(large.insts) < len(small.insts)
 
+        with subtests.test("every segment cell is placed in the electrode"):
+            c = ppln_electrode(period=4, range_x=(0, 1000), max_length=200, name="ml_cells")
+            built = {k.name for k in gf.kcl.each_cell() if k.name.startswith("ppln_ml_cells_")}
+            assert built == {inst.cell.name for inst in c.insts}
+
         with subtests.test("pad size affects bbox height"):
             small = ppln_electrode(period=4, range_x=rng, pad_size=(50, 50), name="pad_sm")
             large = ppln_electrode(period=4, range_x=rng, pad_size=(50, 150), name="pad_lg")

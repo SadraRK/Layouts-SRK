@@ -324,7 +324,7 @@ def routing_test_tile(
                 routing_width=routing_width,
                 taper_length=taper_length,
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- the tile classifies every failure.
         failure = (_classify_failure(strategy, e), f"{type(e).__name__}: {e}")
 
     if routed is not None:
@@ -1931,7 +1931,7 @@ class TestRoutingStrategies:
                         n_returned += 1
                         if poly_count(comp) > 0:
                             n_geom += 1
-                    except Exception:
+                    except Exception:  # noqa: BLE001 -- counted; the subtest asserts the count.
                         n_raise += 1
             with subtests.test(strategy=strategy):
                 assert n_returned + n_raise == total

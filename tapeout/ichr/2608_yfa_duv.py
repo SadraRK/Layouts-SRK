@@ -58,9 +58,9 @@ def test_bragg():
     c.add_ref(get_chip_outline(chip_shape=(2e3, 3e3), name=name_))
 
     files = {
-        1.0: "gc_1000nm_invdes_f250_bw100.json",
-        1.3: "gc_1300nm_invdes_f250_bw100.json",
-        1.55: "gc_1550nm_invdes_f300_bw100.json",
+        1.0: "gc_1000nm_invdes_f250_bw100",
+        1.3: "gc_1300nm_invdes_f250_bw100",
+        1.55: "gc_1550nm_invdes_f300_bw100",
     }
     invdes_dir = "ln600/etch300/cladSiO2/"
     wl = np.array(list(files.keys()))
@@ -138,38 +138,38 @@ def test_dc_grating(vertical=True):
     pdk = {
         "600/300/1500nm(old)": [
             "ln600/etch300/cladSiO2",
-            "gc_1550nm_invdes_f300_bw100.json",
+            "gc_1550nm_invdes_f300_bw100",
             directional_coupler_straight,
         ],
         "600/300/1500nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1550nm_invdes_f300_bw100.json",
-            "dc_1550nm_magic_f547_TE.json",
+            "gc_1550nm_invdes_f300_bw100",
+            "dc_1550nm_magic_f547_TE",
         ],
         "600/300/1300nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1300nm_invdes_f250_bw100.json",
-            "dc_1300nm_magic_f380_TE.json",
+            "gc_1300nm_invdes_f250_bw100",
+            "dc_1300nm_magic_f380_TE",
         ],
         "600/300/1000nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1000nm_invdes_f250_bw100.json",
-            "dc_1064nm_magic_f385_TE.json",
+            "gc_1000nm_invdes_f250_bw100",
+            "dc_1064nm_magic_f385_TE",
         ],
         "600/300/780nm": [
             "ln600/etch300/cladSiO2",
-            "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_magic_f367_TE.json",
+            "gc_780nm_invdes_f200_bw100",
+            "dc_780nm_magic_f367_TE",
         ],
         # "300/150/1000nm" : [
         #     "ln300/etch150/cladSiO2",
-        #     "gc_1000nm_invdes_f200.json",
-        #     "dc_1000nm_f292_TE.json",
+        #     "gc_1000nm_invdes_f200",
+        #     "dc_1000nm_f292_TE",
         # ],
         "300/150/780nm": [
             "ln300/etch150/cladSiO2",
-            "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_magic_f292_TE.json",
+            "gc_780nm_invdes_f200_bw100",
+            "dc_780nm_magic_f292_TE",
         ],
     }
 
@@ -295,7 +295,7 @@ def test_xing():
                         grating_spec=partial(
                             load_component,
                             "ln600/etch300/cladSiO2/",
-                            f"gc_{int(wl * 1e3)}nm_invdes_f300.json",
+                            f"gc_{int(wl * 1e3)}nm_invdes_f300",
                         ),
                         device_spec=partial(
                             racetrack,

@@ -153,13 +153,14 @@ try:
     else:
         phc1 = (5000, 3000)
         phc2 = (5000, 3000)
+except RuntimeError:
+    pass
+else:
     phc1 = Reticle.metadata(phc1, "PhC_old", layer=(1, 0))
     phc2 = Reticle.metadata(phc2, "PhC_new", layer=(1, 0))
     # y = 13000. - 1750. - 250.
     fin.add_ref(phc1).move((3500.0, -13000 + 1300))
     fin.add_ref(phc2).rotate(-90).move((0.0, 8300))
-except:
-    pass
 
 
 # Loss

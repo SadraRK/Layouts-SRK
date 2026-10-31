@@ -174,7 +174,7 @@ for device_ref in device_refs:
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
         chip.add_ref(route(port_in, device_ref.ports["o1"], radius=100))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- printed; the chip is drawn without it.
         print(f"Left route failed for {device_ref.parent.name}: {e}")
 
     # --- Smooth route: device output → right taper end ---
@@ -183,7 +183,7 @@ for device_ref in device_refs:
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
         chip.add_ref(route(device_ref.ports["o2"], port_out, radius=100))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- printed; the chip is drawn without it.
         print(f"Right route failed for {device_ref.parent.name}: {e}")
 
 print("writing")

@@ -38,10 +38,18 @@ def stub(
 
     Parameters
     ----------
+    cross_section : CrossSectionSpec
+        Cross section of the feedline.
+    ground_width : float
+        Width of the two ground wires, in microns.
     ground_gap : float
         Inner-edge-to-inner-edge opening between the two ground wires, in microns,
         so a center conductor of width ``w`` sees a coplanar gap of
         ``(ground_gap - w) / 2`` on each side.
+    ground_pad : float
+        Side of the square feedline ground pads, in microns.
+    stub_width : float
+        Width of the stub and the coupler, in microns.
     stub_length : float
         The whole run from the feedline out to the resonator, in microns, so ``r1``
         -- and with it everything the resonator hangs off -- stays put across a sweep.
@@ -253,21 +261,14 @@ def resonator(
     first_length=-250,
     radius=100,
     label="",
+    str_tether=None,
 ):
     """Meandered nanowire resonator hanging off a feedline stub.
 
-    The wire leaves the stub's ``r1`` through a transition down to ``wire_width`` and
-    then serpentines to a total drawn ``length``, which lands in ``info["length"]``:
-    ``n_segments`` straights of ``meander_length`` joined by 180 degree turns of
-    ``radius``, with ``first_length`` added to the first and the last cut to whatever
-    is left over. Signal and grounds go on ``metal1``, two optical waveguides on ``wg``
-    and the phononic shield on ``wg_doubleetch``, extruded along one continuous
-    centerline, with ground pads and wires laid over the turns and cut clear of it.
-
-    ``phononic_shield_spec``, ``phononic_shield_bend_spec`` and
-    ``phononic_shield_coupler_spec`` are one shield called three ways -- along a straight,
-    around a turn and along the coupler -- and ``phononic_cap_spec`` closes the far end,
-    so a partial fixing ``slab_width`` has to reach all four.
+    The wire leaves the stub's ``r1`` and serpentines along one continuous centerline,
+    straights joined by 180 degree turns. Signal and grounds go on ``metal1``, two
+    optical waveguides on ``wg`` and the phononic shield on ``wg_doubleetch``, with
+    ground pads and wires laid over the turns and cut clear of it.
 
     Parameters
     ----------
@@ -275,19 +276,30 @@ def resonator(
         Nanowire width, in microns, after the transition down from the stub.
     transition_length : float
         Length of the taper from the stub down to ``wire_width``, in microns.
+    stub_spec : callable
+        Feedline stub factory (:func:`stub` by default).
+    phononic_shield_spec, phononic_shield_bend_spec, phononic_shield_coupler_spec : callable
+        One shield called three ways -- along a straight, around a turn and along the
+        coupler -- so a partial fixing ``slab_width`` has to reach all three and
+        ``phononic_cap_spec``.
+    phononic_cap_spec : callable
+        Closes the far end of the shield.
     length : float
         Total drawn length, in microns, landing in ``info["length"]``.
     n_segments : int, optional
         Number of meander straights, counting the offset first and the leftover last;
         ``None`` sizes it from ``length``.
     meander_length : float
-        Length of each meander straight, in microns.
+        Length of each meander straight, in microns; the last is cut to whatever is
+        left over.
     first_length : float
         Added to the first straight, in microns; negative shortens it.
     radius : float
         Meander turn radius, in microns.
     label : str
         Text written beside the part; empty skips it.
+    str_tether : str, optional
+        Text describing the phononic tether type.
 
     Returns
     -------
@@ -442,15 +454,15 @@ def resonator(
     c.info["length"] = drawn_length
 
     # Labeling
-
     text_x = -450
     text_height = 50
     text_shift = text_height / 2
     text_y = 100
 
-    tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
+    if str_tether is None:
+        tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
+        str_tether = f"p={tether_pitch:g}um"
 
-    str_tether = f"p={tether_pitch:g}um"
     str_wg = f"a={1000 * wg_width:.0f}nm"
     str_wire = f"w={1000 * wire_width:.0f}nm"
     str_length = f"l={int(np.round(drawn_length / 1000)):.0f}mm"
@@ -492,7 +504,7 @@ def resonator(
 @gf.cell
 def resonator_coupled(
     resonator_spec=resonator,
-    pad_spec=partial(coplanar_pads, width=350, length=500, gap=130),
+    pad_spec=partial(coplanar_pads, width=350, length=500, gap=130, style="square"),
 ):
     """Resonator with its feedline routed out to coplanar pads on ``ALP_PAD_PITCH``."""
     c = gf.Component()

@@ -362,9 +362,8 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
             coupler_spec2=partial(
                 recycler,
                 unbalance_length=unbalance_fsr(f0 / 1e12, is_thz=True, group_index=2.52),
-                direction=1,
+                fold=1,
                 routing_width=routing_width,
-                side=1,
             ),
         )
     )  # , reverse=False))
@@ -375,26 +374,21 @@ def YFAv10(scg="300mW_24cm", f0=10e9):
     bent = []
     bent = []
     for f, y, fold in [(f0 / 2, pad_pitch * 1.5, 1), (f0 / 4, pad_pitch * 1, 2)]:
-        b = (
-            c.add_ref(
-                am_bent(
-                    coplanar_spec=partial(
-                        coplanar,
-                        length=1e4,
-                        sides=(1,),
-                    ),
-                    coupler_spec=partial(
-                        recycler,
-                        unbalance_length=unbalance_fsr(2 * f / 1e12, is_thz=True),
-                        direction=-1,
-                        routing_width=routing_width,
-                        side=-1,
-                        fold=fold,
-                        lead=400 * (fold > 1),
-                        cap_side=-1,
-                        swap_center=True,
-                    ),
-                )
+        b = c.add_ref(
+            am_bent(
+                coplanar_spec=partial(
+                    coplanar,
+                    length=1e4,
+                    sides=(1,),
+                ),
+                coupler_spec=partial(
+                    recycler,
+                    unbalance_length=-unbalance_fsr(2 * f / 1e12, is_thz=True),
+                    routing_width=routing_width,
+                    fold=-fold,
+                    lead=400 * (fold > 1),
+                    cap_side=-1,
+                ),
             )
             .mirror_y(y=0)
             .move((10000, y))
@@ -695,9 +689,12 @@ fin.add_ref(
 
 
 try:
+    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
     y = 0
     x = 0
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
     # loss2 = loss.copy()
     # loss2.flatten()
     # loss2.remap_layers({Layers.wg: Layers.label})
@@ -722,8 +719,6 @@ try:
     # # y = 8e3
     # # fin.add_ref(loss).move((x+1e3, y))
     # # fin.add_ref(loss2).move((x-1e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
 
 
 fin.show()

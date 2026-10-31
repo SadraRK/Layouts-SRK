@@ -1,8 +1,8 @@
 """
 Collaborator logos, vendored as ``.gds`` files beside this module.
 
-One ``get_*`` wrapper per file (`get_cal`, `get_mj`, `get_alp`, `get_harq`,
-`get_ionq`); each recolors the imported polygons onto a chosen ``layer`` and
+One ``get_*`` wrapper per file (:func:`get_cal`, :func:`get_mj`, :func:`get_alp`,
+:func:`get_harq`, :func:`get_ionq`); each recolors the imported polygons onto a chosen ``layer`` and
 optionally rescales the logo to a target ``width``. A multi-layer logo takes a
 ``{input_layer: output_layer}`` dict instead of a single layer.
 """
@@ -27,7 +27,7 @@ def _import_logo(filename, width=None, layer=Layers.wg):
     filename : str or pathlib.Path
         GDS file (in this directory) to import.
     width : float, optional
-        If given, scale the logo to this total width (microns).  The logo is centered
+        If given, scale the logo to this total width, in microns. The logo is centered
         on the origin either way.
     layer : LayerSpec or dict[LayerSpec, LayerSpec]
         Output layer for the placed polygons; a dict maps input layers to output

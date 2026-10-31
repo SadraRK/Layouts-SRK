@@ -22,11 +22,21 @@ def unbalance_fsr(
 ) -> float:
     r"""Unbalance length (microns) giving a free spectral range of *fsr*.
 
-    *fsr* is a wavelength span in microns around *wavelength* (``None`` = 1.55 microns), or a
-    frequency span in THz when *is_thz*, where a wavelength does not apply and giving
-    one raises.
+    :math:`\Delta L = c / (n_g \Delta\nu)`.
 
-    :math:`\Delta L = c / (n_g \Delta\nu)`; a non-positive FSR raises ``ValueError``.
+    Parameters
+    ----------
+    fsr : float
+        Wavelength span in microns around *wavelength*, or frequency span in THz when
+        *is_thz*.
+    wavelength : float or None
+        Center wavelength, in microns; ``None`` is 1.55 microns.  It does not apply when
+        *is_thz*, and giving one then raises.
+
+    Raises
+    ------
+    ValueError
+        If *fsr* is not positive, or *wavelength* is given with *is_thz*.
     """
     if np.any(np.asarray(fsr) <= 0):
         raise ValueError(f"fsr must be positive, got {fsr}")
@@ -63,7 +73,7 @@ def mzi(
     Under ``"vertical"`` the names carry through from the couplers but every port
     leaves west, so there are no corners to alias and the device does not serve
     as a ``coupler_spec``.  A 1x2 side (a
-    :func:`y_junction`, told apart by its missing ``o4``) contributes
+    :func:`~layout.devices.couplers.y_junction`, told apart by its missing ``o4``) contributes
     its stem alone, the ports numbering on west to east: a Y-Y ``mzi`` has
     ``o1``/``o2``, and a Y-2x2 one is itself a 1x2.
 
@@ -87,26 +97,17 @@ def mzi(
         inner loop just room for a clean U-turn at the route's radius, or for
         its heater contacts to peel in.
     unbalance_length : float or (float or None, float or None), optional
-        ``(upper, lower)``: the straight each arm gets over a direct join.  A
-        horizontal arm turns off the axis out of its coupler, rises by half of
-        it, and is routed back over the top; a vertical one takes it in line.
-        ``0`` still bends the arm and just adds nothing, so both arms bend the
-        same way and their bends cancel out of the difference between them --
-        given a *distance* wide enough for a clean ``ata`` route -- while
-        ``None`` leaves an arm unbent, running straight across; a bent arm
-        opposite it (>= 0) is solved, as for ``horizontal-1arm``, to beat it
-        by exactly its unbalance.  A scalar reads as ``(u, 0)``, or
-        ``(0, -u)`` when negative, and a bare ``None`` as ``(None, None)``.  A
-        vertical arm always loops, so ``None`` counts as ``0``, and the lower
-        loop nests inside the upper one: the upper arm must be longer by
-        enough to clear it at the arms' spacing at the couplers, and anything
-        less raises, naming that minimum.
-        With ``arrangement="horizontal-1arm"`` the arms do not share their bends:
-        ``0`` runs straight like ``None``, and a bent arm (entries must be
-        >= 0) is solved -- 90 deg turnouts plus risers when the unbalance
-        clears their built-in excess, else bisecting the turnout tilt -- so
-        its drawn length beats its own direct join's by exactly the unbalance
-        (an arm difference pushed off that by asymmetric couplers warns).
+        ``(upper, lower)``: the straight each arm gets over a direct join, in microns; a
+        negative entry raises.  A scalar reads as ``(u, 0)``, or ``(0, -u)`` when negative,
+        and a bare ``None`` as ``(None, None)``.  ``None`` leaves a horizontal arm unbent and
+        ``0`` bends it while adding nothing, so the bends of two bent arms cancel out of their
+        difference, given a ``distance`` wide enough for a clean ``ata`` route; a bent arm
+        opposite an unbent one beats it by exactly its unbalance.  A vertical arm always loops (``None``
+        counts as ``0``) and the lower loop nests inside the upper, so an upper arm too short
+        to clear it raises, naming the minimum.  With ``arrangement="horizontal-1arm"`` the
+        arms share no bends, ``0`` runs straight like ``None``, entries must be nonnegative,
+        and each bent arm beats its own direct join by exactly its unbalance (asymmetric
+        couplers that push the difference off it warn).
     unbalance_width : float, optional
         Width, in microns, the bent arms are drawn at -- the whole arm when horizontal, the
         unbalance riser alone when vertical -- tapered into over 10 microns
@@ -120,12 +121,12 @@ def mzi(
         The strip sits on the side of its arm away from the other arm -- outward,
         but inward on a vertical inner loop, where it rides the inside of the
         U-turn and a ``heater_offset + heater_width`` past that turn's tightest
-        radius raises ``ValueError`` -- and bends 90 deg away at each end (20
+        radius raises ``ValueError`` -- and bends 90 degrees away at each end (20
         microns radius) to reach its contact.
     bend_kwargs : dict, optional
-        Forwarded to `connect` for the arm routes (``method="ata"`` unless
-        given); its ``bend``, ``radius`` (which overrides the bend's own, as in
-        `connect`, else 100) and ``cross_section`` also set how the arms turn out
+        Forwarded to :func:`~layout.core.routing.connect` for the arm routes
+        (``method="ata"`` unless given); its ``bend``, ``radius`` (which overrides the
+        bend's own, as in ``connect``, else 100) and ``cross_section`` also set how the arms turn out
         of their couplers.
     **kwargs
         Forwarded to both coupler specs.
@@ -167,6 +168,11 @@ def mzi(
             (None, None)
             if unbalance_length is None
             else (max(unbalance_length, 0), max(-unbalance_length, 0))
+        )
+    if any(u is not None and u < 0 for u in unbalance_length):
+        raise ValueError(
+            f"mzi: unbalance_length entries must be >= 0, got {unbalance_length}; "
+            "put the excess on the other arm"
         )
 
     bent = [u is not None for u in unbalance_length]  # arms that turn off the axis
@@ -258,10 +264,6 @@ def mzi(
         for i, u in enumerate(unbalance_length):
             angle = 90
             if bent[i] and (one_arm or not bent[1 - i]):
-                if u < 0:
-                    raise ValueError(
-                        f"mzi: a solved {arrangement} unbalance_length entry must be >= 0, got {u}"
-                    )
                 # Riser room above the 90 deg turnouts' excess, else bisect the tilt.
                 target = (arm_length(i) if one_arm else arm_length(1 - i, 90)) + u
                 over = arm_length(i, 90)

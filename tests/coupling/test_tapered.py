@@ -550,6 +550,33 @@ class TestTaperedFiberAssemblies:
                 assert edges.left == pytest.approx(bare.left)
                 assert edges.right == pytest.approx(bare.right)
 
+        with subtests.test("ports picks the spliced ports, the rest go to facets"):
+            plain, default = plain_and_spliced(False)
+            named = {
+                names: tapered_fiber_device(
+                    chip_length=chip_length,
+                    tapered_fiber_spec1=tapered_fiber_1550,
+                    device_spec=directional_coupler,
+                    ports=names,
+                )
+                for names in (("o2", "o4"), ("o2", "o3"))
+            }
+            wg = _region(default, Layers.wg)
+            assert (wg ^ _region(named["o2", "o4"], Layers.wg)).is_empty()
+            assert not (wg ^ _region(named["o2", "o3"], Layers.wg)).is_empty()
+            for x in (-chip_length / 2, chip_length / 2):
+                assert facet_count(named["o2", "o3"], x) == facet_count(plain, x) + 1, x
+
+            _, same_side = plain_and_spliced(True)
+            explicit = tapered_fiber_device(
+                chip_length=chip_length,
+                tapered_fiber_spec1=tapered_fiber_1550,
+                taper_same_side=True,
+                device_spec=directional_coupler,
+                ports=("o4", "o1"),
+            )
+            assert (_region(same_side, Layers.wg) ^ _region(explicit, Layers.wg)).is_empty()
+
         with subtests.test("the device's routes close no loops: it adds only its own holes"):
 
             def holes(c):
@@ -583,6 +610,15 @@ class TestTaperedFiberAssemblies:
             assert same_side_fibers(True).top == pytest.approx(same_side_fibers(300).top, abs=0.01)
 
     def test_tapered_fiber_device_rejects_undrawable_arms(self, subtests):
+        with subtests.test("ports must be two distinct ports of o1-o4"):
+            for names in (("o3", "o3"), ("ur", "ul")):
+                with pytest.raises(ValueError, match="ports="):
+                    tapered_fiber_device(
+                        tapered_fiber_spec1=tapered_fiber_1550,
+                        device_spec=directional_coupler,
+                        ports=names,
+                    )
+
         with subtests.test("a device needs both fibers to splice between"):
             with pytest.raises(ValueError, match="tapered_fiber_spec1"):
                 tapered_fiber_device(device_spec=directional_coupler)

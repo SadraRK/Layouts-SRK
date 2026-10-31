@@ -128,6 +128,17 @@ class TestMzi:
             assert bb.top > zero.top
             assert bb.bottom == pytest.approx(zero.bottom)
 
+        with subtests.test("a negative tuple entry is rejected in every arrangement"):
+            for arrangement in ("horizontal", "vertical"):
+                for u in ((-50, 0), (0, -300)):
+                    with pytest.raises(ValueError, match=">= 0"):
+                        mzi(
+                            directional_coupler,
+                            arrangement=arrangement,
+                            distance=1000,
+                            unbalance_length=u,
+                        )
+
         with subtests.test("a negative scalar only grows the lower arm's bulge"):
             zero = mzi(directional_coupler, distance=1000, unbalance_length=0).dbbox()
             bb = mzi(directional_coupler, distance=1000, unbalance_length=-300).dbbox()

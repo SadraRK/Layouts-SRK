@@ -74,10 +74,15 @@ _WIDTHS = {"wb": WB, "ws": WS, "nb": NB, "ns": NS}
 
 
 def code39(label):
-    """*label* as the plate's barcode carries it: upper case, unsupported characters as dots.
+    """A label as the plate's barcode carries it: upper case, unsupported characters as dots.
 
     Code 39 has no lower case, so this is also what a reticle reader hands back
     and what an ASML job must name as its ``RETICLE_ID``.
+
+    Raises
+    ------
+    ValueError
+        If ``label`` is longer than 12 characters.
     """
     if len(label) > 12:
         raise ValueError("ASML barcode text must be at most 12 characters")

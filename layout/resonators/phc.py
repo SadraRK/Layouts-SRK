@@ -27,10 +27,19 @@ dilation_perturb_um = 0.01
 
 
 def _workflow_design(width, n_cells, lattice, hole, n_eff):
-    r"""A design as ``cavitypipeline``'s ``Workflow`` builds it, given its mode index ``n_eff``.
+    r"""A design as ``cavitypipeline``'s ``Workflow`` builds it.
 
     The taper holes shrink to 10 nanometers and the taper lattice ends at the band edge
-    :math:`\lambda / 2 n_\text{eff}` of the 780 nanometer line.
+    :math:`\lambda / (2 n_\text{eff})` of the 780 nanometer line.
+
+    Parameters
+    ----------
+    lattice : tuple of float
+        Lattice constants of the left mirror, defect and right mirror, in microns.
+    hole : float
+        Hole diameter through both mirrors and the defect, in microns.
+    n_eff : float
+        Mode index :math:`n_\text{eff}` setting the band edge.
     """
     edge = 0.78 / (2 * n_eff)
     return width, n_cells, (edge, *lattice, edge), (0.01, hole, hole, hole, 0.01)
@@ -218,12 +227,14 @@ def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1
     Parameters
     ----------
     holes : array
-        Hole sizes, in microns; those wider than *width* are dropped.
+        Hole sizes, in microns; those not narrower than *width* are dropped.
     width : float
         Waveguide width, in microns.
     gaps : float or array
-        Gap between holes, in microns. An array is meshgridded with `holes`, so the
+        Gap between holes, in microns. An array is meshgridded with *holes*, so the
         single cavity sweeps every hole size once per gap value (gaps vary fastest).
+    name : str
+        Text of the beam's label.
     layer : tuple, optional
         GDS layer for the cavity.
 
@@ -252,8 +263,9 @@ def _cavity_resolution_test_cav(holes, width, gaps, name="cavity_test", layer=(1
 
 @gf.cell
 def cavity_resolution_test():
-    """Litho resolution test: one beam per waveguide width, each sweeping hole size
-    against gap, with numbered tick marks along the sweep.
+    """Litho resolution test: one beam per waveguide width, each sweeping hole size against gap.
+
+    Numbered tick marks run along each sweep.
     """
     c = gf.Component()
 
@@ -281,27 +293,20 @@ def cavity_resolution_test():
         tg = 3.0
         tl = 0.5
         tw = 0.2
-        iii = 0
-        jjj = 0
-        for xxx in xx:
-            for s in [
-                -1,
-            ]:
-                cav.add_polygon(
-                    [
-                        [xxx - tw / 2, s * (tg)],
-                        [xxx + tw / 2, s * (tg)],
-                        [xxx + tw / 2, s * (tg + tl)],
-                        [xxx - tw / 2, s * (tg + tl)],
-                    ],
-                    layer=layer,
+        for i, xxx in enumerate(xx):
+            cav.add_polygon(
+                [
+                    [xxx - tw / 2, -tg],
+                    [xxx + tw / 2, -tg],
+                    [xxx + tw / 2, -(tg + tl)],
+                    [xxx - tw / 2, -(tg + tl)],
+                ],
+                layer=layer,
+            )
+            if i % 2 == 0:
+                cav.add_ref(text(str(i // 2), size=2, layer=layer, justify="center")).move(
+                    (xxx, -6)
                 )
-                if iii % 2 == 0:
-                    cav.add_ref(text(str(jjj), size=2, layer=layer, justify="center")).move(
-                        (xxx, -6)
-                    )
-                    jjj += 1
-                iii += 1
 
         c.add_ref(cav).move((float(z), float(x)))
 
@@ -327,7 +332,8 @@ def make_taper(w_max=0.8, w_min=0.2, length=10, extend=0, layer=(1, 0)):
     Returns
     -------
     gf.Component
-        Ports ``freespace`` (narrow end) and ``waveguide`` (wide end).
+        Ports ``freespace`` at the narrow end of the quadratic, *extend* short of the
+        drawn tip, and ``waveguide`` at the wide end.
     """
     c = gf.Component()
 
@@ -475,7 +481,7 @@ def cavity_bank(
     dy : float
         Column pitch, in microns.
     name : str
-        Written beside the column as a rotated GDS label.
+        Drawn beside the column as rotated text, 20 microns tall.
     center_markers : bool
         Bracket the column with plain straights.
 
@@ -568,7 +574,7 @@ def edge_couplers(coupler=partial(make_taper, length=300), N=9, pitch=127):
 def fanout(
     N=8, bank=cavity_bank, coupler=edge_couplers, bank_shift=(2250, 0), coupler_shift=(-2250, 0)
 ):
-    """A `cavity_bank` routed out to an `edge_couplers` column, one guide per cavity."""
+    """A :func:`cavity_bank` routed out to an :func:`edge_couplers` column, one guide per cavity."""
     c = gf.Component()
 
     bref = c.add_ref(
@@ -618,8 +624,16 @@ def fanout(
 
 @gf.cell
 def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, name=""):
-    """One cavity read out through a grating coupler at each end; ``cavity=None`` draws
-    the pair of gratings alone, labeled with ``name``.
+    """One cavity read out through a grating coupler at each end.
+
+    Parameters
+    ----------
+    cavity : callable or None
+        Cavity factory; None draws the pair of gratings alone.
+    dx, dy : float
+        Grating separation and the gratings' offset north of the cavity, in microns.
+    name : str
+        GDS label written when *cavity* is None.
     """
     c = gf.Component()
 
@@ -671,7 +685,7 @@ def grating_test(cavity=get_modified_cavity, grating=grating, dx=180, dy=30, nam
 
 @gf.cell
 def thru_waveguide(length=4700):
-    """Straight guide of ``length`` between two edge-coupler tapers, as a loss reference."""
+    """Loss-reference straight between two edge-coupler tapers, ``freespace`` ports ``length`` microns apart."""
     c = gf.Component()
 
     ec = make_taper(length=300, extend=40)

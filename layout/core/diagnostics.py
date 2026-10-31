@@ -66,7 +66,6 @@ def lines_n_gaps(
         # Labels drop a leading "0" ("0.50" -> ".50"); "1.00" keeps its digit.
         c.add_ref(text(text=t.removeprefix("0"), size=s, layer=layer, justify="left")).move(pos)
 
-    x = -length / 2
     for i in range(1, steps + 1):
         x = -length / 2
         for j in range(zeno):

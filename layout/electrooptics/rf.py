@@ -37,10 +37,22 @@ def coplanar_segmented_electrode(
     """One period of a capacitively loaded trace.
 
     A finger grows from the trace edge and another from the ground plane, each ending in
-    a crossbar of ``segment_width``, reaching into both signal-ground gaps; the two
-    crossbars face each other across ``segment_gap`` at the middle of the gap, where the
-    optical waveguide runs. Adjacent periods leave ``segment_space`` between crossbars, so
-    the drawn bar is ``segment_pitch - segment_space`` long.
+    a crossbar, reaching into both signal-ground gaps; the two crossbars face each other
+    at the middle of the gap, where the optical waveguide runs.
+
+    Parameters
+    ----------
+    width, gap : float
+        Signal trace width and its gap to each ground plane, in microns.
+    segment_pitch : float
+        Period of the loading, in microns.
+    segment_space : float
+        Space between the crossbars of adjacent periods, in microns, so the drawn bar is
+        ``segment_pitch - segment_space`` long.
+    segment_gap : float
+        Gap between the two facing crossbars, in microns.
+    segment_width : float
+        Width of each finger and crossbar, in microns.
     """
     c = gf.Component()
 
@@ -111,14 +123,31 @@ rf_default = get_rf_crosssection()
 def coplanar_waveguide(
     length,
     cross_section: CrossSectionSpec = rf_default,
+    segment_spec=coplanar_segmented_electrode,
     inset=20,
     waveguide_width=2,
 ):
-    """Coplanar trace of ``length``, centered on the origin and loaded with :func:`coplanar_segmented_electrode` fingers at their own ``segment_pitch``.
+    """Coplanar trace centered on the origin, loaded with segmented-electrode fingers.
 
-    ``rf1``/``rf2`` terminate the trace; the ``wg*`` and corner ports mark where the two
-    optical waveguides enter and leave, ``inset`` from each end. See the module docstring
-    for the port contract.
+    The :func:`coplanar_segmented_electrode` fingers repeat at their own
+    ``segment_pitch``. See the module docstring for the port contract.
+
+    Parameters
+    ----------
+    length : float
+        Trace length, in microns.
+    cross_section : CrossSectionSpec
+        Signal-plus-two-grounds cross-section, as :func:`get_rf_crosssection` builds.
+    inset : float
+        Distance, in microns, from each end of the trace to the ``wg*`` and corner ports.
+    waveguide_width : float
+        Width, in microns, of the ``wg*`` and corner ports.
+
+    Returns
+    -------
+    gf.Component
+        ``rf1``/``rf2`` terminating the trace; ``wg1``..``wg4`` and the corner ports mark
+        where the two optical waveguides enter and leave.
     """
     cross_section = gf.get_cross_section(cross_section)
 
@@ -133,11 +162,12 @@ def coplanar_waveguide(
     gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width / 2 - ground_width / 2)
     offset = width / 2 + gap / 2
 
-    segments = coplanar_segmented_electrode(width=width, gap=gap, layer=layer)
-    pitch = segments.settings["segment_pitch"]
+    if segment_spec is not None:
+        segments = segment_spec(width=width, gap=gap, layer=layer)
+        pitch = segments.settings["segment_pitch"]
 
-    for x in np.arange(pitch / 2, length - pitch / 2 + 0.01, pitch):
-        c.add_ref(segments).move((x - length / 2, 0))
+        for x in np.arange(pitch / 2, length - pitch / 2 + 0.01, pitch):
+            c.add_ref(segments).move((x - length / 2, 0))
 
     for x in [0, 1]:
         port = c.add_port(
@@ -186,21 +216,33 @@ def coplanar_pads(
     cross_section: CrossSectionSpec = rf_default,
     style: str = "round",
 ):
-    r"""GSG bond pads west of the origin, fanning in to meet a coplanar trace at the
-    ``rf1`` port.
+    r"""GSG bond pads west of the origin, fanning in to meet a coplanar trace at ``rf1``.
 
     Parameters
     ----------
     gap : float
         Clearance between the signal pad and each ground pad, in microns, for the square
         styles; the round style sets its ground circles on the trace's own signal gap.
+    width : float
+        Side of each square pad, in microns; the round style ignores it.
+    length : float
+        Distance, in microns, from ``rf1`` back to the square pads' centers; the round
+        style sets its signal pad ``length / 2 + gap + 60`` back.
+    cross_section : CrossSectionSpec
+        Coplanar cross-section of the trace the pads meet.
     style : str
-        Any string containing ``"round"`` or ``"square"``; a ``"square"`` style also
-        containing ``"back"`` bridges the two ground pads behind the signal pad.
+        Any string containing exactly one of ``"round"`` and ``"square"``; a ``"square"``
+        style also containing ``"back"`` bridges the two ground pads behind the signal pad.
+
+    Returns
+    -------
+    gf.Component
+        Electrical port ``rf1`` at the origin, facing east.
     """
-    if "round" not in style and "square" not in style:
+    if ("round" in style) == ("square" in style):
         raise ValueError(
-            f"coplanar_pads: unrecognized style {style!r}; it must contain 'round' or 'square'."
+            f"coplanar_pads: unrecognized style {style!r}; it must contain exactly one of "
+            "'round' and 'square'."
         )
 
     cross_section = gf.get_cross_section(cross_section)
@@ -315,7 +357,23 @@ def coplanar(
     sides=(-1, 1),
     waveguide_width=2,
 ):
-    """A :func:`coplanar_waveguide` with :func:`coplanar_pads` landed on the ``sides`` asked for, and the waveguide's ports re-exported."""
+    """Coplanar electrode: a :func:`coplanar_waveguide` with :func:`coplanar_pads` landed on it.
+
+    Parameters
+    ----------
+    length, cross_section, waveguide_width
+        As in :func:`coplanar_waveguide`.
+    pad_spec : callable
+        Pad factory, called with ``cross_section``.
+    sides : tuple of int
+        Ends to land pads on: a negative entry the west end, a positive one the east;
+        empty leaves both bare.
+
+    Returns
+    -------
+    gf.Component
+        The waveguide's ports, re-exported.
+    """
     waveguide = coplanar_waveguide(
         length=length, cross_section=cross_section, waveguide_width=waveguide_width
     )
@@ -324,7 +382,7 @@ def coplanar(
     c = gf.Component()
     c.add_ref(waveguide)
 
-    if len(sides) > 0:
+    if sides is not None and len(sides) > 0:
         if np.min(sides) < 0:
             c.add_ref(pads).move((-length / 2, 0))
         if np.max(sides) > 0:

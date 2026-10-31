@@ -65,13 +65,9 @@ fin.add_ref(
 
 ### Tapered device setup
 tapers = {
-    "100:NIR:NL": partial(
-        load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"
-    ),
-    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE.json"),
-    "250:NIR:NL": partial(
-        load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE.json"
-    ),
+    "100:NIR:NL": partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE"),
+    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE"),
+    "250:NIR:NL": partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE"),
     "100:NIR:L": partial(tapered_fiber_linear, width1=0.98, width2=0.2, length=45, taper_length=10),
     "100:VIS:L": partial(tapered_fiber_linear, width1=0.5, width2=0.2, length=70),
     "250:NIR:L": partial(tapered_fiber_linear, width1=0.68, width2=0.2, length=65, taper_length=40),

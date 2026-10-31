@@ -238,13 +238,9 @@ y = y0 - 4 * 3600
 lambdas = [1520, 1550, 1580, 1610]
 
 tapers = {
-    "100:NIR:NL": partial(
-        load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"
-    ),
-    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE.json"),
-    "250:NIR:NL": partial(
-        load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE.json"
-    ),
+    "100:NIR:NL": partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE"),
+    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE"),
+    "250:NIR:NL": partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE"),
     "100:NIR:L": partial(tapered_fiber_linear, width1=0.98, width2=0.2, length=45, taper_length=10),
     "100:VIS:L": partial(tapered_fiber_linear, width1=0.5, width2=0.2, length=70),
     "250:NIR:L": partial(tapered_fiber_linear, width1=0.68, width2=0.2, length=65, taper_length=40),
@@ -302,10 +298,13 @@ for j in range(3):
 
 
 try:
-    y = -12e3
-    x = 1000
     horz = gf.import_gds(os.path.join(GDS, "2608_yfa_duv_horz.gds"))
     loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
+    y = -12e3
+    x = 1000
     loss2 = loss.copy()
     loss2.flatten()
     # loss2.remap_layers({Layers.label: Layers.wg})
@@ -318,8 +317,6 @@ try:
     fin.add_ref(horz).move((x + 1e3, y))
     fin.add_ref(loss).move((x - 4e3, y))
     fin.add_ref(loss2).move((x - 6e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
 
 
 # OPOs
@@ -378,8 +375,8 @@ cases = [
         "pump": 780,
         "width": 1.6,
         "radius": 10,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc": "dc_1300nm_magic_f460_TE.json",
-        "mux": "mux_780+1300nm_f600_TE.json",
+        "dc": "dc_1300nm_magic_f460_TE",
+        "mux": "mux_780+1300nm_f600_TE",
     },
     {
         "lambda1": 1550,
@@ -387,8 +384,8 @@ cases = [
         "pump": 780,
         "width": 1.6,
         "radius": 20,  # Don't suppress modes.
-        "dc": "dc_1550nm_magic_f533_TE.json",
-        "mux": "mux_780+1550nm_f600_TE.json",
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_780+1550nm_f600_TE",
     },
     {
         "lambda1": 1550,
@@ -396,8 +393,8 @@ cases = [
         "pump": 880,
         "width": 1.0,
         "radius": 12,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc": "dc_1550nm_magic_f533_TE.json",
-        "mux": "mux_980+1550nm_f600_TE.json",
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_980+1550nm_f600_TE",
     },
 ]
 
@@ -482,9 +479,10 @@ print(unbalance_fsr(0.01, 1.3))
 
 try:
     footprint = gf.import_gds(os.path.join(GDS, "20260809_broadband_SHG.gds"))
-    fin.add_ref(footprint)
-except:
+except RuntimeError:
     print("Could not find footprint gds/20260809_broadband_SHG.gds. Continuing without it.")
+else:
+    fin.add_ref(footprint)
 
 
 fin.write_gds(os.path.join(GDS, f"{name}.gds"))

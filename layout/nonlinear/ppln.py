@@ -1,9 +1,9 @@
 """
 Periodic-poling electrodes for PPLN.
 
-`ppln_pins` draws one opposing pin pair, `ppln_electrode` lays a train of them along a
-range of x at a constant, chirped or interpolated period (or an adaptive-poling box),
-and `ppln_electrode_2layer` stacks two such trains half a period apart.
+:func:`ppln_pins` draws one opposing pin pair, :func:`ppln_electrode` lays a train of them
+along a range of x at a constant, chirped or interpolated period (or an adaptive-poling
+box), and :func:`ppln_electrode_2layer` stacks two such trains half a period apart.
 """
 
 import gdsfactory as gf
@@ -17,22 +17,27 @@ pad_size_default = (150, 75)
 pad_offset_default = (0, -15)
 
 
-def ppln_electrode_2layer(**kwargs):
-    r"""Two-layer poling electrode: `ppln_electrode` drawn twice, the top layer shifted
-    by half a period.
+def ppln_electrode_2layer(pad_offset_x=None, **kwargs):
+    r"""Two-layer poling electrode: :func:`ppln_electrode` drawn twice, half a period apart.
 
-    ``**kwargs`` pass through to `ppln_electrode`; ``layer``, ``pad_offset``,
-    ``shift_label`` and ``name`` are set here for both layers, and ``electrode_phase`` for
-    the top one, whose ``pi`` puts its pins midway between the bottom layer's, so the two
-    masks interleave into one pin train at half the pitch. ``pad_offset_x`` pushes their
-    pads to opposite sides of the segment center, so the two layers' pads sit side by side.
+    The top layer's ``electrode_phase`` of :math:`\pi` puts its pins midway between the
+    bottom layer's, so the two masks interleave into one pin train at half the pitch.
+    Not a ``@gf.cell``, for the same reasons as :func:`ppln_electrode`: *name* must be
+    unique per call, and the ``_bot``/``_top`` halves raise on a repeat.
 
-    Not a ``@gf.cell``, for the same reasons as `ppln_electrode`: *name* must be unique
-    per call, and the ``_bot``/``_top`` halves raise on a repeat.
+    Parameters
+    ----------
+    pad_offset_x : float, optional
+        Offset, in microns, pushing the two layers' pads to opposite sides of the segment
+        center so they sit side by side; defaults to half the pad width plus 10 microns.
+    **kwargs
+        Passed to :func:`ppln_electrode`; ``layer``, ``pad_offset``, ``shift_label`` and
+        ``name`` are set here for both layers, and ``electrode_phase`` for the top one.
     """
     c = gf.Component()
 
-    pad_offset_x = kwargs.pop("pad_offset_x", kwargs.get("pad_size", pad_size_default)[0] / 2 + 10)
+    if pad_offset_x is None:
+        pad_offset_x = kwargs.get("pad_size", pad_size_default)[0] / 2 + 10
     base_pad_offset_y = kwargs.get("pad_offset", pad_offset_default)[1]
     base_name = kwargs.get("name", "")
 
@@ -88,13 +93,10 @@ def ppln_electrode(
     name="",
     label_text=None,
 ) -> gf.Component:
-    r"""Train of `ppln_pins` along *range_x*, at a constant, chirped or interpolated
-    period, or an adaptive-poling box when *period* is None.
+    r"""Train of :func:`ppln_pins` along *range_x*, or an adaptive-poling box.
 
     Deliberately not a ``@gf.cell``, because *period* may be an array pair and the
-    segment cells are named explicitly: *name* must therefore be unique per call, and a
-    repeat raises. *name* is also drawn as `text` geometry on ``layer`` beside each
-    segment's pads, so a component's bounding box grows with the length of its name.
+    segment cells are named explicitly from *name*.
 
     Parameters
     ----------
@@ -123,20 +125,24 @@ def ppln_electrode(
     shift_label : bool
         Moves the segment's text label along with the pad.
     electrode_gap, electrode_tip_aspect : float
-        Pin geometry; see `ppln_pins`.
+        Pin geometry; see :func:`ppln_pins`.
     electrode_phase : float
-        Shifts the whole pin train, in radians, by ``electrode_phase / (2 pi)`` of a
+        Phase, in radians, by which the whole pin train shifts; :math:`2\pi` is one
         period.
     center_rect_duty, center_rect_height : float
         Experimental rectangles down the middle of the poling window, confining the
         poled region; height in microns, width the period at the start of *range_x*
         times *center_rect_duty*. ``center_rect_height=0`` omits them.
     outer_gap : float
-        Pin geometry; see `ppln_pins`.
+        Pin geometry; see :func:`ppln_pins`.
     layer : LayerSpec
         GDS layer for the electrodes.
     window_layer : LayerSpec
         GDS layer for the poling windows.
+    name : str
+        Cell-name suffix, unique per call -- a repeat raises.  It is also drawn as
+        :func:`~layout.core.text.text` geometry on ``layer`` beside each segment's pads,
+        so the bounding box grows with its length.
     label_text : str or dict, optional
         Text for the GDS label; a dict is rendered one ``key=value`` per line. None
         falls back to *name*.
@@ -154,7 +160,7 @@ def ppln_electrode(
             f"ppln_electrode: component with name {cell_name} already exists. "
             "Please choose a different name for your PPLN electrode. "
             "Generally, try passing the index of the device in the name to ensure uniqueness."
-        )
+        ) from None
 
     # Parse label_text: a dict is accepted as well as a string.
     if label_text is None or isinstance(label_text, str):
@@ -326,7 +332,8 @@ def ppln_electrode(
 
             # Make a new component for the next segment.
             i += 1
-            c = gf.Component(cell_name + f"_segment{i}")
+            if x < range_x[1]:
+                c = gf.Component(cell_name + f"_segment{i}")
             segment_start = None
 
     return cc
@@ -340,7 +347,7 @@ def ppln_pins(
     electrode_tip_aspect: float = 1,
     layer=Layers.poleelectrode,
 ) -> gf.Component:
-    r"""One opposing pair of PPLN electrode pins, the building block of `ppln_electrode`.
+    r"""One opposing pair of PPLN electrode pins, the building block of :func:`ppln_electrode`.
 
     Parameters
     ----------
