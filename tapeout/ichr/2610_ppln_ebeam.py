@@ -46,7 +46,7 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
     c.add_label(
         text=full_name,
         position=(0, 0),
-        layer=Layers.apolemapping,
+        layer=(40, 1),
     )
 
     # QRs
