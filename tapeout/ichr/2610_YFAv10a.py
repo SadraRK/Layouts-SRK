@@ -250,7 +250,7 @@ def invdes_coiled(key, bias=0.1, arm_length=21e3, **kwargs):
 
 @gf.cell()
 def heater_trace(
-    length=1e3, offset=5, width=3, layer=Layers.heater, pad_size=150, taper=20, side=1
+    length=1e3, offset=7, width=7, layer=Layers.heater, pad_size=150, taper=20, side=1
 ):
     """Heater wire of ``length`` between two square pads, centered on x=0 with its centerline at y=side*offset.
 
