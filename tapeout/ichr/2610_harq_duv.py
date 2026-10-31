@@ -118,8 +118,9 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0, 0)):
 if True:
     # Two columns
     PAIR_COLUMNS = 2
-    PAIR_PITCH = (12000, 3500)
-    PAIR_BASE = (-PAIR_PITCH[0] / 2, -PAIR_PITCH[1] * 3 + 250 + 300)
+    # PAIR_PITCH = (12000, 3500)
+    PAIR_PITCH = (13000+200, 3500)
+    PAIR_BASE = (-PAIR_PITCH[0] / 2, -PAIR_PITCH[1] * 3)
 
     devices = device_pairs(load_devices())  # [-2:]
     pnc_pitch = [1, 5, 25]
@@ -143,12 +144,16 @@ if True:
     files = [f for f in files if f.startswith(prefix)]
 
     # PnC patterns
-    for i, fname in enumerate(files):
+    i = 2
+    for fname in files:
+        if "P1um" in fname:
+            continue
+        
         row, column = divmod(i, PAIR_COLUMNS)
         fin.add_ref(get_harq_gds(name=fname, layer=Layers.wg_doubleetch, shrink=(1000, 0))).move(
             (PAIR_BASE[0] + column * PAIR_PITCH[0], PAIR_BASE[1] + row * PAIR_PITCH[1])
         )
-
+        i += 1
 
 # PnC tests
 if real:
@@ -157,6 +162,31 @@ else:
     pnc_tests = (14000, 1000)
 fin.add_ref(Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)).move((0, 13300))
 
+
+# Loss
+# loss = (2000, 3000)
+# loss_fill = (3000, 4000)
+y1 = -(10000+1000)
+
+loss_devices = [
+    # Postion, shape/object, Name
+    [(-1500,    y1), (3e3,4e3), "2610_loss_fill.gds"],
+    [(-5500,    y1), (5e3,4e3), "2610_loss_racetrack_fill.gds"],
+    [(1500,     y1), (3e3,4e3), "2610_loss_solid.gds"],
+    [(5500,     y1), (5e3,4e3), "2610_loss_racetrack_solid.gds"],
+    [(-1e3,     -y1), (3e3,4e3), "2610_loss.gds"],
+    [(0,        -y1-3000), (5e3,4e3), "2610_loss_racetrack.gds"],
+]
+
+if real:
+    for i in range(len(loss_devices)):
+        try:
+            loss_devices[i][1] = import_gds(os.path.join(GDS, loss_devices[i][2]))
+        except:
+            pass
+
+for i in range(len(loss_devices)):
+    fin.add_ref(Reticle.metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])).move(loss_devices[i][0])
 
 # # PhC
 # try:

@@ -98,22 +98,22 @@ def qrcode(
         Layer to draw the pixels on.
     pixel_type : str, optional
         ``"square"``, ``"lines"`` or ``"hatch"`` (see :func:`pixel`); ``None`` picks
-        a default by ``layer``, falling back to ``"hatch"``.
+        a default by ``layer``, falling back to ``"square"``.
     """
     import qrcode as qr
 
     pixel_type_default = {
         resolve_layer(name): kind
         for name, kind in [
-            ("label", "hatch"),
-            ("wg", "hatch"),
+            ("label", "hatch"),     # ebeam
+            ("wg", "hatch"),        # ebeam
             ("metal1", "square"),
             ("metal2", "square"),
             ("poleelectrode", "square"),
         ]
     }
     if pixel_type is None:
-        pixel_type = pixel_type_default.get(resolve_layer(layer), "hatch")
+        pixel_type = pixel_type_default.get(resolve_layer(layer), "square")
 
     pix = pixel(size=scale, layer=layer, pixel_type=pixel_type)
 
