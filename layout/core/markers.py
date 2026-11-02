@@ -87,8 +87,6 @@ def calipermarker(
 ):
     """Caliper marker: four `caliperarm` rows around a cross with center squares.
     It has lithography calipers and a few other markers.
-    """
-
 
     Parameters
     ----------
