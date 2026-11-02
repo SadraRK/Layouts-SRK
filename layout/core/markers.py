@@ -95,6 +95,15 @@ def caliperarm(
 
 @gf.cell
 def calipermarker(
+    arm_length=100,
+    arm_width=2,
+    num_notches=None,
+    layer1=Layers.label,
+    layer2=Layers.globalmarker,
+    center_square_size=3,
+):
+    """Caliper marker: four `caliperarm` rows around a cross with center squares.
+    It has lithography calipers and a few other markers.
     arm_length=100, arm_width=2, num_notches=None, layer1=Layers.label, layer2=Layers.globalmarker
 ):
     """Caliper marker: four :func:`caliperarm` rows around a cross with center squares.
@@ -141,6 +150,23 @@ def calipermarker(
     r = c << gf.components.rectangle(size=(arm_width, arm_length - 5), centered=True, layer=layer1)
     r.move([0, -5 - (arm_length - 5) / 2])
 
+    # Preserve the original square centers at (+/-1.5, +/-1.5). Increasing
+    # center_square_size expands each square about its own fixed center rather
+    # than moving the two squares farther away from the marker origin.
+    square_offset = 1.5
+    r = c << gf.components.rectangle(
+        size=(center_square_size, center_square_size),
+        centered=True,
+        layer=layer1,
+    )
+    r.move([square_offset, square_offset])
+
+    r = c << gf.components.rectangle(
+        size=(center_square_size, center_square_size),
+        centered=True,
+        layer=layer1,
+    )
+    r.move([-square_offset, -square_offset])
     r = c << gf.components.rectangle(size=(3, 3), centered=True, layer=layer1)
     r.move([1.5, 1.5])
 
@@ -168,6 +194,7 @@ def calipermarker_array(
     gf.Component
         Ports ``center_down`` and ``center_up`` at the array center.
     """
+
     c = gf.Component()
 
     _place_at_corners(

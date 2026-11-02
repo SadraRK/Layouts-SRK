@@ -157,6 +157,8 @@ def tapered_fiber_coupler(
     alignment_tick_window_layer=None,
     alignment_tick_window_width=2.0,
     alignment_tick_window_length=8.0,
+    alignment_tick_window_inward_shift=0.0,
+    alignment_tick_x_offset=0.0,
     glue_layers=(Layers.wg_doubleetch, Layers.via),
     oxide_open_layer=Layers.via,
     oxide_open_angle=None,
@@ -208,6 +210,13 @@ def tapered_fiber_coupler(
         fiber-tip alignment tick.
     alignment_tick_window_width, alignment_tick_window_length : float
         Width and vertical length of each side window.
+    alignment_tick_window_inward_shift : float
+        Moves both side windows toward the optical centerline so they can
+        overlap the main release opening without moving the alignment ticks.
+    alignment_tick_x_offset : float
+        Longitudinal offset of the alignment ticks and their side windows from
+        the center-side taper port. Use this to retain a process landmark at
+        an internal taper junction.
     glue_layers : sequence of LayerSpec
         Layers receiving the two 300 um-diameter glue circles. Use one layer
         when the circles belong only to a coarse-write mask.
@@ -242,6 +251,8 @@ def tapered_fiber_coupler(
         raise ValueError("alignment_tick_window_width must be positive")
     if alignment_tick_window_length <= 0:
         raise ValueError("alignment_tick_window_length must be positive")
+    if alignment_tick_window_inward_shift < 0:
+        raise ValueError("alignment_tick_window_inward_shift cannot be negative")
 
     # Fiber taper.
     taper = c.add_ref(tapered_fiber_spec())
@@ -302,7 +313,7 @@ def tapered_fiber_coupler(
 
     # Ticks for aligning the tip of the fiber.
     for i in [-1, 1]:
-        x1 = 0
+        x1 = alignment_tick_x_offset
         w = 15
         d1 = 0.25
         d2 = 5
@@ -328,7 +339,12 @@ def tapered_fiber_coupler(
                         layer=alignment_tick_window_layer,
                     )
                 )
-                window.move((x1 + side * x_offset, i * w / 2))
+                window.move(
+                    (
+                        x1 + side * x_offset,
+                        i * (w / 2 - alignment_tick_window_inward_shift),
+                    )
+                )
 
     # Glue spots
     glue_spot_width = 300
@@ -966,6 +982,24 @@ def tapered_fiber_inout(
     s_bend_width=0.8,
     s_bend_taper_length=10,
     s_bend_half_length=200,
+    s_bend_compact_180_radius=None,
+    s_bend_compact_euler_p=0.5,
+    s_bend_compact_straight_length=0.0,
+    s_bend_vertical_half_span=100.0,
+    s_bend_layer=None,
+    s_bend_endpoint_spec=None,
+    ridge_s_bend_layer=None,
+    ridge_s_bend_width=None,
+    s_bend_support_shield_spec=None,
+    s_bend_support_spec=None,
+    s_bend_support_layer=None,
+    s_bend_support_pitch=5.0,
+    s_bend_support_neck_width=0.2,
+    s_bend_support_outer_width=1.0,
+    s_bend_support_neck_length=1.5,
+    s_bend_support_taper_length=1.5,
+    s_bend_support_overlap=0.2,
+    s_bend_support_end_clearance=5.0,
     chip_length=5e3,
     tapered_fiber_angle=5,
     flatten=True,
@@ -1009,6 +1043,29 @@ def tapered_fiber_inout(
     ``s_bend_width`` fixes the center S-bend body width. Short transitions of
     ``s_bend_taper_length`` connect the coupler ports to that width.
     ``s_bend_half_length`` controls the horizontal placement of each taper
+    relative to the layout center. If ``ridge_s_bend_layer`` is provided, a
+    second constant-width copy of the complete center S-bend is drawn on that
+    layer using ``ridge_s_bend_width``.
+    If ``s_bend_compact_180_radius`` is provided, the broad circular S-route
+    is replaced by straight leads and two mirrored 180-degree Euler bends.
+    ``s_bend_compact_euler_p`` is the Euler fraction: 0 is circular, 0.5 is
+    the gdsfactory default partial Euler bend, and 1 is a full Euler bend.
+    The effective radius must match one quarter of the port y-separation.
+    ``s_bend_compact_straight_length`` inserts a straight meander arm between
+    the two 180-degree bends; the two outer leads are adjusted symmetrically
+    so the taper endpoint coordinates remain unchanged.
+    ``s_bend_vertical_half_span`` places the two taper centers at equal and
+    opposite y coordinates and therefore sets half their vertical separation.
+    ``s_bend_layer`` optionally draws the meander body on a layer independent
+    of the taper ports. If ``s_bend_endpoint_spec`` is provided, one component
+    is inserted between each taper and the meander. It must expose anchor
+    ports ``a1`` (taper side) and ``a2`` (meander side).
+    If ``s_bend_support_shield_spec`` is provided, it is called with the
+    complete centerline path and should return the continuous outer-slab PNC
+    mask. Otherwise, if ``s_bend_support_spec`` is provided, that component is sampled along
+    both sides of the complete S-bend with its ``a1`` port touching the
+    waveguide and its ``a2`` port pointing outward. Otherwise, when
+    ``s_bend_support_layer`` is provided, symmetric tapered anchors are used.
     relative to the layout center; reducing it shortens the S-bend.
 
     Set ``flatten`` false to retain the support rectangles and other child
@@ -1031,10 +1088,10 @@ def tapered_fiber_inout(
         j = 2 * i - 1
         ang = i * 180
 
-        tf = (
-            c.add_ref(tapered_fiber_spec(bend_side=+1, **kwargs))
-            .rotate(180 + ang + tapered_fiber_angle)
-            .move((j * taper_position, -j * 100))
+        tf = c.add_ref(
+            tapered_fiber_spec(bend_side=+1, **kwargs)
+        ).rotate(180+ang+tapered_fiber_angle).move(
+            (j * taper_position, -j * s_bend_vertical_half_span)
         )
 
         # Center connection
@@ -1059,14 +1116,266 @@ def tapered_fiber_inout(
             # Direct tether connection at the tapered-fiber coupler endpoint.
             outer_ports.append(tf.ports["o2"])
 
-    connect(
-        ports[0],
-        ports[1],
-        method="circular",
-        bend_width=s_bend_width,
-        taper_length=s_bend_taper_length,
-        add_to_component=c,
+
+    route_ports = ports
+    if s_bend_endpoint_spec is not None:
+        endpoint_component = s_bend_endpoint_spec()
+        try:
+            endpoint_component.ports["a1"]
+            endpoint_component.ports["a2"]
+        except KeyError as error:
+            raise ValueError(
+                "s_bend_endpoint_spec must provide anchor ports 'a1' and 'a2'"
+            ) from error
+        route_ports = []
+        for port in ports:
+            endpoint = c.add_ref(endpoint_component)
+            # A phononic neck intentionally meets the center of a much wider
+            # slab/taper face, as in the source PNC geometry.
+            endpoint.connect(
+                "a1",
+                port,
+                allow_width_mismatch=True,
+                allow_layer_mismatch=True,
+                allow_type_mismatch=True,
+            )
+            route_ports.append(endpoint.ports["a2"])
+
+    meander_layer = (
+        s_bend_layer if s_bend_layer is not None else route_ports[0].layer
     )
+
+    if s_bend_compact_180_radius is None:
+        s_bend_centerline = connect(
+            route_ports[0],
+            route_ports[1],
+            method="circular",
+            add_to_component=False,
+        )
+        connect(
+            route_ports[0],
+            route_ports[1],
+            method="circular",
+            bend_width=s_bend_width,
+            taper_length=s_bend_taper_length,
+            cross_section=partial(
+                gf.cross_section.cross_section,
+                width=s_bend_width,
+                layer=meander_layer,
+            ),
+            add_to_component=c,
+        )
+    else:
+        if s_bend_compact_180_radius <= 0:
+            raise ValueError("s_bend_compact_180_radius must be positive")
+        if not 0 <= s_bend_compact_euler_p <= 1:
+            raise ValueError("s_bend_compact_euler_p must be between 0 and 1")
+        if s_bend_compact_straight_length < 0:
+            raise ValueError(
+                "s_bend_compact_straight_length must be non-negative"
+            )
+        theta = np.radians(float(route_ports[0].orientation))
+        rotation = np.array(
+            [[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]]
+        )
+        local_delta = (
+            np.asarray(route_ports[1].center, dtype=float)
+            - np.asarray(route_ports[0].center, dtype=float)
+        ) @ rotation
+        expected_dy = 4 * s_bend_compact_180_radius
+        if not np.isclose(abs(local_delta[1]), expected_dy, atol=1e-3):
+            raise ValueError(
+                "Two 180-degree Euler bends require abs(port dy) = "
+                f"4 * radius; got {abs(local_delta[1]):g} and "
+                f"radius {s_bend_compact_180_radius:g}"
+            )
+        turn_sign = 1 if local_delta[1] > 0 else -1
+        s_bend_centerline = gf.Path()
+        # The middle straight is traversed in the reverse x direction after
+        # the first 180-degree bend. Add that length back to the two outer
+        # leads, split evenly, so the input/output coordinates stay fixed.
+        half_lead = (
+            local_delta[0] + s_bend_compact_straight_length
+        ) / 2
+        if half_lead < 0:
+            raise ValueError(
+                "Meander straight length and port separation produce a "
+                "negative outer lead"
+            )
+        s_bend_centerline.append(gf.path.straight(length=half_lead))
+        s_bend_centerline.append(
+            gf.path.euler(
+                radius=s_bend_compact_180_radius,
+                angle=turn_sign * 180,
+                p=s_bend_compact_euler_p,
+                use_eff=True,
+            )
+        )
+        if s_bend_compact_straight_length > 0:
+            s_bend_centerline.append(
+                gf.path.straight(
+                    length=s_bend_compact_straight_length
+                )
+            )
+        s_bend_centerline.append(
+            gf.path.euler(
+                radius=s_bend_compact_180_radius,
+                angle=-turn_sign * 180,
+                p=s_bend_compact_euler_p,
+                use_eff=True,
+            )
+        )
+        s_bend_centerline.append(gf.path.straight(length=half_lead))
+        s_bend_centerline.rotate(float(route_ports[0].orientation))
+        s_bend_centerline.move(route_ports[0].center)
+        c.add_ref(
+            gf.path.extrude(
+                s_bend_centerline,
+                cross_section=partial(
+                    gf.cross_section.cross_section,
+                    width=s_bend_width,
+                    layer=meander_layer,
+                ),
+            )
+        )
+    if s_bend_support_shield_spec is not None:
+        c.add_ref(s_bend_support_shield_spec(path=s_bend_centerline))
+    elif s_bend_support_spec is not None or s_bend_support_layer is not None:
+        if s_bend_support_pitch <= 0:
+            raise ValueError("s_bend_support_pitch must be positive")
+        if s_bend_support_spec is None and min(
+                s_bend_support_neck_width,
+                s_bend_support_outer_width,
+                s_bend_support_neck_length,
+                s_bend_support_taper_length,
+        ) <= 0:
+            raise ValueError("S-bend support dimensions must be positive")
+
+        support_component = (
+            s_bend_support_spec()
+            if s_bend_support_spec is not None
+            else None
+        )
+        if support_component is not None:
+            try:
+                support_component.ports["a1"]
+                support_component.ports["a2"]
+            except KeyError as error:
+                raise ValueError(
+                    "s_bend_support_spec must provide anchor ports 'a1' and 'a2'"
+                ) from error
+
+        points = np.asarray(s_bend_centerline.points, dtype=float)
+        segment_vectors = np.diff(points, axis=0)
+        segment_lengths = np.linalg.norm(segment_vectors, axis=1)
+        cumulative = np.concatenate(([0.0], np.cumsum(segment_lengths)))
+        total_length = float(cumulative[-1])
+        sample_distances = np.arange(
+            s_bend_support_end_clearance,
+            total_length - s_bend_support_end_clearance + 1e-9,
+            s_bend_support_pitch,
+        )
+        for distance in sample_distances:
+            segment_index = min(
+                int(np.searchsorted(cumulative, distance, side="right") - 1),
+                len(segment_lengths) - 1,
+            )
+            segment_length = segment_lengths[segment_index]
+            if segment_length <= 0:
+                continue
+            fraction = (
+                distance - cumulative[segment_index]
+            ) / segment_length
+            center = points[segment_index] + fraction * segment_vectors[
+                segment_index
+            ]
+            tangent = segment_vectors[segment_index] / segment_length
+            normal = np.array([-tangent[1], tangent[0]])
+            for side in (-1.0, 1.0):
+                inner = center + side * normal * (
+                    s_bend_width / 2 - s_bend_support_overlap
+                )
+                if support_component is not None:
+                    outward = side * normal
+                    angle = float(np.arctan2(outward[1], outward[0]))
+                    rotation = np.array(
+                        [
+                            [np.cos(angle), -np.sin(angle)],
+                            [np.sin(angle), np.cos(angle)],
+                        ]
+                    )
+                    anchor = np.asarray(
+                        support_component.ports["a1"].center,
+                        dtype=float,
+                    )
+                    # Add transformed polygons directly. This preserves the
+                    # arbitrary tangent angle without leaving off-grid GDS
+                    # instances in the returned cell hierarchy.
+                    for layer, polygons in support_component.get_polygons_points(
+                        by="tuple"
+                    ).items():
+                        for polygon in polygons:
+                            transformed = (
+                                (np.asarray(polygon) - anchor) @ rotation.T
+                                + np.asarray(inner, dtype=float)
+                            )
+                            c.add_polygon(transformed, layer=layer)
+                    continue
+                outer = center + side * normal * (
+                    s_bend_width / 2
+                    + s_bend_support_neck_length
+                    + s_bend_support_taper_length
+                )
+                shoulder = center + side * normal * (
+                    s_bend_width / 2 + s_bend_support_neck_length
+                )
+                polygon = [
+                    inner - tangent * s_bend_support_neck_width / 2,
+                    inner + tangent * s_bend_support_neck_width / 2,
+                    shoulder + tangent * s_bend_support_neck_width / 2,
+                    outer + tangent * s_bend_support_outer_width / 2,
+                    outer - tangent * s_bend_support_outer_width / 2,
+                    shoulder - tangent * s_bend_support_neck_width / 2,
+                ]
+                c.add_polygon(polygon, layer=s_bend_support_layer)
+    if ridge_s_bend_layer is not None:
+        if ridge_s_bend_width is None or ridge_s_bend_width <= 0:
+            raise ValueError(
+                "ridge_s_bend_width must be positive when "
+                "ridge_s_bend_layer is provided"
+            )
+        if s_bend_compact_180_radius is not None:
+            c.add_ref(
+                gf.path.extrude(
+                    s_bend_centerline,
+                    cross_section=partial(
+                        gf.cross_section.cross_section,
+                        width=ridge_s_bend_width,
+                        layer=ridge_s_bend_layer,
+                    ),
+                )
+            )
+        else:
+            ridge_ports = [
+                port.copy(
+                    width=ridge_s_bend_width,
+                    layer=ridge_s_bend_layer,
+                )
+                for port in route_ports
+            ]
+            connect(
+                ridge_ports[0],
+                ridge_ports[1],
+                method="circular",
+                bend_width=ridge_s_bend_width,
+                taper_length=s_bend_taper_length,
+                cross_section=partial(
+                    gf.cross_section.cross_section,
+                    width=ridge_s_bend_width,
+                    layer=ridge_s_bend_layer,
+                ),
+                add_to_component=c,
+            )
 
     # Preserve the exact taper/S-bend interfaces for downstream mask clipping.
     # Each port orientation points from the taper into the center S-bend, so
