@@ -125,6 +125,9 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
         )
     ).move(lower_right)
 
+    if True:    # Output all die
+        c.write_gds(os.path.join(GDS, f"{full_name}.gds"), with_metadata=False)
+
     return c
 
 @gf.cell()

@@ -102,10 +102,6 @@ def calipermarker(
     layer2=Layers.globalmarker,
     center_square_size=3,
 ):
-    """Caliper marker: four `caliperarm` rows around a cross with center squares.
-    It has lithography calipers and a few other markers.
-    arm_length=100, arm_width=2, num_notches=None, layer1=Layers.label, layer2=Layers.globalmarker
-):
     """Caliper marker: four :func:`caliperarm` rows around a cross with center squares.
 
     Parameters
