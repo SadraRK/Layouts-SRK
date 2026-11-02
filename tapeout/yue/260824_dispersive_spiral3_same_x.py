@@ -1,6 +1,3 @@
-
-
-
 import os
 import sys
 from pathlib import Path
@@ -12,12 +9,9 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import gdsfactory as gf
+from coiled_same_x_facets import coiled_same_x_facets as spiral_with_same_x_facets
 
-from layout.devices.coiled import (
-    coiled_same_x_facets as spiral_with_same_x_facets,
-)
 from layout.core import GDS
-
 
 gf.gpdk.PDK.activate()
 

@@ -13,6 +13,7 @@ Every composite takes its parts as ``*_spec`` factories (`taper_spec`,
 caller customises with `functools.partial` — `tapered_fiber_780` and
 `tapered_fiber_1550` are the two in-house presets.
 """
+
 import sys
 from pathlib import Path
 
@@ -20,20 +21,21 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-import numpy as np
-import gdsfactory as gf
 from functools import partial
 
+import gdsfactory as gf
+import numpy as np
+
 from layout.core.layers import Layers
-from layout.core.logos import get_cal, get_ionq
-from layout.core.text import text
 from layout.core.routing import connect
+from layout.core.text import text
+
 
 @gf.cell
 def tapered_fiber_linear(
     length=50,
-    width1=.5,
-    width2=.2,
+    width1=0.5,
+    width2=0.2,
     taper_length=None,
     smooth=False,
 ):
@@ -82,11 +84,10 @@ def tapered_fiber_linear(
         q = taper.ports["o2"]
         p = p.extend(dx, add_to_component=c)
 
-    c.add_ports(
-        [p, q]
-    )
+    c.add_ports([p, q])
 
     return c
+
 
 @gf.cell
 def tapered_fiber_3d(
@@ -107,9 +108,7 @@ def tapered_fiber_3d(
     if input_extension_length < 0:
         raise ValueError("input_extension_length must be non-negative")
 
-    taper = c.add_ref(
-        taper_spec()
-    )
+    taper = c.add_ref(taper_spec())
     taper.move((-taper.ports["o1"].center[0], 0))
 
     p1 = taper.ports["o1"]
@@ -119,24 +118,23 @@ def tapered_fiber_3d(
 
     x1 = p1.center[0]
     x2 = p2.center[0] + 50
-    w = 5.
+    w = 5.0
 
     if add_doubleetch_strip:
         c.add_polygon(
             [
-                (x1, -w/2),
-                (x1, w/2),
-                (x2, w/2),
-                (x2, -w/2),
+                (x1, -w / 2),
+                (x1, w / 2),
+                (x2, w / 2),
+                (x2, -w / 2),
             ],
             layer=Layers.wg_doubleetch,
         )
 
-    c.add_ports(
-        [p1, p2]
-    )
+    c.add_ports([p1, p2])
 
     return c
+
 
 @gf.cell
 def tapered_fiber_coupler(
@@ -257,9 +255,7 @@ def tapered_fiber_coupler(
         raise ValueError("alignment_tick_window_inward_shift cannot be negative")
 
     # Fiber taper.
-    taper = c.add_ref(
-        tapered_fiber_spec()
-    )
+    taper = c.add_ref(tapered_fiber_spec())
 
     # Optional output bend and width transition
     if output_bend:
@@ -281,7 +277,6 @@ def tapered_fiber_coupler(
         # Expose the original straight taper endpoint directly.
         p = taper.ports["o2"]
 
-
     # Center-side endpoint. Optional transition/straight lengths make the
     # coupler compact without changing the historical defaults.
     q2 = taper.ports["o1"]
@@ -298,21 +293,19 @@ def tapered_fiber_coupler(
             new_width=0.8,
         )
 
-    c.add_ports(
-        [p, q2]
-    )
+    c.add_ports([p, q2])
 
     # Triangle representation of the fiber.
     tapered_fiber_width = tapered_fiber_length * np.tan(np.radians(tapered_fiber_angle))
     tapered_fiber_extension = 5e3
     c.add_polygon(
         [
-            (tapered_fiber_length, -tapered_fiber_width/2),
+            (tapered_fiber_length, -tapered_fiber_width / 2),
             (tapered_fiber_length, -125),
-            (tapered_fiber_length+tapered_fiber_extension, -125),
-            (tapered_fiber_length+tapered_fiber_extension, 125),
+            (tapered_fiber_length + tapered_fiber_extension, -125),
+            (tapered_fiber_length + tapered_fiber_extension, 125),
             (tapered_fiber_length, 125),
-            (tapered_fiber_length, tapered_fiber_width/2),
+            (tapered_fiber_length, tapered_fiber_width / 2),
             (0, 0),
         ],
         layer=Layers.fiber,
@@ -322,14 +315,14 @@ def tapered_fiber_coupler(
     for i in [-1, 1]:
         x1 = alignment_tick_x_offset
         w = 15
-        d1 = .25
+        d1 = 0.25
         d2 = 5
         c.add_polygon(
             [
-                (x1+d1, i*w/2+d2),
-                (x1+d1, i*w/2-d2),
-                (x1-d1, i*w/2-d2),
-                (x1-d1, i*w/2+d2),
+                (x1 + d1, i * w / 2 + d2),
+                (x1 + d1, i * w / 2 - d2),
+                (x1 - d1, i * w / 2 - d2),
+                (x1 - d1, i * w / 2 + d2),
             ],
             layer=alignment_tick_layer,
         )
@@ -357,21 +350,19 @@ def tapered_fiber_coupler(
     glue_spot_width = 300
     glue_spot_offset = 450 + taper.ports["o2"].center[0]
 
-    X = [glue_spot_offset, glue_spot_offset+500]
+    X = [glue_spot_offset, glue_spot_offset + 500]
 
     for x in X:
         for glue_layer in glue_layers:
             c.add_ref(
                 gf.components.circle(
-                    radius=glue_spot_width/2,
+                    radius=glue_spot_width / 2,
                     layer=glue_layer,
                 )
             ).move((x, 0))
 
     # Open oxide: primary pattern plus an optional independent duplicate.
-    x0 = (
-        p.center[0] if oxide_open_start_at_taper_end else q2.center[0]
-    ) + oxide_open_start_offset
+    x0 = (p.center[0] if oxide_open_start_at_taper_end else q2.center[0]) + oxide_open_start_offset
     if oxide_open_length <= 0:
         raise ValueError("oxide_open_length must be positive")
     if oxide_open_start_width <= 0:
@@ -385,9 +376,7 @@ def tapered_fiber_coupler(
         if length <= 0:
             raise ValueError("oxide opening length must be positive")
         if not 0 <= angle < 90:
-            raise ValueError(
-                "oxide opening angle must satisfy 0 <= angle < 90 degrees"
-            )
+            raise ValueError("oxide opening angle must satisfy 0 <= angle < 90 degrees")
         if start_width <= 0:
             raise ValueError("oxide opening start width must be positive")
         start_half_width = start_width / 2
@@ -412,9 +401,7 @@ def tapered_fiber_coupler(
         )
     if oxide_open_duplicate_layer is not None:
         duplicate_angle = (
-            oxide_open_angle
-            if oxide_open_duplicate_angle is None
-            else oxide_open_duplicate_angle
+            oxide_open_angle if oxide_open_duplicate_angle is None else oxide_open_duplicate_angle
         )
         duplicate_length = (
             oxide_open_length
@@ -431,11 +418,7 @@ def tapered_fiber_coupler(
             if oxide_open_duplicate_start_at_taper_end is None
             else oxide_open_duplicate_start_at_taper_end
         )
-        duplicate_x0 = (
-            p.center[0]
-            if duplicate_starts_at_taper_end
-            else q2.center[0]
-        )
+        duplicate_x0 = p.center[0] if duplicate_starts_at_taper_end else q2.center[0]
         duplicate_x0 += (
             oxide_open_start_offset
             if oxide_open_duplicate_start_offset is None
@@ -451,20 +434,20 @@ def tapered_fiber_coupler(
 
     # Logos
     x = taper.ports["o2"].center[0] / 2
-    #c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
-    #c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
+    # c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
+    # c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
 
     # Text
     for x, layer, size in zip(
-        [-20, glue_spot_offset+250],
+        [-20, glue_spot_offset + 250],
         [waveguide_label_layer, doubleetch_label_layer],
         [waveguide_label_size, doubleetch_label_size],
     ):
-    # for x, layer, size in zip(
-    #     [taper.ports["o1"].center[0]],
-    #     [Layers.wg],
-    #     [5],
-    # ):
+        # for x, layer, size in zip(
+        #     [taper.ports["o1"].center[0]],
+        #     [Layers.wg],
+        #     [5],
+        # ):
         for s, label_ in zip([1, -1], [label, label2]):
             c.add_ref(
                 text(
@@ -473,18 +456,18 @@ def tapered_fiber_coupler(
                     size=size,
                     justify="center",
                 )
-            ).move((x, (1*s - .5)*size + s*15))
+            ).move((x, (1 * s - 0.5) * size + s * 15))
 
     if full_etch:
         cc = gf.Component(c.name + "_full_etch")
         full_etch_shift = 250
         cc.add_ref(
             gf.components.rectangle(
-                size=(open_length-full_etch_shift, 100),
+                size=(open_length - full_etch_shift, 100),
                 centered=True,
                 layer=Layers.label,
             )
-        ).move((full_etch_shift + (open_length-full_etch_shift)/2, 0))
+        ).move((full_etch_shift + (open_length - full_etch_shift) / 2, 0))
 
         ccc = gf.boolean(
             cc,
@@ -499,12 +482,13 @@ def tapered_fiber_coupler(
 
     return c
 
+
 @gf.cell
 def edge_coupler(
     length=100,
     width=3,
     taper_length=100,
-    taper_width=.8,
+    taper_width=0.8,
 ):
     """Facet edge coupler: a straight of *width* over *length*, tapered down to
     *taper_width*.
@@ -515,7 +499,7 @@ def edge_coupler(
 
     p = gf.Port(
         name="o1",
-        center=(-length/2, 0),
+        center=(-length / 2, 0),
         width=width,
         orientation=0,
         layer=Layers.wg,
@@ -530,6 +514,7 @@ def edge_coupler(
 
     return c
 
+
 @gf.cell
 def make_ec(
     component,
@@ -539,7 +524,7 @@ def make_ec(
     label="",
     dy=None,
     stub_length=20,
-    routing_width=.8,
+    routing_width=0.8,
     radius=200,
     taper_length=500,
     edge_length=1e3,
@@ -587,8 +572,11 @@ def make_ec(
     # under its o-number where it has one.
     physical = {}
     for port in ref.ports:
-        key = (round(float(port.center[0]), 3), round(float(port.center[1]), 3),
-               round(float(port.orientation), 3))
+        key = (
+            round(float(port.center[0]), 3),
+            round(float(port.center[1]), 3),
+            round(float(port.orientation), 3),
+        )
         numbered = port.name[:1] == "o" and port.name[1:].isdigit()
         kept = physical.get(key)
         if kept is None or (numbered and not (kept.name[:1] == "o" and kept.name[1:].isdigit())):
@@ -600,14 +588,12 @@ def make_ec(
         turns = float(port.orientation) / 90
         if abs(turns - round(turns)) > 1e-6:
             raise ValueError(
-                f"make_ec: port {port.name!r} at {port.orientation:g} deg is off the "
-                "90 deg grid")
+                f"make_ec: port {port.name!r} at {port.orientation:g} deg is off the 90 deg grid"
+            )
         axis = int(round(turns)) % 4
         out = axis if (axis % 2 == 0) == bool(horizontal) else 3 - axis
         p = port.extend(stub_length, new_width=routing_width, add_to_component=c)
-        routes.append(
-            (out, port.name, p.bend_towards(90*out, radius=radius, add_to_component=c))
-        )
+        routes.append((out, port.name, p.bend_towards(90 * out, radius=radius, add_to_component=c)))
 
     for out in sorted({r[0] for r in routes}):
         lat = 1 - out % 2
@@ -616,11 +602,11 @@ def make_ec(
 
         offsets = [r[2].center[lat] for r in group]
         if dy is not None:
-            offsets = np.mean(offsets) + dy*(np.arange(len(group)) - (len(group) - 1)/2)
+            offsets = np.mean(offsets) + dy * (np.arange(len(group)) - (len(group) - 1) / 2)
 
         for (_, name, p), offset in zip(group, offsets):
             facet = np.zeros(2)
-            facet[out % 2] = sign * chip_length/2
+            facet[out % 2] = sign * chip_length / 2
             facet[lat] = offset
 
             ec = c.add_ref(
@@ -630,7 +616,7 @@ def make_ec(
                     taper_length=taper_length,
                     taper_width=routing_width,
                 )
-            ).rotate((90*out + 180) % 360)
+            ).rotate((90 * out + 180) % 360)
             ec.move(tuple(float(v) for v in facet - ec.ports["o1"].position))
 
             q = p.route_to(
@@ -640,21 +626,24 @@ def make_ec(
                 routing_width=routing_width,
                 radius=radius,
             )
-            c.add_ports([
-                ec.ports["o1"].copy(
-                    name=f"ec_{name}",
-                    pathlength=q.pathlength + edge_length + taper_length,
-                )
-            ])
+            c.add_ports(
+                [
+                    ec.ports["o1"].copy(
+                        name=f"ec_{name}",
+                        pathlength=q.pathlength + edge_length + taper_length,
+                    )
+                ]
+            )
 
             text_position = facet.copy()
-            text_position[out % 2] -= sign * edge_length/2
-            text_position[lat] += 2*label_size
-            c.add_ref(
-                text(text=label + str(name), size=label_size, justify="center")
-            ).move(tuple(float(v) for v in text_position))
+            text_position[out % 2] -= sign * edge_length / 2
+            text_position[lat] += 2 * label_size
+            c.add_ref(text(text=label + str(name), size=label_size, justify="center")).move(
+                tuple(float(v) for v in text_position)
+            )
 
     return c
+
 
 @gf.cell
 def tapered_fiber_test(
@@ -673,9 +662,11 @@ def tapered_fiber_test(
     ports = []
 
     for s in [-1, 1]:
-        dev = c.add_ref(
-            tapered_fiber_spec()
-        ).rotate(tapered_fiber_angle*s).move((0, s*spacing_y/2))
+        dev = (
+            c.add_ref(tapered_fiber_spec())
+            .rotate(tapered_fiber_angle * s)
+            .move((0, s * spacing_y / 2))
+        )
         ports.append(dev.ports["o1"])
 
     connect(
@@ -689,6 +680,7 @@ def tapered_fiber_test(
 
     return c
 
+
 # 780 nm tapered fiber coupler
 tapered_fiber_780 = partial(
     tapered_fiber_coupler,
@@ -696,10 +688,10 @@ tapered_fiber_780 = partial(
         tapered_fiber_3d,
         taper_spec=partial(
             tapered_fiber_linear,
-            width1=.5,
-            width2=.2,
+            width1=0.5,
+            width2=0.2,
             length=20,
-        )
+        ),
     ),
 )
 
@@ -710,12 +702,13 @@ tapered_fiber_1550 = partial(
         tapered_fiber_3d,
         taper_spec=partial(
             tapered_fiber_linear,
-            width1=.7,
-            width2=.2,
+            width1=0.7,
+            width2=0.2,
             length=50,
-        )
+        ),
     ),
 )
+
 
 @gf.cell
 def tapered_fiber_device(
@@ -764,37 +757,46 @@ def tapered_fiber_device(
         wire the west edge coupler across to, and rules out *taper_same_side*.
     """
     if device_spec is not None:
-        missing = [n for n, s in (("tapered_fiber_spec1", tapered_fiber_spec1),
-                                  ("tapered_fiber_spec2", tapered_fiber_spec2)) if s is None]
+        missing = [
+            n
+            for n, s in (
+                ("tapered_fiber_spec1", tapered_fiber_spec1),
+                ("tapered_fiber_spec2", tapered_fiber_spec2),
+            )
+            if s is None
+        ]
         if missing:
             raise ValueError(
                 "tapered_fiber_device: device_spec is spliced between the two fiber "
-                f"arms, so it requires {' and '.join(missing)}")
+                f"arms, so it requires {' and '.join(missing)}"
+            )
     if tapered_fiber_spec1 is None and tapered_fiber_spec2 is None:
         raise ValueError(
             "tapered_fiber_device: with no tapered_fiber_spec1 the west edge coupler is "
-            "wired across to fiber 2, so it requires tapered_fiber_spec2")
+            "wired across to fiber 2, so it requires tapered_fiber_spec2"
+        )
     if tapered_fiber_spec1 is None and taper_same_side:
         raise ValueError(
             "tapered_fiber_device: taper_same_side puts fiber 1 beside fiber 2, so it "
-            "requires tapered_fiber_spec1")
+            "requires tapered_fiber_spec1"
+        )
 
     c = gf.Component()
 
-    taper_position = chip_length/2 - 1.5e3
+    taper_position = chip_length / 2 - 1.5e3
 
     if tapered_fiber_spec2 is not None:
-        tf2 = c.add_ref(
-            tapered_fiber_spec2(bend_side=+1, **kwargs)
-        ).rotate(tapered_fiber_angle).move((taper_position, 75))
+        tf2 = (
+            c.add_ref(tapered_fiber_spec2(bend_side=+1, **kwargs))
+            .rotate(tapered_fiber_angle)
+            .move((taper_position, 75))
+        )
 
         p = tf2.ports["o1"].bend_west()
         tf2.move((0, -p.center[1]))
         p = tf2.ports["o1"].bend_west(add_to_component=c, radius=500)
 
-        ec2 = c.add_ref(
-            edge_coupler_spec()
-        ).rotate(180).move((chip_length/2, -40))
+        ec2 = c.add_ref(edge_coupler_spec()).rotate(180).move((chip_length / 2, -40))
 
         connect(
             ec2.ports["o2"],
@@ -818,14 +820,16 @@ def tapered_fiber_device(
                 taper_same_side = 300
             tf1.move((taper_position, taper_same_side))
         else:
-            tf1.move((-taper_position-100, 100))
+            tf1.move((-taper_position - 100, 100))
 
         q = tf1.ports["o1"].bend_west(add_to_component=c)
 
         if taper_same_side:
-            ec1 = c.add_ref(
-                edge_coupler_spec()
-            ).rotate(180).move((chip_length/2, taper_same_side-40))
+            ec1 = (
+                c.add_ref(edge_coupler_spec())
+                .rotate(180)
+                .move((chip_length / 2, taper_same_side - 40))
+            )
             connect(
                 ec1.ports["o2"],
                 tf1.ports["o2"],
@@ -836,13 +840,11 @@ def tapered_fiber_device(
             )
 
     if not taper_same_side:
-        ec1 = c.add_ref(
-            edge_coupler_spec()
-        )
+        ec1 = c.add_ref(edge_coupler_spec())
 
         if tapered_fiber_spec1 is not None:
             qq = tf1.ports["o2"].bend_west(add_to_component=c, radius=150)
-            ec1.move((-chip_length/2, qq.center[1]))
+            ec1.move((-chip_length / 2, qq.center[1]))
             connect(
                 ec1.ports["o2"],
                 qq,
@@ -852,29 +854,27 @@ def tapered_fiber_device(
                 # bend_
             )
         else:
-            ec1.move((-chip_length/2, 0))
-
-
+            ec1.move((-chip_length / 2, 0))
 
     kwargs_connect = dict(
         method="intersection",
         add_to_component=c,
         routing_width=2,
-        bend_width=.8,
+        bend_width=0.8,
         radius=150,
         taper_length=50,
     )
 
     if device_spec is not None:
-        device_postion = chip_length/2 - 1e3
-        dev = c.add_ref(
-            device_spec()
-        )
+        device_postion = chip_length / 2 - 1e3
+        dev = c.add_ref(device_spec())
         if taper_same_side:
-            dev.move((
-                -dev.ports["o1"].center[0]-device_postion,
-                -dev.ports["o1"].center[1]+taper_same_side,
-            ))
+            dev.move(
+                (
+                    -dev.ports["o1"].center[0] - device_postion,
+                    -dev.ports["o1"].center[1] + taper_same_side,
+                )
+            )
 
             connect(
                 dev.ports["o1"],
@@ -887,10 +887,12 @@ def tapered_fiber_device(
                 **kwargs_connect,
             )
         else:
-            dev.move((
-                -dev.ports["o2"].center[0]-device_postion,
-                -dev.ports["o2"].center[1],
-            ))
+            dev.move(
+                (
+                    -dev.ports["o2"].center[0] - device_postion,
+                    -dev.ports["o2"].center[1],
+                )
+            )
 
             connect(
                 dev.ports["o4"],
@@ -917,15 +919,13 @@ def tapered_fiber_device(
             else:
                 y = yy[taper_same_side != 0]
 
-            j = -(2*i - 1)
-            ec = c.add_ref(
-                edge_coupler_spec()
-            )
-            ec.rotate(i*180)
-            ec.move((-j * chip_length/2, y))
+            j = -(2 * i - 1)
+            ec = c.add_ref(edge_coupler_spec())
+            ec.rotate(i * 180)
+            ec.move((-j * chip_length / 2, y))
 
             if i == 1:
-                pp = pp.copy(center=(pp.center[0]+300, y))
+                pp = pp.copy(center=(pp.center[0] + 300, y))
                 connect(
                     dev.ports[port],
                     pp.flipped(),
@@ -944,9 +944,7 @@ def tapered_fiber_device(
                 # bend_
             )
 
-
-
-    if tapered_fiber_spec1 is None: # Simple case
+    if tapered_fiber_spec1 is None:  # Simple case
         connect(
             ec1.ports["o2"],
             p,
@@ -955,12 +953,10 @@ def tapered_fiber_device(
     else:
         pass
 
-
-
-
     c.flatten()
 
     return c
+
 
 @gf.cell
 def tapered_fiber_inout(
@@ -1089,8 +1085,8 @@ def tapered_fiber_inout(
     tether_slot_transverse_extents = []
 
     for i in range(2):
-        j = 2*i - 1
-        ang = i*180
+        j = 2 * i - 1
+        ang = i * 180
 
         tf = c.add_ref(
             tapered_fiber_spec(bend_side=+1, **kwargs)
@@ -1109,9 +1105,7 @@ def tapered_fiber_inout(
                 add_to_component=c,
                 radius=1000,
             )
-            ec = c.add_ref(
-                edge_coupler_spec()
-            ).rotate(ang).move((j * chip_length / 2, p.center[1]))
+            ec = c.add_ref(edge_coupler_spec()).rotate(ang).move((j * chip_length / 2, p.center[1]))
             outer_ports.append(ec.ports["o1"])
             connect(
                 p,
@@ -1387,25 +1381,14 @@ def tapered_fiber_inout(
     # Each port orientation points from the taper into the center S-bend, so
     # the taper-side half-plane is the opposite direction.
     c.info["s_bend_connection_centers"] = [
-        [float(value) for value in port.center]
-        for port in ports
+        [float(value) for value in port.center] for port in ports
     ]
-    c.info["s_bend_connection_orientations"] = [
-        float(port.orientation)
-        for port in ports
-    ]
+    c.info["s_bend_connection_orientations"] = [float(port.orientation) for port in ports]
     c.info["taper_end_centers"] = [
-        [float(value) for value in port.center]
-        for port in taper_end_ports
+        [float(value) for value in port.center] for port in taper_end_ports
     ]
-    c.info["taper_end_orientations"] = [
-        float(port.orientation)
-        for port in taper_end_ports
-    ]
-    c.info["taper_end_widths"] = [
-        float(port.width)
-        for port in taper_end_ports
-    ]
+    c.info["taper_end_orientations"] = [float(port.orientation) for port in taper_end_ports]
+    c.info["taper_end_widths"] = [float(port.width) for port in taper_end_ports]
 
     # Put the mechanical tethers at the two outer extremes of the pattern,
     # directly on the facet-side ends of the left and right edge couplers.
@@ -1439,45 +1422,27 @@ def tapered_fiber_inout(
             extra_rectangle_surround_slot_width is not None
             and extra_rectangle_surround_slot_width <= 0
         ):
-            raise ValueError(
-                "extra_rectangle_surround_slot_width must be positive"
-            )
+            raise ValueError("extra_rectangle_surround_slot_width must be positive")
         if tether_rectangle_slot_width is not None:
             if tether_spec is None:
-                raise ValueError(
-                    "tether_rectangle_slot_width requires tether_spec"
-                )
+                raise ValueError("tether_rectangle_slot_width requires tether_spec")
             if tether_rectangle_slot_width <= 0:
-                raise ValueError(
-                    "tether_rectangle_slot_width must be positive"
-                )
+                raise ValueError("tether_rectangle_slot_width must be positive")
             if tether_rectangle_slot_overlap < 0:
-                raise ValueError(
-                    "tether_rectangle_slot_overlap must be non-negative"
-                )
+                raise ValueError("tether_rectangle_slot_overlap must be non-negative")
             if tether_rectangle_slot_clearance < 0:
-                raise ValueError(
-                    "tether_rectangle_slot_clearance must be non-negative"
-                )
+                raise ValueError("tether_rectangle_slot_clearance must be non-negative")
             if tether_rectangle_slot_start_offset < 0:
-                raise ValueError(
-                    "tether_rectangle_slot_start_offset must be non-negative"
-                )
+                raise ValueError("tether_rectangle_slot_start_offset must be non-negative")
             if (
                 tether_rectangle_slot_tether_margin is not None
                 and tether_rectangle_slot_tether_margin < 0
             ):
-                raise ValueError(
-                    "tether_rectangle_slot_tether_margin must be non-negative"
-                )
+                raise ValueError("tether_rectangle_slot_tether_margin must be non-negative")
             if tether_rectangle_slot_transition_length <= 0:
-                raise ValueError(
-                    "tether_rectangle_slot_transition_length must be positive"
-                )
+                raise ValueError("tether_rectangle_slot_transition_length must be positive")
             if tether_rectangle_slot_transition_points < 4:
-                raise ValueError(
-                    "tether_rectangle_slot_transition_points must be at least 4"
-                )
+                raise ValueError("tether_rectangle_slot_transition_points must be at least 4")
 
         distance_to_center = extra_rectangle_gap + rectangle_length / 2
         for index, port in enumerate(taper_end_ports):
@@ -1526,9 +1491,8 @@ def tapered_fiber_inout(
                     ]
                 )
                 for bar_size, local_center in local_bars:
-                    bar_center = (
-                        np.asarray(center, dtype=float)
-                        + rotation @ np.asarray(local_center, dtype=float)
+                    bar_center = np.asarray(center, dtype=float) + rotation @ np.asarray(
+                        local_center, dtype=float
                     )
                     bar = c.add_ref(
                         gf.components.rectangle(
@@ -1586,17 +1550,13 @@ def tapered_fiber_inout(
                 slot_length = slot_end - slot_start
                 if slot_length <= 0:
                     raise ValueError(
-                        "tether overlaps the extra rectangle; no positive slot "
-                        "length remains"
+                        "tether overlaps the extra rectangle; no positive slot length remains"
                     )
 
                 port_center = np.asarray(port.center, dtype=float)
                 if tether_rectangle_slot_tether_margin is None:
                     # Legacy constant-width slot.
-                    slot_center = (
-                        port_center
-                        + (slot_start + slot_end) / 2 * outward
-                    )
+                    slot_center = port_center + (slot_start + slot_end) / 2 * outward
                     slot = c.add_ref(
                         gf.components.rectangle(
                             size=(slot_length, tether_rectangle_slot_width),
@@ -1613,9 +1573,7 @@ def tapered_fiber_inout(
                         (np.sin(angle), -np.cos(angle)),
                         dtype=float,
                     )
-                    tether_ymin, tether_ymax = (
-                        tether_slot_transverse_extents[index]
-                    )
+                    tether_ymin, tether_ymax = tether_slot_transverse_extents[index]
                     tether_ymin -= tether_rectangle_slot_tether_margin
                     tether_ymax += tether_rectangle_slot_tether_margin
                     half_width = tether_rectangle_slot_width / 2
@@ -1636,46 +1594,19 @@ def tapered_fiber_inout(
                     ):
                         blend = u * u * (3.0 - 2.0 * u)
                         distance = slot_start + u * transition_length
-                        lower = tether_ymin + blend * (
-                            -half_width - tether_ymin
-                        )
-                        upper = tether_ymax + blend * (
-                            half_width - tether_ymax
-                        )
-                        lower_curve.append(
-                            port_center
-                            + distance * outward
-                            + lower * transverse
-                        )
-                        upper_curve.append(
-                            port_center
-                            + distance * outward
-                            + upper * transverse
-                        )
+                        lower = tether_ymin + blend * (-half_width - tether_ymin)
+                        upper = tether_ymax + blend * (half_width - tether_ymax)
+                        lower_curve.append(port_center + distance * outward + lower * transverse)
+                        upper_curve.append(port_center + distance * outward + upper * transverse)
 
                     # Continue horizontally at the selected slot width until
                     # the support rectangle. Duplicate endpoints are harmless
                     # and are removed when the component is flattened.
-                    end_lower = (
-                        port_center
-                        + slot_end * outward
-                        - half_width * transverse
-                    )
-                    end_upper = (
-                        port_center
-                        + slot_end * outward
-                        + half_width * transverse
-                    )
-                    slot_points = (
-                        lower_curve
-                        + [end_lower, end_upper]
-                        + list(reversed(upper_curve))
-                    )
+                    end_lower = port_center + slot_end * outward - half_width * transverse
+                    end_upper = port_center + slot_end * outward + half_width * transverse
+                    slot_points = lower_curve + [end_lower, end_upper] + list(reversed(upper_curve))
                     c.add_polygon(
-                        [
-                            tuple(float(value) for value in point)
-                            for point in slot_points
-                        ],
+                        [tuple(float(value) for value in point) for point in slot_points],
                         layer=tether_rectangle_slot_layer,
                     )
 

@@ -1,6 +1,7 @@
 """
 Diagnostic structures for testing fabrication process feature size limits.
 """
+
 import gdsfactory as gf
 
 from layout.core.layers import Layers
@@ -20,7 +21,7 @@ def lines_n_gaps(
 ) -> gf.Component:
     """Resolution test ladder ported from pGDSdevices linesNgaps.
 
-    Rows i=1..steps each draw a line/gap pair of width dw*i, swept over
+    Rows ``i = 1..steps`` each draw a line/gap pair of width ``dw * i``, swept over
     Zeno-halved segment lengths to probe minimum feature continuity vs.
     aspect ratio. The line sits above the axis and the matching gap below
     it; every fifth row carries its width as text.
@@ -28,11 +29,11 @@ def lines_n_gaps(
     Parameters
     ----------
     dw : float
-        Line/gap width increment per row, in microns (row i has width dw*i).
+        Line/gap width increment per row, in microns (row ``i`` has width ``dw * i``).
     s : float
         Vertical pitch between rows, in microns (also text size).
     length : float
-        Longest Zeno segment is length/2, in microns.
+        Longest Zeno segment is ``length / 2``, in microns.
     steps : int
         Number of rows.
     gap : float
@@ -63,14 +64,11 @@ def lines_n_gaps(
 
     def text_(t, pos):
         # Labels drop a leading "0" ("0.50" -> ".50"); "1.00" keeps its digit.
-        c.add_ref(
-            text(text=t.removeprefix("0"), size=s, layer=layer, justify="left")
-        ).move(pos)
+        c.add_ref(text(text=t.removeprefix("0"), size=s, layer=layer, justify="left")).move(pos)
 
-    x = -length/2
     for i in range(1, steps + 1):
-        x = -length/2
-        for j in range(0, zeno):
+        x = -length / 2
+        for j in range(zeno):
             x2 = x + basezeno / 2**j
             if sep:
                 rect((x2, -i * s + gap / 2), (x, -i * s - gap / 2))
@@ -102,12 +100,12 @@ def lines_n_gaps(
             text_(t, (x + 5, -i * s))
 
     if support:
-        y = support * (steps+1) * s
-        x = -length/2
-        rect((x-g, 0), (x, y))
-        for j in range(0, zeno):
+        y = support * (steps + 1) * s
+        x = -length / 2
+        rect((x - g, 0), (x, y))
+        for j in range(zeno):
             x2 = x + basezeno / 2**j
-            rect((x2, 0), (x2+g, y))
+            rect((x2, 0), (x2 + g, y))
             x = x2 + g
 
     if sep:

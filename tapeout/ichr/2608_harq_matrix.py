@@ -1,15 +1,15 @@
-import sys, os
+import os
+import sys
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import itertools
 import re
 
-import matplotlib.pyplot as plt
 import gdsfactory as gf
+import matplotlib.pyplot as plt
 
 from layout.core import GDS
 from layout.core.asml import Reticle, Wafer
-
 
 # Steps the 2608_harq plate as a combination matrix, one site per cell of it:
 #
@@ -38,19 +38,24 @@ crystals = [None] + [patch for patch in reticle.names if patch.startswith("PnC_P
 
 # Y: the resonators by signal width then Qe, each with the waveguide and without it.
 resonator = re.compile(r"^S(?P<width>\d+)_Qe(?P<qe>\d+)$")
-resonators = sorted((patch for patch in reticle.names if resonator.match(patch)),
-                    key=lambda patch: tuple(int(n) for n in resonator.match(patch).groups()))
+resonators = sorted(
+    (patch for patch in reticle.names if resonator.match(patch)),
+    key=lambda patch: tuple(int(n) for n in resonator.match(patch).groups()),
+)
 guides = [None, "WG"]
 
 pairs = list(itertools.product(resonators, guides))
 
-print(f"\n{len(crystals)} columns x {len(pairs)} rows on a "
-      f"{PITCH[0]/1e3:g} x {PITCH[1]/1e3:g} mm pitch:")
+print(
+    f"\n{len(crystals)} columns x {len(pairs)} rows on a "
+    f"{PITCH[0] / 1e3:g} x {PITCH[1] / 1e3:g} mm pitch:"
+)
 print(f"  x  {', '.join(patch or '(no PnC)' for patch in crystals)}")
 print(f"  y  {len(resonators)} resonators x {{WG, no WG}}")
 
-wafer = Wafer(reticle, diameter=DIAMETER, edge_clearance=EDGE_CLEARANCE, name=name,
-              energy=21.0, focus=-0.1)
+wafer = Wafer(
+    reticle, diameter=DIAMETER, edge_clearance=EDGE_CLEARANCE, name=name, energy=21.0, focus=-0.1
+)
 
 # One stepping cell per site, so each patch needs one image rather than one per exposure.
 wafer.job.Cell.set_CellSize([p / 1e3 for p in PITCH])

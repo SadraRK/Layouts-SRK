@@ -1,15 +1,18 @@
-"""Tests for layout.resonators.opos."""
+"""
+Tests for layout.resonators.opos.
+"""
 
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 from gdsfactory import kdb
 
 from layout import pdk
-from layout.resonators.opos import mux_rep, mux_spec, opo
 from layout.core.layers import Layers
+from layout.devices.couplers import directional_coupler_straight
+from layout.resonators.opos import mux_rep, opo
 from tests.helpers import assert_has_ports, assert_valid_component
 
 
@@ -20,7 +23,7 @@ def _region(c, layer=Layers.wg):
 
 def _area(c):
     """Drawn waveguide area in square microns."""
-    return _region(c).area() * c.kcl.dbu ** 2
+    return _region(c).area() * c.kcl.dbu**2
 
 
 def _rails(c, region=None):
@@ -31,8 +34,11 @@ def _rails(c, region=None):
 def _rail_of(c, rails, x, y, pad=0.05):
     """Index of the drawn piece covering ``(x, y)``, or None."""
     dbu = c.kcl.dbu
-    probe = kdb.Region(kdb.Box(int((x - pad) / dbu), int((y - pad) / dbu),
-                               int((x + pad) / dbu), int((y + pad) / dbu)))
+    probe = kdb.Region(
+        kdb.Box(
+            int((x - pad) / dbu), int((y - pad) / dbu), int((x + pad) / dbu), int((y + pad) / dbu)
+        )
+    )
     for i, poly in enumerate(rails):
         if (kdb.Region(poly) & probe).area() > 0:
             return i
@@ -49,9 +55,15 @@ def _beyond(c, port, distance, region=None):
     """True when drawn material lies ``distance`` microns outside ``port``."""
     rails = _rails(c, region)
     angle = np.deg2rad(port.orientation)
-    return _rail_of(c, rails,
-                    port.center[0] + distance * np.cos(angle),
-                    port.center[1] + distance * np.sin(angle)) is not None
+    return (
+        _rail_of(
+            c,
+            rails,
+            port.center[0] + distance * np.cos(angle),
+            port.center[1] + distance * np.sin(angle),
+        )
+        is not None
+    )
 
 
 def _cut(c, x, region=None):
@@ -60,25 +72,35 @@ def _cut(c, x, region=None):
     dbu = c.kcl.dbu
     bb = c.dbbox()
     col = int(round(x / dbu))
-    slab = kdb.Region(
-        kdb.Box(col, int((bb.bottom - 5) / dbu), col + 1, int((bb.top + 5) / dbu)))
+    slab = kdb.Region(kdb.Box(col, int((bb.bottom - 5) / dbu), col + 1, int((bb.top + 5) / dbu)))
     return sorted((p.bbox().bottom * dbu, p.bbox().top * dbu) for p in (region & slab).each())
+
+
+#: A PDK mux whose two guides differ in width.
+PDK_MUX = partial(
+    pdk.load_component, "ln600/etch300/cladSiO2", "mux_780+1550nm_adiabatic", bias_width=0
+)
 
 
 @pytest.fixture(scope="module")
 def mux():
-    """The single PDK element every :func:`mux_rep` default is built from."""
+    """The 2x2 every :func:`mux_rep` default is built from."""
+    return directional_coupler_straight()
+
+
+@pytest.fixture(scope="module")
+def pdk_mux():
     try:
-        return mux_spec()
-    except Exception as error:
-        pytest.skip("default PDK mux is unavailable: {}".format(error))
+        return PDK_MUX()
+    except FileNotFoundError as error:
+        pytest.skip(f"PDK mux is unavailable: {error}")
 
 
 class TestMuxElements:
-    """The PDK numbering layout.resonators.opos hard-codes"""
+    """Every PDK mux, as the loader publishes it"""
 
-    def test_every_mux_is_numbered_the_way_opos_assumes(self, subtests):
-        """``o1``/``o2`` west, ``o1``/``o3`` lower, and ``o1``/``o3`` one rail.
+    def test_every_mux_follows_the_2x2_port_contract(self, subtests):
+        """``o1``/``o2`` west, ``o1``/``o4`` lower, and ``o1``/``o4`` one rail.
 
         ``mux_rep`` joins one east port, radiates the other, and exports a west one,
         so it silently crosses arms the day an element numbers its guides otherwise.
@@ -89,10 +111,10 @@ class TestMuxElements:
 
         for path in elements:
             tech = path.parent.relative_to(pdk.LIBRARY).as_posix()
-            with subtests.test(element="{}/{}".format(tech, path.stem)):
-                c = pdk.load_component(tech, path.name, bias_width=0)
+            with subtests.test(element=f"{tech}/{path.stem}"):
+                c = pdk.load_component(tech, path.stem, bias_width=0)
                 ports = {p.name: p for p in c.ports}
-                assert sorted(ports) == ["o1", "o2", "o3", "o4"]
+                assert sorted(ports) == ["ll", "lr", "o1", "o2", "o3", "o4", "ul", "ur"]
 
                 assert ports["o1"].orientation % 360 == 180
                 assert ports["o2"].orientation % 360 == 180
@@ -100,13 +122,13 @@ class TestMuxElements:
                 assert ports["o4"].orientation % 360 == 0
 
                 assert ports["o1"].center[1] < ports["o2"].center[1]
-                assert ports["o3"].center[1] < ports["o4"].center[1]
+                assert ports["o4"].center[1] < ports["o3"].center[1]
 
                 rails = _rails(c)
                 assert len(rails) == 2
                 where = {n: _rail_of(c, rails, *p.center) for n, p in ports.items()}
-                assert where["o1"] == where["o3"]
-                assert where["o2"] == where["o4"]
+                assert where["o1"] == where["o4"]
+                assert where["o2"] == where["o3"]
                 assert where["o1"] != where["o2"]
 
 
@@ -120,8 +142,7 @@ class TestMuxRep:
         with subtests.test("the straight run stretches the assembly one for one"):
             for extra in (200, 400):
                 grown = mux_rep(length=200 + extra)
-                assert grown.dbbox().width() - c.dbbox().width() == pytest.approx(
-                    extra, abs=2e-3)
+                assert grown.dbbox().width() - c.dbbox().width() == pytest.approx(extra, abs=2e-3)
 
         with subtests.test("both tapers count, so taper_length stretches it twice"):
             longer = mux_rep(taper_length=150)
@@ -148,7 +169,7 @@ class TestMuxRep:
         c = mux_rep()
         r = _region(c)
         mirrored = r.transformed(kdb.Trans(kdb.Trans.M90))
-        assert (r ^ mirrored).area() * c.kcl.dbu ** 2 < 1e-4 * _area(c)
+        assert (r ^ mirrored).area() * c.kcl.dbu**2 < 1e-4 * _area(c)
 
     def test_cross_joins_the_guide_opposite_the_export(self, subtests, mux):
         """An adiabatic mux hands the exported mode to the other guide.
@@ -167,18 +188,17 @@ class TestMuxRep:
             assert rails["o1"] == rails["o2"]
             assert rails["oo1"] != rails["oo2"]
 
-    def test_small_join_exports_the_narrow_guide(self, subtests, mux):
-        widths = {p.name: p.width for p in mux.ports}
-        if widths["o1"] == pytest.approx(widths["o2"]):
-            pytest.skip("the default mux does not separate its guides by width")
+    def test_small_join_exports_the_narrow_guide(self, subtests, pdk_mux):
+        widths = {p.name: p.width for p in pdk_mux.ports}
+        assert widths["o1"] != pytest.approx(widths["o2"])
 
         with subtests.test("the wide guide is exported by default"):
-            c = mux_rep()
+            c = mux_rep(mux_spec=PDK_MUX)
             assert c.ports["o1"].width == pytest.approx(widths["o1"])
             assert c.ports["oo1"].width == pytest.approx(widths["o2"])
 
         with subtests.test("small_join swaps which guide comes out as o1/o2"):
-            c = mux_rep(small_join=True)
+            c = mux_rep(mux_spec=PDK_MUX, small_join=True)
             assert c.ports["o1"].width == pytest.approx(widths["o2"])
             assert c.ports["oo1"].width == pytest.approx(widths["o1"])
 
@@ -237,22 +257,22 @@ class TestOpo:
             with subtests.test(port=name):
                 assert c.ports[name].center == pytest.approx(inner.ports[name].center)
                 assert c.ports[name].width == pytest.approx(inner.ports[name].width)
-                assert c.ports[name].orientation == pytest.approx(
-                    inner.ports[name].orientation)
+                assert c.ports[name].orientation == pytest.approx(inner.ports[name].orientation)
 
-    def test_the_return_bends_turn_back_by_two_radii(self, subtests, mux):
-        base = opo(radius=20)
+    def test_the_return_bends_turn_back_by_two_radii(self, subtests, pdk_mux):
+        rep = partial(mux_rep, mux_spec=PDK_MUX)
+        base = opo(mux_wg_spec=rep, radius=20)
 
         with subtests.test("a 180 degree bend offsets the return path by 2 radii"):
             for radius in (30, 40):
-                turned = opo(radius=radius)
+                turned = opo(mux_wg_spec=rep, radius=radius)
                 assert turned.dbbox().top - base.dbbox().top == pytest.approx(
-                    2 * (radius - 20), abs=2e-3)
+                    2 * (radius - 20), abs=2e-3
+                )
 
         with subtests.test("a matched bend_width needs no widening taper"):
-            matched = opo(bend_width=mux_rep().ports["o1"].width)
-            assert base.dbbox().width() - matched.dbbox().width() == pytest.approx(
-                40, abs=0.5)
+            matched = opo(mux_wg_spec=rep, bend_width=rep().ports["o1"].width)
+            assert base.dbbox().width() - matched.dbbox().width() == pytest.approx(40, abs=0.5)
 
     def test_a_terminated_mux_cannot_be_closed(self, mux):
         """``opo`` passes the mux dumps through, so the mux must still export them."""

@@ -1,9 +1,10 @@
-"""Tests for layout.core.sweep."""
-
-import numpy as np
-import pytest
+"""
+Tests for layout.core.sweep.
+"""
 
 import gdsfactory as gf
+import numpy as np
+import pytest
 
 from layout.core.layers import Layers
 from layout.core.sweep import sweep
@@ -93,9 +94,12 @@ class TestSweep:
 
         with subtests.test("x varies fastest"):
             assert [(r["w"], r["h"]) for r in records] == [
-                (1.0, 10.0), (2.0, 10.0),
-                (1.0, 20.0), (2.0, 20.0),
-                (1.0, 30.0), (2.0, 30.0),
+                (1.0, 10.0),
+                (2.0, 10.0),
+                (1.0, 20.0),
+                (2.0, 20.0),
+                (1.0, 30.0),
+                (2.0, 30.0),
             ]
 
         with subtests.test("each device sits at the grid point of its own values"):

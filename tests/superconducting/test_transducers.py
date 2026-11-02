@@ -1,4 +1,5 @@
-"""Tests for :mod:`layout.superconducting.transducers`.
+"""
+Tests for :mod:`layout.superconducting.transducers`.
 
 The transducer is measured, not just built: the reported wire length is checked against
 the drawn metal, the arms against the meander row they have to fit in, and the two optical
@@ -12,17 +13,15 @@ meander and leans on the ``@gf.cell`` cache to share the builds.
 
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-
-import gdsfactory as gf
 
 from layout.core.layers import Layers
 from layout.core.text import text
 from layout.superconducting.microwave import klopfenstein_taper
 from layout.superconducting.transducers import transducer
 from tests.helpers import assert_has_ports, assert_valid_component
-
 
 SMALL = dict(n_segments=2, meander_length=1700)
 
@@ -170,7 +169,7 @@ class TestTaperSpecTracking:
                 assert _area_in(c, Layers.wg, box) == pytest.approx(16.0)
                 assert _area_in(c, Layers.metal1, box) == 0.0
 
-    def test_layer_is_not_a_profile_knob(self, subtests):
+    def test_layer_leaves_the_profile_unchanged(self, subtests):
         """``layer`` draws the taper but never reaches the impedance solver."""
         c = transducer(taper_spec=partial(klopfenstein_taper, layer=(2, 0)), **SMALL)
         reference = transducer(**SMALL)
@@ -182,7 +181,9 @@ class TestTaperSpecTracking:
                 drawn = _region(c, layer, merge=False)
                 expected = _region(reference, layer, merge=False)
                 assert (drawn.count(), drawn.area(), drawn.bbox()) == (
-                    expected.count(), expected.area(), expected.bbox()
+                    expected.count(),
+                    expected.area(),
+                    expected.bbox(),
                 ), layer
 
         with subtests.test("and the taper is still drawn on metal1"):
@@ -214,7 +215,7 @@ class TestMeanderGeometry:
         guide belongs at the center of the coplanar gap, not at either edge of it.
         """
         c = transducer(**SMALL)
-        window = (-0.5, -400.0, 0.5, 400.0)          # inside the rows, clear of the two arms
+        window = (-0.5, -400.0, 0.5, 400.0)  # inside the rows, clear of the two arms
         metal = _strip(c, Layers.metal1, window)
         waveguides = _strip(c, Layers.wg, window)
         shield = _strip(c, Layers.wg_doubleetch, window)
@@ -228,18 +229,22 @@ class TestMeanderGeometry:
             assert len(rows) == 2
 
         for row in rows:
+
             def near(spans, row=row):
                 """One row's share of the cut, as offsets from the wire's centerline."""
-                return sorted(
-                    (b - row, t - row) for b, t in spans if abs((b + t) / 2 - row) < 20
-                )
+                return sorted((b - row, t - row) for b, t in spans if abs((b + t) / 2 - row) < 20)
 
             with subtests.test(row=row, layer="metal1"):
-                assert np.ravel(near(metal)) == pytest.approx([
-                    -ground_edge - GROUND_WIDTH, -ground_edge,
-                    -signal_edge, signal_edge,
-                    ground_edge, ground_edge + GROUND_WIDTH,
-                ])
+                assert np.ravel(near(metal)) == pytest.approx(
+                    [
+                        -ground_edge - GROUND_WIDTH,
+                        -ground_edge,
+                        -signal_edge,
+                        signal_edge,
+                        ground_edge,
+                        ground_edge + GROUND_WIDTH,
+                    ]
+                )
 
             with subtests.test(row=row, layer="wg"):
                 guides = near(waveguides)
@@ -327,8 +332,11 @@ class TestDieLabels:
     def _lowest_legend(self, component):
         """Merged ``metal1`` glyphs of the bottom-most legend line above the device."""
         dbu = component.kcl.dbu
-        glyphs = [p for p in _region(component, Layers.metal1, merge=False).each()
-                  if p.bbox().height() <= round(TEXT_HEIGHT / dbu)]
+        glyphs = [
+            p
+            for p in _region(component, Layers.metal1, merge=False).each()
+            if p.bbox().height() <= round(TEXT_HEIGHT / dbu)
+        ]
         floor = min(p.bbox().bottom for p in glyphs)
         line = gf.kdb.Region()
         for polygon in glyphs:
@@ -341,8 +349,12 @@ class TestDieLabels:
         c = transducer(**SMALL)
         drawn = self._lowest_legend(c)
         expected = _region(
-            text(f"l={c.info['length'] / 1000:.2f}mm", size=TEXT_HEIGHT,
-                 justify="center", layer=Layers.metal1),
+            text(
+                f"l={c.info['length'] / 1000:.2f}mm",
+                size=TEXT_HEIGHT,
+                justify="center",
+                layer=Layers.metal1,
+            ),
             Layers.metal1,
         )
 
@@ -363,8 +375,9 @@ class TestDieLabels:
         label = "Q7"
         c = transducer(label=label, **SMALL)
         reference = transducer(**SMALL)
-        glyphs = _region(text(label, size=TEXT_HEIGHT, justify="center", layer=Layers.metal1),
-                         Layers.metal1)
+        glyphs = _region(
+            text(label, size=TEXT_HEIGHT, justify="center", layer=Layers.metal1), Layers.metal1
+        )
 
         extra = _region(c, Layers.metal1) - _region(reference, Layers.metal1)
 
@@ -381,7 +394,7 @@ class TestImpossibleGeometries:
 
     def test_a_meander_shorter_than_the_taper_overhead_is_refused(self, subtests):
         """The transition and pad ride outside ``length``, so they bound ``meander_length``."""
-        overhead = 100 + PAD[0]                       # transition_length + pad length
+        overhead = 100 + PAD[0]  # transition_length + pad length
 
         with subtests.test("the message names the overhead the taper actually carries"):
             with pytest.raises(ValueError, match=rf"{overhead:.1f} um of transition and pad"):

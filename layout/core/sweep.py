@@ -1,8 +1,10 @@
 """
 Centered grids of a device factory, one placement per point of a parameter sweep.
 """
-import numpy as np
+
 import gdsfactory as gf
+import numpy as np
+
 
 def sweep(
     device_spec,

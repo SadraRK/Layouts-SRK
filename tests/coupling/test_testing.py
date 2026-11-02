@@ -1,22 +1,27 @@
-"""Tests for layout.coupling.testing.
+"""
+Tests for layout.coupling.testing.
 
-Both builders flatten their routes into one cell and publish no useful ports, so the
-assertions here measure the drawn polygons: stub devices and stub gratings are drawn on
+Only `connect_edge_couplers` publishes ports (the device's own and its ``ec_*`` facets), so
+most assertions here measure the drawn polygons: stub devices and stub gratings are drawn on
 layers no router touches, which makes every placement recoverable from the GDS itself.
 """
 
 from functools import partial
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-import gdsfactory as gf
 from kfactory import kdb
 
 from layout.core.layers import Layers
+from layout.coupling.tapered import tapered_fiber_1550, tapered_fiber_inout
 from layout.coupling.testing import connect_edge_couplers, connect_grating_couplers
+from layout.devices.bragg import bragg
+from layout.devices.couplers import directional_coupler
+from layout.resonators.racetracks import racetrack
 
-DEVICE = Layers.ring        # stub-device bodies: a layer no router draws on
-MARKER = Layers.grating     # stub-grating bodies, likewise
+DEVICE = Layers.ring  # stub-device bodies: a layer no router draws on
+MARKER = Layers.grating  # stub-grating bodies, likewise
 
 
 def _region(c, layer):
@@ -41,11 +46,14 @@ def _covers(c, layer, point):
 def _spans(c, layer, *, x=None, y=None):
     """Sorted spans of the geometry on *layer* cut by a 10 nm sliver at *x* or *y*, in microns."""
     dbu = c.kcl.dbu
-    big = 10 ** 9
+    big = 10**9
     v = int(round((x if x is not None else y) / dbu))
     half = int(round(0.005 / dbu))
-    box = (kdb.Box(v - half, -big, v + half, big) if x is not None
-           else kdb.Box(-big, v - half, big, v + half))
+    box = (
+        kdb.Box(v - half, -big, v + half, big)
+        if x is not None
+        else kdb.Box(-big, v - half, big, v + half)
+    )
     clipped = (_region(c, layer) & kdb.Region(box)).merged()
     sides = (lambda b: (b.bottom, b.top)) if x is not None else (lambda b: (b.left, b.right))
     return sorted((lo * dbu, hi * dbu) for lo, hi in (sides(p.bbox()) for p in clipped.each()))
@@ -66,8 +74,12 @@ def _cross_device():
     """A 10 um square with one port on each cardinal edge."""
     c = gf.Component()
     c.add_polygon([(-5, -5), (5, -5), (5, 5), (-5, 5)], layer=DEVICE)
-    for name, center, orientation in (("o1", (-5, 0), 180), ("o2", (0, 5), 90),
-                                      ("o3", (5, 0), 0), ("o4", (0, -5), 270)):
+    for name, center, orientation in (
+        ("o1", (-5, 0), 180),
+        ("o2", (0, 5), 90),
+        ("o3", (5, 0), 0),
+        ("o4", (0, -5), 270),
+    ):
         c.add_port(name, center=center, width=0.8, orientation=orientation, layer=Layers.wg)
     return c
 
@@ -76,8 +88,15 @@ def _cross_device():
 def _fan_device(offsets=(0.0, 30.0, 90.0)):
     """West-facing ports at *offsets*, spaced unevenly so a re-pitch is measurable."""
     c = gf.Component()
-    c.add_polygon([(-5, min(offsets) - 5), (5, min(offsets) - 5),
-                   (5, max(offsets) + 5), (-5, max(offsets) + 5)], layer=DEVICE)
+    c.add_polygon(
+        [
+            (-5, min(offsets) - 5),
+            (5, min(offsets) - 5),
+            (5, max(offsets) + 5),
+            (-5, max(offsets) + 5),
+        ],
+        layer=DEVICE,
+    )
     for i, y in enumerate(offsets):
         c.add_port(f"o{i + 1}", center=(-5, y), width=0.8, orientation=180, layer=Layers.wg)
     return c
@@ -122,8 +141,9 @@ def _grating_centers(c):
     out = {}
     for poly in _region(c, MARKER).each():
         b = poly.bbox()
-        out[180 if b.width() > b.height() else 270] = np.array(
-            [(b.left + b.right) / 2, (b.bottom + b.top) / 2]) * c.kcl.dbu
+        out[180 if b.width() > b.height() else 270] = (
+            np.array([(b.left + b.right) / 2, (b.bottom + b.top) / 2]) * c.kcl.dbu
+        )
     return out
 
 
@@ -182,27 +202,58 @@ class TestConnectEdgeCouplers:
 
     def test_facets(self, subtests):
         chip = 4000
+        reach = chip / 2 + 500  # the default 1 mm coupler straddles each facet
 
         with subtests.test("the device lands at position"):
             c = connect_edge_couplers(_cross_device(), (300, -200), chip)
             left, bottom, right, top = _bbox(c, DEVICE)
-            np.testing.assert_allclose([(left + right) / 2, (bottom + top) / 2], [300, -200],
-                                       atol=1e-3)
+            np.testing.assert_allclose(
+                [(left + right) / 2, (bottom + top) / 2], [300, -200], atol=1e-3
+            )
 
-        with subtests.test("every coupler ends on a facet, wherever the device sits"):
+        with subtests.test(
+            "every coupler ends half an edge_length past a facet, wherever the device sits"
+        ):
             for position in ((0, 0), (300, -200)):
-                c = connect_edge_couplers(_cross_device(), position, chip)
-                facets = {p.name: float(p.center[0])
-                          for p in c.ports if p.name.startswith("ec_")}
-                assert sorted(facets) == ["ec_o1", "ec_o2", "ec_o3", "ec_o4"]
-                assert sorted(set(facets.values())) == [-chip / 2, chip / 2]
+                for edge_length in (1e3, 2e3):
+                    c = connect_edge_couplers(
+                        _cross_device(), position, chip, edge_length=edge_length
+                    )
+                    facets = {
+                        p.name: float(p.center[0]) for p in c.ports if p.name.startswith("ec_")
+                    }
+                    assert sorted(facets) == ["ec_o1", "ec_o2", "ec_o3", "ec_o4"]
+                    end = chip / 2 + edge_length / 2
+                    np.testing.assert_allclose(sorted(set(facets.values())), [-end, end], atol=1e-3)
 
-        with subtests.test("no geometry runs past the facets"):
+        with subtests.test("the couplers straddle the facets as the tapered composites' do"):
+            for length in (5e3, 8e3):
+                tapered = tapered_fiber_inout(
+                    tapered_fiber_spec=tapered_fiber_1550, chip_length=length
+                )
+                c = connect_edge_couplers(_cross_device(), (0, 0), length)
+                np.testing.assert_allclose(
+                    _bbox(c, Layers.wg)[::2], _bbox(tapered, Layers.wg)[::2], atol=1e-3
+                )
+
+        with subtests.test("only the couplers run past the facets; the labels stay inside"):
             c = connect_edge_couplers(_cross_device(), (0, 0), chip)
             left, _, right, _ = _bbox(c, Layers.wg)
-            assert (left, right) == (-chip / 2, chip / 2)
+            np.testing.assert_allclose([left, right], [-reach, reach], atol=1e-3)
+            for x in (-chip / 2, chip / 2):
+                spans = _spans(c, Layers.wg, x=x)
+                assert len(spans) == 2
+                np.testing.assert_allclose([hi - lo for lo, hi in spans], 3, atol=1e-3)
             label_left, _, label_right, _ = _bbox(c, Layers.label)
             assert -chip / 2 < label_left and label_right < chip / 2
+
+        with subtests.test("only optical ports get a coupler; placement helpers are carried over"):
+            ring = racetrack()
+            assert {p.port_type for p in ring.ports} == {"optical", "placement"}
+            c = connect_edge_couplers(ring, (0, 0), 6000)
+            facets = sorted(p.name for p in c.ports if p.name.startswith("ec_"))
+            assert facets == ["ec_o1", "ec_o2"]
+            assert {p.name for p in ring.ports} <= {p.name for p in c.ports}
 
         with subtests.test("horizontal picks the axis and folds the cross-axis ports into a Z"):
             for horizontal, expected in (
@@ -213,9 +264,9 @@ class TestConnectEdgeCouplers:
                 c = connect_edge_couplers(_cross_device(), (0, 0), chip, horizontal=horizontal)
                 for p in (p for p in c.ports if p.name.startswith("ec_")):
                     axis, sign = expected[p.name]
-                    assert float(p.center[axis]) == sign * chip / 2, p.name
-                    inward = (90 * axis + (180 if sign > 0 else 0)) % 360
-                    assert p.orientation % 360 == inward, p.name
+                    assert float(p.center[axis]) == pytest.approx(sign * reach), p.name
+                    outward = (90 * axis + (0 if sign > 0 else 180)) % 360
+                    assert p.orientation % 360 == outward, p.name
 
     def test_facet_pitch(self, subtests):
         chip = 4000
@@ -239,24 +290,35 @@ class TestConnectEdgeCouplers:
             np.testing.assert_allclose(np.diff(centers), dy, atol=1e-3)
             np.testing.assert_allclose(centers.mean(), np.mean(offsets), atol=1e-3)
 
-        with subtests.test("couplers are edge_width wide and never overlap"):
+        with subtests.test(
+            "couplers are edge_width wide either side of the facet and never overlap"
+        ):
             for edge_width in (3, 6):
-                c = connect_edge_couplers(_fan_device(offsets), (0, 0), chip, dy=200,
-                                          edge_width=edge_width)
-                for x in (-chip / 2 + 1, -chip / 2 + 500):
+                c = connect_edge_couplers(
+                    _fan_device(offsets), (0, 0), chip, dy=200, edge_width=edge_width
+                )
+                for x in (-chip / 2 - 499, -chip / 2 + 499):
                     spans = _spans(c, Layers.wg, x=x)
                     assert len(spans) == len(offsets)
-                    np.testing.assert_allclose([hi - lo for lo, hi in spans], edge_width,
-                                               atol=1e-3)
+                    np.testing.assert_allclose([hi - lo for lo, hi in spans], edge_width, atol=1e-3)
 
     def test_labels(self, subtests):
         chip, edge_length, label_size = 4000, 1000, 20
         offsets = (0.0, 30.0, 90.0)
-        c = connect_edge_couplers(_fan_device(offsets), (0, 0), chip, dy=200,
-                                  edge_length=edge_length, label_size=label_size, label="ec")
+        c = connect_edge_couplers(
+            _fan_device(offsets),
+            (0, 0),
+            chip,
+            dy=200,
+            edge_length=edge_length,
+            label_size=label_size,
+            label="ec",
+        )
 
-        ys = sorted((p.bbox().bottom + p.bbox().top) / 2 * c.kcl.dbu
-                    for p in _region(c, Layers.label).each())
+        ys = sorted(
+            (p.bbox().bottom + p.bbox().top) / 2 * c.kcl.dbu
+            for p in _region(c, Layers.label).each()
+        )
         rows = _clusters(ys, gap=label_size)
 
         with subtests.test("one label per coupler"):
@@ -271,20 +333,25 @@ class TestConnectEdgeCouplers:
 
     def test_route_lengths(self, subtests):
         chip = 4000
+        reach = chip / 2 + 500
         offsets = (0.0, 30.0, 90.0)
 
-        with subtests.test("a straight coupler's pathlength is the distance to the facet"):
+        with subtests.test("a straight coupler's pathlength is the distance to its facet end"):
             c = connect_edge_couplers(_fan_device(offsets), (0, 0), chip)
             for p in (p for p in c.ports if p.name.startswith("ec_")):
-                assert p.info["pathlength"] == pytest.approx(chip / 2 - 5, abs=1e-3)
+                assert p.info["pathlength"] == pytest.approx(reach - 5, abs=1e-3)
 
         with subtests.test("a re-pitched coupler's route is longer, but shorter than the L"):
             dy = 200
             c = connect_edge_couplers(_fan_device(offsets), (0, 0), chip, dy=dy)
-            facets = dict(zip(("o1", "o2", "o3"),
-                              [(lo + hi) / 2 for lo, hi in _spans(c, Layers.wg, x=-chip / 2 + 1)]))
+            facets = dict(
+                zip(
+                    ("o1", "o2", "o3"),
+                    [(lo + hi) / 2 for lo, hi in _spans(c, Layers.wg, x=-chip / 2 + 1)],
+                )
+            )
             for name, y in zip(("o1", "o2", "o3"), offsets):
-                dx, lateral = chip / 2 - 5, abs(facets[name] - y)
+                dx, lateral = reach - 5, abs(facets[name] - y)
                 length = c.ports[f"ec_{name}"].info["pathlength"]
                 assert np.hypot(dx, lateral) <= length + 1e-6 <= dx + lateral
 
@@ -292,14 +359,23 @@ class TestConnectEdgeCouplers:
             near = connect_edge_couplers(_fan_device(offsets), (0, 0), chip)
             far = connect_edge_couplers(_fan_device(offsets), (0, 0), chip + 200)
             for p in (p for p in near.ports if p.name.startswith("ec_")):
-                assert (far.ports[p.name].info["pathlength"] - p.info["pathlength"]
-                        == pytest.approx(100, abs=1e-3))
+                assert far.ports[p.name].info["pathlength"] - p.info["pathlength"] == pytest.approx(
+                    100, abs=1e-3
+                )
 
     def test_port_bookkeeping(self, subtests):
         with subtests.test("the device's own ports come through untouched"):
             c = connect_edge_couplers(_cross_device(), (300, -200), 4000)
-            assert {p.name for p in c.ports} == {"o1", "o2", "o3", "o4",
-                                                 "ec_o1", "ec_o2", "ec_o3", "ec_o4"}
+            assert {p.name for p in c.ports} == {
+                "o1",
+                "o2",
+                "o3",
+                "o4",
+                "ec_o1",
+                "ec_o2",
+                "ec_o3",
+                "ec_o4",
+            }
 
         with subtests.test("a twice-named port is routed once, under its o-number"):
             c = connect_edge_couplers(_twice_named_device(), (0, 0), 3000)
@@ -326,13 +402,20 @@ class TestConnectGratingCouplers:
         reference = (-50, 50)
         for name, kwargs in cases.items():
             with subtests.test(name):
-                base = _grating_offset(connect_grating_couplers(
-                    grating_spec=_stub_grating, separation=reference, **kwargs))
+                base = _grating_offset(
+                    connect_grating_couplers(
+                        grating_spec=_stub_grating, separation=reference, **kwargs
+                    )
+                )
                 for separation in ((0, 200), (-100, 150), (60, -40)):
-                    moved = _grating_offset(connect_grating_couplers(
-                        grating_spec=_stub_grating, separation=separation, **kwargs))
+                    moved = _grating_offset(
+                        connect_grating_couplers(
+                            grating_spec=_stub_grating, separation=separation, **kwargs
+                        )
+                    )
                     np.testing.assert_allclose(
-                        moved - base, np.array(reference) - np.array(separation), atol=1e-3)
+                        moved - base, np.array(reference) - np.array(separation), atol=1e-3
+                    )
 
     def test_west_facing_device(self, subtests):
         c = connect_grating_couplers(device_spec=_west_device, grating_spec=_stub_grating)
@@ -343,28 +426,39 @@ class TestConnectGratingCouplers:
 
         with subtests.test("both device ports are routed"):
             left, bottom, _, top = _bbox(c, DEVICE)
-            for y in (bottom + 10, top - 10):     # the ports sit 10 um off center
+            for y in (bottom + 10, top - 10):  # the ports sit 10 um off center
                 assert _covers(c, Layers.wg, (left - 2, y))
 
     def test_port_choice(self, subtests):
         with subtests.test("o3 takes precedence over o2"):
-            c = connect_grating_couplers(device_spec=_three_port_device,
-                                         grating_spec=_stub_grating)
+            c = connect_grating_couplers(device_spec=_three_port_device, grating_spec=_stub_grating)
             assert _port_is_routed(c, "o1") and _port_is_routed(c, "o3")
             assert not _port_is_routed(c, "o2")
 
         with subtests.test("an explicit pair overrides it"):
-            c = connect_grating_couplers(device_spec=_three_port_device,
-                                         grating_spec=_stub_grating, ports=("o1", "o2"))
+            c = connect_grating_couplers(
+                device_spec=_three_port_device, grating_spec=_stub_grating, ports=("o1", "o2")
+            )
             assert _port_is_routed(c, "o1") and _port_is_routed(c, "o2")
             assert not _port_is_routed(c, "o3")
+
+        for name, spec in (
+            ("2x2 coupler", directional_coupler),
+            ("west-east guide", partial(bragg, length=100, markers=False)),
+        ):
+            with subtests.test(
+                "a default pair no branch routes warns that the gratings stack", device=name
+            ):
+                with pytest.warns(UserWarning, match="gratings stack"):
+                    connect_grating_couplers(device_spec=spec)
 
     def test_vertical_device(self, subtests):
         padding = 8
 
         with subtests.test("a narrow box is looped around its right and over its top"):
-            c = connect_grating_couplers(device_spec=partial(_vertical_device, width=100),
-                                         grating_spec=_stub_grating)
+            c = connect_grating_couplers(
+                device_spec=partial(_vertical_device, width=100), grating_spec=_stub_grating
+            )
             _, bottom, right, top = _bbox(c, DEVICE)
             # The loop turns a padding clear of each corner, so it runs *along* those cuts
             # rather than merely crossing them, and never through the box itself.
@@ -374,38 +468,56 @@ class TestConnectGratingCouplers:
 
         with subtests.test("a 500 um box is wide enough to route straight out instead"):
             for width, loops in ((499, True), (501, False)):
-                c = connect_grating_couplers(device_spec=partial(_vertical_device, width=width),
-                                             grating_spec=_stub_grating)
+                c = connect_grating_couplers(
+                    device_spec=partial(_vertical_device, width=width), grating_spec=_stub_grating
+                )
                 assert bool(_bbox(c, Layers.wg)[2] > _bbox(c, DEVICE)[2]) is loops
 
         with subtests.test("the ports' orientations pick the roles, not their names"):
             for width in (100, 600):
-                drawn = [_region(connect_grating_couplers(
-                    device_spec=partial(_vertical_device, width=width, flipped=flipped),
-                    grating_spec=_stub_grating), Layers.wg) for flipped in (False, True)]
+                drawn = [
+                    _region(
+                        connect_grating_couplers(
+                            device_spec=partial(_vertical_device, width=width, flipped=flipped),
+                            grating_spec=_stub_grating,
+                        ),
+                        Layers.wg,
+                    )
+                    for flipped in (False, True)
+                ]
                 assert (drawn[0] ^ drawn[1]).area() == 0
 
         with subtests.test("shift_grating_x slides the wide-box gratings along +x"):
             gratings = []
             for shift in (0, 100):
-                c = connect_grating_couplers(device_spec=partial(_vertical_device, width=600),
-                                             grating_spec=_stub_grating, shift_grating_x=shift)
+                c = connect_grating_couplers(
+                    device_spec=partial(_vertical_device, width=600),
+                    grating_spec=_stub_grating,
+                    shift_grating_x=shift,
+                )
                 gratings.append(_bbox(c, MARKER)[0] - _bbox(c, DEVICE)[0])
             assert gratings[1] - gratings[0] == pytest.approx(100, abs=1e-3)
 
         with subtests.test("the wide-box gratings clear the device by three bend radii"):
             gratings = []
             for radius in (50, 100):
-                c = connect_grating_couplers(device_spec=partial(_vertical_device, width=600),
-                                             grating_spec=_stub_grating,
-                                             bend_kwargs=dict(radius=radius))
+                c = connect_grating_couplers(
+                    device_spec=partial(_vertical_device, width=600),
+                    grating_spec=_stub_grating,
+                    bend_kwargs=dict(radius=radius),
+                )
                 gratings.append(_bbox(c, MARKER)[0] - _bbox(c, DEVICE)[0])
             assert gratings[1] - gratings[0] == pytest.approx(-3 * 50, abs=1e-3)
 
     def test_shape_override(self, subtests):
-        shape = (600, 400)
-        c = connect_grating_couplers(device_spec=_west_device, grating_spec=_stub_grating,
-                                     shape=shape)
+        # A radius whose bends fit inside the shape, so the route can turn where the shape says.
+        shape, bend_kwargs = (600, 400), dict(radius=100)
+        c = connect_grating_couplers(
+            device_spec=_west_device,
+            grating_spec=_stub_grating,
+            shape=shape,
+            bend_kwargs=bend_kwargs,
+        )
 
         with subtests.test("the device is moved 40 um clear of the input grating"):
             assert _bbox(c, DEVICE)[0] - _bbox(c, MARKER)[2] == pytest.approx(40, abs=1e-3)
@@ -413,11 +525,19 @@ class TestConnectGratingCouplers:
         with subtests.test("the route turns at the shape, so each side sets one extent"):
             base = _bbox(c, Layers.wg)
             for axis, grown in enumerate(((900, 400), (600, 700))):
-                extent = _bbox(connect_grating_couplers(
-                    device_spec=_west_device, grating_spec=_stub_grating, shape=grown),
-                    Layers.wg)
-                delta = ((extent[2] - extent[0]) - (base[2] - base[0]),
-                         (extent[3] - extent[1]) - (base[3] - base[1]))
+                extent = _bbox(
+                    connect_grating_couplers(
+                        device_spec=_west_device,
+                        grating_spec=_stub_grating,
+                        shape=grown,
+                        bend_kwargs=bend_kwargs,
+                    ),
+                    Layers.wg,
+                )
+                delta = (
+                    (extent[2] - extent[0]) - (base[2] - base[0]),
+                    (extent[3] - extent[1]) - (base[3] - base[1]),
+                )
                 assert delta[axis] == pytest.approx(grown[axis] - shape[axis], abs=1e-3)
                 assert delta[1 - axis] == pytest.approx(0, abs=1e-3)
 

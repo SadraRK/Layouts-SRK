@@ -1,4 +1,6 @@
-"""Tests for layout.core.asml.reticle."""
+"""
+Tests for layout.core.asml.reticle.
+"""
 
 import warnings
 
@@ -72,16 +74,20 @@ class TestReticle:
             assert all(extended[name] == color for name, color in colors.items())
 
     def test_duplicate_name_warns(self):
-        twice = [Patch("SAME", "wg", (1.0, 1.0), (0.0, 0.0)),
-                 Patch("SAME", "metal1", (1.0, 1.0), (0.0, 0.0))]
+        twice = [
+            Patch("SAME", "wg", (1.0, 1.0), (0.0, 0.0)),
+            Patch("SAME", "metal1", (1.0, 1.0), (0.0, 0.0)),
+        ]
         with pytest.warns(UserWarning, match="two patches"):
             held = Reticle("dupe", twice)
         assert len(held) == 1 and held["SAME"].layer == "wg"
 
     def test_crowded_fields_warn(self, subtests):
         """Padded fields need room on the plate, or one exposure prints into the next."""
-        side_by_side = [Patch("LEFT", "wg", (2200.0, 2200.0), (-1100.0, 0.0)),
-                        Patch("RIGHT", "wg", (2200.0, 2200.0), (1100.0, 0.0))]
+        side_by_side = [
+            Patch("LEFT", "wg", (2200.0, 2200.0), (-1100.0, 0.0)),
+            Patch("RIGHT", "wg", (2200.0, 2200.0), (1100.0, 0.0)),
+        ]
 
         with subtests.test("abutting fields are not crowded"):
             with warnings.catch_warnings():
@@ -92,6 +98,17 @@ class TestReticle:
             closer = [side_by_side[0], Patch("RIGHT", "wg", (2200.0, 2200.0), (1000.0, 0.0))]
             with pytest.warns(UserWarning, match="LEFT over RIGHT"):
                 Reticle("tight", closer)
+
+        with subtests.test("geometry past the exposure field is refused; its margin may overhang"):
+            flush = device("asml_flush", (2000.0, 2000.0), Layers.wg)
+            edge = FIELD_SHAPE[0] / 2 - 1000.0
+            Reticle("flush", [Patch("FLUSH", "wg", (2200.0, 2200.0), (edge, 0.0), cell=flush)])
+            with pytest.raises(ValueError, match="PAST"):
+                Reticle(
+                    "past", [Patch("PAST", "wg", (2200.0, 2200.0), (edge + 1.0, 0.0), cell=flush)]
+                )
+            with pytest.raises(ValueError, match="FAR"):
+                Reticle("far", [Patch("FAR", "wg", (2000.0, 2000.0), (FIELD_SHAPE[0] / 2, 0.0))])
 
     def test_rejects_wrong_hierarchy(self, mask, tmp_path, subtests):
         with subtests.test("missing top cell raises"):
@@ -107,8 +124,11 @@ class TestReticle:
 
     def test_skips_cells_without_metadata(self, tmp_path):
         pattern = gf.Component("ASML_TEST_ODD")
-        pattern.add_ref(Reticle.metadata(device("asml_odd_good", (2000.0, 2000.0), Layers.wg),
-                                         "GOOD", layer=Layers.wg))
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_odd_good", (2000.0, 2000.0), Layers.wg), "GOOD", layer=Layers.wg
+            )
+        )
         pattern.add_ref(device("asml_odd_bare", (10.0, 10.0), Layers.wg))
         top = gf.Component("ASML_TEST_ODD_TOP")
         top.add_ref(pattern)
@@ -119,8 +139,11 @@ class TestReticle:
 
     def test_rotated_patch(self, tmp_path, subtests):
         pattern = gf.Component("ASML_TEST_TURNED")
-        pattern.add_ref(Reticle.metadata(device("asml_turned", (2000.0, 6000.0), Layers.wg),
-                                         "TURNED", layer=Layers.wg)).rotate(90)
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_turned", (2000.0, 6000.0), Layers.wg), "TURNED", layer=Layers.wg
+            )
+        ).rotate(90)
         top = gf.Component("ASML_TEST_TURNED_TOP")
         top.add_ref(pattern)
 
@@ -134,9 +157,13 @@ class TestReticle:
 
     def test_array_is_not_silently_dropped(self, tmp_path):
         pattern = gf.Component("ASML_TEST_ARRAY")
-        pattern.add_ref(Reticle.metadata(device("asml_arrayed", (2000.0, 2000.0), Layers.wg),
-                                         "ARRAYED", layer=Layers.wg),
-                        columns=3, column_pitch=5000)
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_arrayed", (2000.0, 2000.0), Layers.wg), "ARRAYED", layer=Layers.wg
+            ),
+            columns=3,
+            column_pitch=5000,
+        )
         top = gf.Component("ASML_TEST_ARRAY_TOP")
         top.add_ref(pattern)
 
@@ -146,8 +173,11 @@ class TestReticle:
     def test_pattern_cell_transform_is_carried(self, tmp_path):
         """A plate not placed at the origin still reports shifts about the reticle center."""
         pattern = gf.Component("ASML_TEST_MOVED")
-        pattern.add_ref(Reticle.metadata(device("asml_moved", (2000.0, 2000.0), Layers.wg),
-                                         "MOVED", layer=Layers.wg)).move((1000, 2000))
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_moved", (2000.0, 2000.0), Layers.wg), "MOVED", layer=Layers.wg
+            )
+        ).move((1000, 2000))
         top = gf.Component("ASML_TEST_MOVED_TOP")
         top.add_ref(pattern).move((5000, -3000))
 
@@ -155,12 +185,16 @@ class TestReticle:
         assert read["MOVED"].shift == (6000.0, -1000.0)
 
     def test_metadata_layers(self, subtests):
-        """The name carries the layer the caller wrote first, whatever the spelling."""
+        """The name carries the first layer written; the patch layers keep their labels."""
+
         def dev(tag):
             c = gf.Component(f"asml_layers_{tag}")
             for i, lay in enumerate((Layers.wg, Layers.label)):
-                c.add_ref(gf.components.rectangle(size=(2000.0, 1000.0 + 500 * i),
-                                                  centered=True, layer=lay))
+                c.add_ref(
+                    gf.components.rectangle(
+                        size=(2000.0, 1000.0 + 500 * i), centered=True, layer=lay
+                    )
+                )
             return c
 
         with subtests.test("a list keeps the order it was written in"):
@@ -180,8 +214,24 @@ class TestReticle:
             with pytest.warns(UserWarning, match="decided by hash"):
                 Reticle.metadata(dev("set"), "SET", layer={Layers.wg, Layers.label})
 
+        with subtests.test("labels on the patch layer's text purposes survive"):
+            labeled = dev("labeled")
+            for purpose in (1, 2):
+                labeled.add_label(
+                    text=f"__qr__\ncarry\nn={purpose}",
+                    position=(567.25, -278.5),
+                    layer=(Layers.wg.layer, purpose),
+                )
+            carried = Reticle.metadata(labeled, "CARRIED", layer=Layers.wg)
+            for purpose in (1, 2):
+                assert [
+                    (t.string, t.x, t.y)
+                    for t in carried.get_labels(layer=(Layers.wg.layer, purpose))
+                ] == [(f"__qr__\ncarry\nn={purpose}", 567.25, -278.5)]
+
     def test_margin_widens_the_declared_image(self, subtests):
         """The declared image stands off the drawn one, so a blade landing short still clears it."""
+
         def dev(tag):
             return device(f"asml_pad_{tag}", (2000.0, 3000.0), Layers.wg)
 
@@ -191,7 +241,9 @@ class TestReticle:
 
         with subtests.test("and drawn, so the plate carries the room it needs"):
             box = wide.dbbox()
-            assert (box.width(), box.height()) == pytest.approx((2000 + 2 * MARGIN, 3000 + 2 * MARGIN))
+            assert (box.width(), box.height()) == pytest.approx(
+                (2000 + 2 * MARGIN, 3000 + 2 * MARGIN)
+            )
 
         with subtests.test("one figure per axis where the blades need different margins"):
             sided = Reticle.metadata(dev("sided"), "Q", margin=(50.0, 0.0))
@@ -202,8 +254,9 @@ class TestReticle:
             assert "__width=1600__height=3100" in tight.name
 
         with subtests.test("and margin=0 declares the geometry itself"):
-            assert "__width=2000__height=3000" in Reticle.metadata(dev("bare"), "S",
-                                                                  margin=0.0).name
+            assert (
+                "__width=2000__height=3000" in Reticle.metadata(dev("bare"), "S", margin=0.0).name
+            )
 
         with subtests.test("the grid warning reads the geometry, not the margin"):
             with warnings.catch_warnings():
@@ -220,7 +273,7 @@ class TestReticle:
         cropped = Reticle.metadata(wide, "WIDE")
 
         with subtests.test("the declared image stops at the field"):
-            assert f"__width={int(FIELD_SHAPE[0])}__height={int(2000 + 2 * MARGIN)}" in                 cropped.name
+            assert f"__width={int(FIELD_SHAPE[0])}__height={int(2000 + 2 * MARGIN)}" in cropped.name
 
         with subtests.test("and stays centered, so the patch stamps where it always did"):
             box = cropped.dbbox()
@@ -234,8 +287,9 @@ class TestReticle:
     def test_off_center_geometry_spends_its_margin(self, subtests):
         """The field is centered on the cell, so geometry drawn off center loses one side."""
         skewed = gf.Component("asml_skewed")
-        skewed.add_ref(gf.components.rectangle(size=(2000.0, 2000.0), centered=True,
-                                               layer=Layers.wg)).move((MARGIN, 0.0))
+        skewed.add_ref(
+            gf.components.rectangle(size=(2000.0, 2000.0), centered=True, layer=Layers.wg)
+        ).move((MARGIN, 0.0))
 
         with subtests.test("a whole margin spent on one side is called out"):
             with pytest.warns(UserWarning, match="off the center"):
@@ -250,8 +304,9 @@ class TestReticle:
         """Both take the geometry first, so a filename there is the arguments in the wrong order."""
         with subtests.test("write_gds says which argument is the component"):
             with pytest.raises(TypeError, match="takes the component to draw first"):
-                Reticle.write_gds(str(tmp_path / "slid.gds"), device("asml_slid", (10.0, 10.0),
-                                                                    Layers.wg))
+                Reticle.write_gds(
+                    str(tmp_path / "slid.gds"), device("asml_slid", (10.0, 10.0), Layers.wg)
+                )
 
         with subtests.test("metadata says the same"):
             with pytest.raises(TypeError, match="takes the component to wrap first"):
@@ -262,8 +317,11 @@ class TestReticle:
         from klayout import db
 
         pattern = gf.Component("ASML_TEST_SHOP")
-        pattern.add_ref(Reticle.metadata(device("asml_shop", (2000.0, 2000.0), Layers.wg),
-                                         "SHOP", layer=Layers.wg))
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_shop", (2000.0, 2000.0), Layers.wg), "SHOP", layer=Layers.wg
+            )
+        )
         pattern.add_label("keep out", position=(0.0, 0.0), layer=Layers.wg)
 
         filename = tmp_path / "shop.gds"
@@ -283,14 +341,26 @@ class TestReticle:
             assert (box.width(), box.height()) == pytest.approx((4 * 2000.0, 4 * 2000.0))
 
         with subtests.test("and nothing anywhere is left to annotate the plate"):
-            assert not [text for cell in layout.each_cell() for index in layout.layer_indexes()
-                        for text in cell.shapes(index).each(db.Shapes.STexts)]
+            assert not [
+                text
+                for cell in layout.each_cell()
+                for index in layout.layer_indexes()
+                for text in cell.shapes(index).each(db.Shapes.STexts)
+            ]
 
     def test_rotate_says_it_cannot_be_stepped(self, tmp_path):
         """A turned plate moves the fiducials, not the patches, so its shifts do not step."""
         pattern = gf.Component("ASML_TEST_TURNPLATE")
-        pattern.add_ref(Reticle.metadata(device("asml_turnplate", (2000.0, 2000.0), Layers.wg),
-                                         "TURNED", layer=Layers.wg))
+        pattern.add_ref(
+            Reticle.metadata(
+                device("asml_turnplate", (2000.0, 2000.0), Layers.wg), "TURNED", layer=Layers.wg
+            )
+        )
         with pytest.warns(UserWarning, match="quarter turn out"):
-            Reticle.write_gds(pattern, str(tmp_path / "turned.gds"), name="turned",
-                              rotate=True, top="ASML_TURNPLATE_TOP")
+            Reticle.write_gds(
+                pattern,
+                str(tmp_path / "turned.gds"),
+                name="turned",
+                rotate=True,
+                top="ASML_TURNPLATE_TOP",
+            )

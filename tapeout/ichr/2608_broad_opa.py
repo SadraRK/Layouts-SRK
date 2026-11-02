@@ -1,37 +1,27 @@
-import sys, os
+import os
+import sys
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from functools import partial
-import numpy as np
 
-import tqdm
 import gdsfactory as gf
+import numpy as np
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
-from layout.core.routing import connect, bend_circular
-from layout.core.logos import get_mj, get_alp
 from layout.core.ports import Port
+from layout.core.routing import connect
 from layout.core.text import text
-
-
-from layout.pdk import load_component
-from layout.resonators.racetracks import racetrack
-from layout.coupling.testing import connect_grating_couplers
-from layout.devices.couplers import directional_coupler_straight, directional_coupler_rotated
-from layout.devices.interferometers import mzi
-from layout.devices.coiled import coiled
-from layout.nonlinear.ppln import ppln_electrode
-from layout.devices.interferometers import mzi, unbalance_fsr
 from layout.coupling.tapered import (
     tapered_fiber_3d,
     tapered_fiber_coupler,
     tapered_fiber_device,
     tapered_fiber_linear,
 )
-
+from layout.devices.interferometers import mzi, unbalance_fsr
+from layout.nonlinear.ppln import ppln_electrode
+from layout.pdk import load_component
 
 ### Setup and fiducials
 
@@ -70,7 +60,7 @@ for y, h in zip([-8e3, 2.5e3], [4e3, 13e3]):
     # Dice
     fin.add_ref(
         calipermarker_array(
-            (20e3, h+1e3),
+            (20e3, h + 1e3),
             layer1=Layers.wg,
             layer2=None,
             arm_length=100,
@@ -80,27 +70,22 @@ for y, h in zip([-8e3, 2.5e3], [4e3, 13e3]):
     # Align
     fin.add_ref(
         calipermarker_array(
-            (20e3-4e3, h-1e3),
+            (20e3 - 4e3, h - 1e3),
             layer1=Layers.wg,
             layer2=None,
             arm_length=75,
         )
     ).move((0, y))
 
+
 @gf.cell
 def wg_ec(width=1.6, length=18e3, ec_width=3, ec_length=1e3, ec_taper=500):
     c = gf.Component()
 
     for i in range(2):
-        p = Port(
-            name=f"o{i+1}",
-            center=(0,0),
-            orientation=180*i,
-            width=width,
-            layer=Layers.wg
-        )
+        p = Port(name=f"o{i + 1}", center=(0, 0), orientation=180 * i, width=width, layer=Layers.wg)
 
-        p = p.extend(length/2, add_to_component=c)
+        p = p.extend(length / 2, add_to_component=c)
         p = p.extend(ec_taper, new_width=ec_width, add_to_component=c)
         p = p.extend(ec_length, add_to_component=c)
 
@@ -109,42 +94,43 @@ def wg_ec(width=1.6, length=18e3, ec_width=3, ec_length=1e3, ec_taper=500):
 
 # Test electrodes
 for j, L in enumerate([2e3, 10e3, 16e3]):
-    y0 = 0.
+    y0 = 0.0
     x0 = [-8e3, -2e3, -8e3][j]
     if j == 2:
-        y0 = 300.
-    for i, y in enumerate(-6400 + 600*np.arange(4)):
-        p = 3.5 + i*.5
+        y0 = 300.0
+    for i, y in enumerate(-6400 + 600 * np.arange(4)):
+        p = 3.5 + i * 0.5
 
-        fin.add_ref(ppln_electrode(
-            period=None,
-            range_x=L,
-            name=f"test_{3*i + j}",
-            label_text=dict(
-                name=f"test_{3*i + j}",
-                period=p,
+        fin.add_ref(
+            ppln_electrode(
+                period=None,
+                range_x=L,
+                name=f"test_{3 * i + j}",
+                label_text=dict(
+                    name=f"test_{3 * i + j}",
+                    period=p,
+                ),
             )
-        )).move(
-            (x0, y0+y)
-        )
+        ).move((x0, y0 + y))
 
 
 # Adaptive region boxes
 LL = [16e3, 10e3, 2e3]
-y0 = 10e3-2e3
+y0 = 10e3 - 2e3
 y = y0
 
 for i in range(5):
-
     for j in range(3):
         L = LL[j]
         x0 = -8e3
-        x = x0 + L/2
+        x = x0 + L / 2
 
         for k in range(4):
             y -= 300
             if i != 3 or j == 0:
-                fin.add_ref(gf.components.rectangle(size=(L, 300), centered=True, layer=(0, 0))).move((x, y))
+                fin.add_ref(
+                    gf.components.rectangle(size=(L, 300), centered=True, layer=(0, 0))
+                ).move((x, y))
 
 
 # Broadband OPA
@@ -155,6 +141,7 @@ widths = [1.7, 1.8, 1.9, 2.0]
 
 # YY2 = np.array([0, 3600, 7200, 8400]) - 1300
 
+
 def make_text(label, y):
     t = text(
         text=label,
@@ -162,13 +149,14 @@ def make_text(label, y):
         layer=Layers.label,
         justify="center",
     )
-    fin.add_ref(t).move((-8.25e3, y-50))
-    fin.add_ref(t).move((8.25e3, y-50))
+    fin.add_ref(t).move((-8.25e3, y - 50))
+    fin.add_ref(t).move((8.25e3, y - 50))
+
 
 for j in range(4):
     L = LL[0]
     x0 = -8e3
-    x = x0 + L/2
+    x = x0 + L / 2
 
     y = y0 - (j) * 3600
 
@@ -178,7 +166,7 @@ for j in range(4):
         opa = dict(
             width=widths[j],
             cladding="Air",
-            etch=.4,
+            etch=0.4,
             lambda1=lambdas[k],
         )
 
@@ -218,9 +206,9 @@ cases = [
 for j in range(3):
     L = LL[2]
     x0 = -8e3
-    x = x0 + L/2
+    x = x0 + L / 2
 
-    y = y0 - (j+1) * 3600 + 1200
+    y = y0 - (j + 1) * 3600 + 1200
 
     for k in range(4):
         y -= 300
@@ -230,8 +218,8 @@ for j in range(3):
         opo = dict(
             width=case_[2],
             cladding="Air",
-            etch=.4,
-            lambda1=case_[0]+30*(k-1),
+            etch=0.4,
+            lambda1=case_[0] + 30 * (k - 1),
             lambda2=case_[1],
         )
 
@@ -250,12 +238,12 @@ y = y0 - 4 * 3600
 lambdas = [1520, 1550, 1580, 1610]
 
 tapers = {
-    "100:NIR:NL" : partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"),
-    "100:VIS:NL" : partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE.json"),
-    "250:NIR:NL" : partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE.json"),
-    "100:NIR:L" : partial(tapered_fiber_linear, width1=.98, width2=.2, length=45, taper_length=10),
-    "100:VIS:L" : partial(tapered_fiber_linear, width1=.5, width2=.2, length=70),
-    "250:NIR:L" : partial(tapered_fiber_linear, width1=.68, width2=.2, length=65, taper_length=40),
+    "100:NIR:NL": partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE"),
+    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE"),
+    "250:NIR:NL": partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE"),
+    "100:NIR:L": partial(tapered_fiber_linear, width1=0.98, width2=0.2, length=45, taper_length=10),
+    "100:VIS:L": partial(tapered_fiber_linear, width1=0.5, width2=0.2, length=70),
+    "250:NIR:L": partial(tapered_fiber_linear, width1=0.68, width2=0.2, length=65, taper_length=40),
 }
 couplers = {
     key: partial(
@@ -272,15 +260,15 @@ couplers = {
 for j in range(3):
     L = LL[j]
     x0 = -8e3
-    x = x0 + L/2
+    x = x0 + L / 2
 
     for k in range(4):
         y -= 300
 
         tapered = dict(
-            width=2,    # I think loss matters more than sqz gain, so keeping larger.
+            width=2,  # I think loss matters more than sqz gain, so keeping larger.
             cladding="SiO2",
-            etch=.4,
+            etch=0.4,
             lambda1=lambdas[k],
         )
 
@@ -300,42 +288,43 @@ for j in range(3):
             tapered_fiber_device(
                 tapered_fiber_spec2=partial(
                     couplers["250:NIR:NL"],
-                    label2=f"{lambdas[k]}:{L/1e3:.0f}",
+                    label2=f"{lambdas[k]}:{L / 1e3:.0f}",
                 ),
                 chip_length=20e3,
                 tapered_fiber_angle=7,
             )
         ).rotate(180).move((0, y))
-        make_text(f"sqz_{j}_{k}\nwl={lambdas[k]}\nw={2}umnm\nl={int(L//1e3)}mm", y)
-
+        make_text(f"sqz_{j}_{k}\nwl={lambdas[k]}\nw={2}umnm\nl={int(L // 1e3)}mm", y)
 
 
 try:
-    y = -12e3
-    x = 1000
     horz = gf.import_gds(os.path.join(GDS, "2608_yfa_duv_horz.gds"))
     loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
+except RuntimeError:
+    print("Could not find grating gdses. Continuing without it.")
+else:
+    y = -12e3
+    x = 1000
     loss2 = loss.copy()
     loss2.flatten()
     # loss2.remap_layers({Layers.label: Layers.wg})
     loss2.remap_layers({Layers.wg: Layers.label})
-    fin.add_ref(horz).move((x+1e3, y))
-    fin.add_ref(loss).move((x-4e3, y))
-    fin.add_ref(loss2).move((x-6e3, y))
+    fin.add_ref(horz).move((x + 1e3, y))
+    fin.add_ref(loss).move((x - 4e3, y))
+    fin.add_ref(loss2).move((x - 6e3, y))
 
-    y = 10e3-500
-    fin.add_ref(horz).move((x+1e3, y))
-    fin.add_ref(loss).move((x-4e3, y))
-    fin.add_ref(loss2).move((x-6e3, y))
-except:
-    print("Could not find grating gdses. Continuing without it.")
+    y = 10e3 - 500
+    fin.add_ref(horz).move((x + 1e3, y))
+    fin.add_ref(loss).move((x - 4e3, y))
+    fin.add_ref(loss2).move((x - 6e3, y))
 
 
 # OPOs
-from layout.resonators.opos import opo, mux_rep
+from layout.resonators.opos import mux_rep, opo
 
 L_unbalance_um = unbalance_fsr(0.02, 1.3)
 x0 = -7e3
+
 
 def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
     # p = port.copy(width=1.6)
@@ -344,7 +333,9 @@ def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
         port_ = port.extend(100).translated((0, dy))
 
         connect(
-            port_.flipped(), port, method="circular",
+            port_.flipped(),
+            port,
+            method="circular",
             add_to_component=add_to_component,
             routing_width=routing_width,
         )
@@ -357,10 +348,12 @@ def make_ec(port, add_to_component, dy=0, chip_edge=10e3, routing_width=0.8):
         distance = (chip_edge - 1e3) + port.center[0]
     else:
         raise ValueError("Port orientation must be 0 or 180 for edge coupler.")
-    p = port.extend(distance) #, new_width=1)
+    p = port.extend(distance)  # , new_width=1)
 
     connect(
-        p.flipped(), port, method="ata",
+        p.flipped(),
+        port,
+        method="ata",
         add_to_component=add_to_component,
         routing_width=routing_width,
     )
@@ -379,29 +372,29 @@ cases = [
     {
         "lambda1": 1310,
         "lambda2": 1829,
-        "pump" : 780,
+        "pump": 780,
         "width": 1.6,
-        "radius" : 10,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc" : "dc_1300nm_magic_f460_TE.json",
-        "mux" : "mux_780+1300nm_f600_TE.json",
+        "radius": 10,  # shooting for .1 dB / turn signal, 1 dB / turn idler
+        "dc": "dc_1300nm_magic_f460_TE",
+        "mux": "mux_780+1300nm_f600_TE",
     },
     {
         "lambda1": 1550,
         "lambda2": 1550,
-        "pump" : 780,
+        "pump": 780,
         "width": 1.6,
-        "radius" : 20,  # Don't suppress modes.
-        "dc" : "dc_1550nm_magic_f533_TE.json",
-        "mux" : "mux_780+1550nm_f600_TE.json",
+        "radius": 20,  # Don't suppress modes.
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_780+1550nm_f600_TE",
     },
     {
         "lambda1": 1550,
         "lambda2": 2036,
-        "pump" : 880,
+        "pump": 880,
         "width": 1.0,
-        "radius" : 12,  # shooting for .1 dB / turn signal, 1 dB / turn idler
-        "dc" : "dc_1550nm_magic_f533_TE.json",
-        "mux" : "mux_980+1550nm_f600_TE.json",
+        "radius": 12,  # shooting for .1 dB / turn signal, 1 dB / turn idler
+        "dc": "dc_1550nm_magic_f533_TE",
+        "mux": "mux_980+1550nm_f600_TE",
     },
 ]
 
@@ -414,24 +407,24 @@ for i in range(3):
     mux_spec = partial(
         # directional_coupler_rotated,
         # coupler_spec=partial(
-            load_component,
-            "ln600/etch400/cladAir/",
-            case["mux"],
-            bias_width=0,
+        load_component,
+        "ln600/etch400/cladAir/",
+        case["mux"],
+        bias_width=0,
         # )
     )
     dc_spec = partial(
         # directional_coupler_rotated,
         # coupler_spec=partial(
-            load_component,
-            "ln600/etch400/cladAir/",
-            case["dc"],
-            bias_width=0,
+        load_component,
+        "ln600/etch400/cladAir/",
+        case["dc"],
+        bias_width=0,
         # )
     )
 
-    mux = fin.add_ref(mux_spec()).move((x0, y-200))
-    dc = fin.add_ref(dc_spec()).move((x0, y-250))
+    mux = fin.add_ref(mux_spec()).move((x0, y - 200))
+    dc = fin.add_ref(dc_spec()).move((x0, y - 250))
 
     # DY = [0, 10, 0, 10]
     ports = ["o1", "o2", "o3", "o4"]
@@ -449,43 +442,47 @@ for i in range(3):
     for j in range(4):
         y -= 300
 
-        dev = fin.add_ref(
-            opo(
-                mux_wg_spec=partial(
-                    mux_rep,
-                    mux_spec=mux_spec,
-                    length=2e3,
-                    width=case["width"],
-                ),
-                coupler_spec=partial(
-                    mzi,
-                    coupler_spec=dc_spec,
-                    arrangement="horizontal-1arm",
-                    unbalance_length=L_unbalance_um,
-                ),
-                radius=case["radius"],
+        dev = (
+            fin.add_ref(
+                opo(
+                    mux_wg_spec=partial(
+                        mux_rep,
+                        mux_spec=mux_spec,
+                        length=2e3,
+                        width=case["width"],
+                    ),
+                    coupler_spec=partial(
+                        mzi,
+                        coupler_spec=dc_spec,
+                        arrangement="horizontal-1arm",
+                        unbalance_length=L_unbalance_um,
+                    ),
+                    radius=case["radius"],
+                )
             )
-        ).rotate(180).move((x0, y))
+            .rotate(180)
+            .move((x0, y))
+        )
 
         for p in dev.ports:
             make_ec(p, add_to_component=fin)
 
-        make_text(f"opo_{j}_{i}\nwl={case['lambda1']+30*(j-1)}nm\npump={case['pump']}nm\nw={case['width']}um\nl={2}mm", y-50)
-
+        make_text(
+            f"opo_{j}_{i}\nwl={case['lambda1'] + 30 * (j - 1)}nm\npump={case['pump']}nm\nw={case['width']}um\nl={2}mm",
+            y - 50,
+        )
 
 
 # print(unbalance_fsr(0.05, 1.3))
 print(unbalance_fsr(0.01, 1.3))
 
 
-
 try:
     footprint = gf.import_gds(os.path.join(GDS, "20260809_broadband_SHG.gds"))
-    fin.add_ref(footprint)
-except:
+except RuntimeError:
     print("Could not find footprint gds/20260809_broadband_SHG.gds. Continuing without it.")
-
-
+else:
+    fin.add_ref(footprint)
 
 
 fin.write_gds(os.path.join(GDS, f"{name}.gds"))

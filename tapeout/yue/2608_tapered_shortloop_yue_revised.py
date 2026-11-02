@@ -10,9 +10,9 @@ markers, taper-end ticks, and labels only. No Boolean merge is applied.
 
 import os
 import sys
-from math import cos, radians, sin
 from functools import partial
 from itertools import product
+from math import cos, radians, sin
 from pathlib import Path
 
 import gdsfactory as gf
@@ -33,18 +33,15 @@ from tapeout.yue.tapered_local import (
 )
 from tapeout.yue.tether_variants import TETHER_FACTORIES
 
-
-NEGATIVE_RESIST_LAYER = Layers.wg       # GDS 10/0: negative-resist fine mask
-MARKER_LAYER = Layers.wg_doubleetch     # GDS 11/0: markers, ticks, and labels
+NEGATIVE_RESIST_LAYER = Layers.wg  # GDS 10/0: negative-resist fine mask
+MARKER_LAYER = Layers.wg_doubleetch  # GDS 11/0: markers, ticks, and labels
 POSITIVE_RESIST_LAYER = Layers.grating  # GDS 12/0: positive-resist open mask
 
 # Use the editable parametric generator. Set True only when an exact, read-only
 # copy of REFERENCE_CAD_GDS is needed; that mode bypasses all parameters below.
 RESTORE_REFERENCE_CAD = False
 REFERENCE_CAD_GDS = (
-    REPOSITORY_ROOT
-    / "gds"
-    / "2608_tapered_shortloop_yue_revised_nested_2um_3um_5um.gds"
+    REPOSITORY_ROOT / "gds" / "2608_tapered_shortloop_yue_revised_nested_2um_3um_5um.gds"
 )
 POSITIVE_WINDOW_MARGIN = 5.0
 # Exact Layer-12 window endpoint measured beyond the physical taper end.
@@ -128,10 +125,7 @@ def make_tapered_coupler(
 ):
     """Return a coupler whose narrow taper end matches its tether."""
     if not 0 < tether_connection_width < S_BEND_WIDTH:
-        raise ValueError(
-            "tether_connection_width must be positive and narrower than "
-            "S_BEND_WIDTH"
-        )
+        raise ValueError("tether_connection_width must be positive and narrower than S_BEND_WIDTH")
 
     taper_spec = partial(
         tapered_fiber_linear,
@@ -189,10 +183,7 @@ def add_positive_window(
     if margin <= 0:
         raise ValueError("POSITIVE_WINDOW_MARGIN must be positive")
     if end_extension < margin:
-        raise ValueError(
-            "POSITIVE_WINDOW_END_EXTENSION must be at least "
-            "POSITIVE_WINDOW_MARGIN"
-        )
+        raise ValueError("POSITIVE_WINDOW_END_EXTENSION must be at least POSITIVE_WINDOW_MARGIN")
 
     negative_layer = tuple(NEGATIVE_RESIST_LAYER)
     positive_layer = tuple(POSITIVE_RESIST_LAYER)
@@ -250,9 +241,7 @@ def build_layout() -> gf.Component:
     """Build all tether-width and tether-shape combinations."""
     if RESTORE_REFERENCE_CAD:
         if not REFERENCE_CAD_GDS.is_file():
-            raise FileNotFoundError(
-                f"Reference GDS not found: {REFERENCE_CAD_GDS}"
-            )
+            raise FileNotFoundError(f"Reference GDS not found: {REFERENCE_CAD_GDS}")
         gf.gpdk.PDK.activate()
         return gf.import_gds(
             REFERENCE_CAD_GDS,
@@ -264,19 +253,13 @@ def build_layout() -> gf.Component:
 
     gf.gpdk.PDK.activate()
     fin = gf.Component(top_cell_name)
-    sweep_parameters = tuple(
-        product(TETHER_CONNECTION_WIDTHS, TETHER_VARIANTS, TAPER_LENGTHS)
-    )
+    sweep_parameters = tuple(product(TETHER_CONNECTION_WIDTHS, TETHER_VARIANTS, TAPER_LENGTHS))
     device_count = len(sweep_parameters)
     chip_height = max(10e3, (device_count - 1) * DEVICE_Y_PITCH + 1000)
     chip_shape = (5e3, chip_height)
 
-    fin.add_ref(
-        gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0))
-    )
-    fin.add_ref(
-        rectangular_surround_slot()
-    )
+    fin.add_ref(gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0)))
+    fin.add_ref(rectangular_surround_slot())
 
     for marker_chip_shape, arm_length in (
         ((chip_shape[0], chip_shape[1] - 2500), 50),
@@ -292,8 +275,7 @@ def build_layout() -> gf.Component:
         )
 
     y_positions = tuple(
-        (index - (device_count - 1) / 2) * DEVICE_Y_PITCH
-        for index in range(device_count)
+        (index - (device_count - 1) / 2) * DEVICE_Y_PITCH for index in range(device_count)
     )
 
     for y_position, (connection_width, tether_variant, taper_length) in zip(
@@ -333,15 +315,11 @@ def build_layout() -> gf.Component:
             extra_rectangle_layer=POSITIVE_RESIST_LAYER,
             extra_rectangle_fill_layer=Layers.ring,
             extra_rectangle_margin=0.0,
-            extra_rectangle_surround_slot_width=(
-                SUPPORT_SURROUND_SLOT_WIDTH
-            ),
+            extra_rectangle_surround_slot_width=(SUPPORT_SURROUND_SLOT_WIDTH),
             tether_spec=tether_spec,
         )
         window_source = tapered_fiber_inout(**common_device_kwargs)
-        fin.add_ref(
-            add_positive_window(device, window_source)
-        ).move((0, y_position))
+        fin.add_ref(add_positive_window(device, window_source)).move((0, y_position))
 
     fin.info["device_count"] = device_count
     fin.info["tether_connection_widths"] = list(TETHER_CONNECTION_WIDTHS)
@@ -362,9 +340,7 @@ def build_layout() -> gf.Component:
     fin.info["negative_resist_layer"] = tuple(NEGATIVE_RESIST_LAYER)
     fin.info["positive_resist_layer"] = tuple(POSITIVE_RESIST_LAYER)
     fin.info["positive_window_margin"] = POSITIVE_WINDOW_MARGIN
-    fin.info["positive_window_end_extension"] = (
-        POSITIVE_WINDOW_END_EXTENSION
-    )
+    fin.info["positive_window_end_extension"] = POSITIVE_WINDOW_END_EXTENSION
     fin.info["marker_layer"] = tuple(MARKER_LAYER)
     fin.info["tether_pad_scale"] = TETHER_PAD_SCALE
     fin.info["support_rectangle_size"] = list(SUPPORT_RECTANGLE_SIZE)
@@ -372,19 +348,11 @@ def build_layout() -> gf.Component:
     fin.info["layer13_support_rectangles_only"] = True
     fin.info["layer12_channel_angle"] = LAYER12_CHANNEL_ANGLE
     fin.info["layer14_channel_angle"] = LAYER14_CHANNEL_ANGLE
-    fin.info["layer12_channel_start_width"] = (
-        LAYER12_CHANNEL_START_WIDTH
-    )
-    fin.info["layer14_channel_start_width"] = (
-        LAYER14_CHANNEL_START_WIDTH
-    )
-    fin.info["layer14_channel_start_offset"] = (
-        LAYER14_CHANNEL_START_OFFSET
-    )
+    fin.info["layer12_channel_start_width"] = LAYER12_CHANNEL_START_WIDTH
+    fin.info["layer14_channel_start_width"] = LAYER14_CHANNEL_START_WIDTH
+    fin.info["layer14_channel_start_offset"] = LAYER14_CHANNEL_START_OFFSET
     fin.info["layer14_channel_length"] = LAYER14_CHANNEL_LENGTH
-    fin.info["layer12_channel_start_offset"] = (
-        LAYER12_CHANNEL_START_OFFSET
-    )
+    fin.info["layer12_channel_start_offset"] = LAYER12_CHANNEL_START_OFFSET
     fin.info["positive_channel_length"] = POSITIVE_CHANNEL_LENGTH
     fin.info["tether_rectangle_slot"] = False
     return fin

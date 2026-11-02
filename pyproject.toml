@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "layout"
-version = "0.0.1"
+version = "0.0.2"
 description = "Photonic GDS layout library, built on gdsfactory."
 requires-python = ">=3.11"
 dependencies = [
@@ -15,21 +15,18 @@ dependencies = [
     "scipy",
     "shapely",
     "tqdm",
-    "h5py",
-    "slmsuite",
     "matplotlib",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-subtests"]
+test = ["pytest", "pytest-subtests", "opencv-python", "ruff==0.17.*"]
 
 [tool.setuptools.packages.find]
 include = ["layout*"]
 
 [tool.setuptools.package-data]
-# Committed PDK data (tech.json, frozen component specs, pp element copies); technologies nest,
-# so a stack sits up to three levels below the package. The .h5 originals are not in the
-# repository, so the .json copies are what ships -- see layout/pdk/README.md.
+# Committed PDK data (tech.json and the element .json files); technologies nest, so a stack
+# sits up to three levels below the package -- see layout/pdk/README.md.
 "layout.pdk" = ["README.md", "**/*.json"]
 "layout.core.asml" = ["*.gds"]
 "layout.core.logos" = ["*.gds"]
@@ -37,3 +34,55 @@ include = ["layout*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: full angle/strategy sweeps; deselect with -m 'not slow'"]
+
+[tool.ruff]
+required-version = "==0.17.*"
+line-length = 100
+extend-exclude = ["docs", "*_old.py"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "C4",       # comprehensions
+    "SIM",      # simplify
+    "PIE",      # misc lints
+    "PERF",     # perflint
+    "NPY",      # numpy
+    "RUF",      # ruff-specific
+    "D",        # pydocstyle (numpy convention)
+    "G",        # logging format
+    "PGH",      # pygrep-hooks
+    "PLE",      # pylint errors
+    "RSE",      # raise
+    "BLE",      # blind except
+    "PT006", "PT007", "PT011",  # pytest parametrize style, `raises` needs `match=`
+]
+ignore = [
+    "E501",    # line length: the formatter handles code; docstrings and URLs may exceed
+    "E741",    # ambiguous names (l, I, O) are standard in optics math
+    "B008",    # function calls in defaults (np.array(...)) are fine
+    "B028",    # warnings.warn without stacklevel
+    "B905",    # zip without strict=
+    "SIM105",  # try/except/pass is clearer than contextlib.suppress
+    "SIM108",  # ternaries hurt readability in math
+    "SIM117",  # nested with-statements read better around hardware
+    "PERF203", # try/except in loops is unavoidable around hardware I/O
+    "NPY002",  # legacy np.random keeps np.random.seed() reproducibility for users
+    "D1",      # missing docstrings
+    "D200",    # one-line docstring on one line
+    "D205",    # blank line after summary
+    "D401",    # imperative mood
+]
+# `a + [b]` -> `[*a, b]` changes meaning when `a` is an ndarray.
+unfixable = ["RUF005"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403"]                # re-exports and star-imports
+"tests/**/*.py" = ["D", "SIM", "F403", "F405"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"

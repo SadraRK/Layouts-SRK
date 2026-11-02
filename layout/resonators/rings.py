@@ -14,6 +14,7 @@ def ring_point(
     gap: float = 0.7,
     bus_width: float = 0.8,
     bus_length: float = 150,
+    bus_x_offset: float = 0,
     metal: float = 0,
     metal_angle: float = 360,
     metal_width: float = 0.5,
@@ -33,6 +34,10 @@ def ring_point(
     bus_length : float
         Length of the bus straight, in microns; also the pathlength stamped on
         ``o1``/``o2``.
+    bus_x_offset : float
+        Shift of the bus in x after it is placed, in microns, so that a guide routed back to
+        its ports lands at ``gap`` from the ring instead of the bus itself; the bus then sits
+        ``gap - bus_x_offset`` away, published as ``info["bus_separation"]``.
     metal : float
         Electrode over the ring, in microns: a positive value draws a single track of
         that width centered on the guide, a negative one a pair of ``metal_width``
@@ -51,51 +56,68 @@ def ring_point(
     """
     c = gf.Component()
 
-    c.add_ref(gf.components.ring(
-        radius=radius,
-        width=width,
-        angle_resolution=.25,
-        layer=Layers.wg,
-    ))
+    c.add_ref(
+        gf.components.ring(
+            radius=radius,
+            width=width,
+            angle_resolution=0.25,
+            layer=Layers.wg,
+        )
+    )
 
     if metal != 0:
         if metal > 0:
-            c.add_ref_off_grid(gf.components.ring(
-                radius=radius,
-                width=metal,
-                angle_resolution=1,
-                angle=metal_angle,
-                layer=Layers.metal1,
-            )).rotate(-metal_angle/2.)
+            c.add_ref_off_grid(
+                gf.components.ring(
+                    radius=radius,
+                    width=metal,
+                    angle_resolution=1,
+                    angle=metal_angle,
+                    layer=Layers.metal1,
+                )
+            ).rotate(-metal_angle / 2.0)
         else:
-            c.add_ref_off_grid(gf.components.ring(
-                radius=radius+(metal-metal_width)/2,
-                width=metal_width,
-                angle_resolution=1,
-                angle=metal_angle,
-                layer=Layers.metal1,
-            )).rotate(-metal_angle/2.)
-            c.add_ref_off_grid(gf.components.ring(
-                radius=radius-(metal-metal_width)/2,
-                width=metal_width,
-                angle_resolution=1,
-                angle=metal_angle,
-                layer=Layers.metal1,
-            )).rotate(-metal_angle/2.)
+            c.add_ref_off_grid(
+                gf.components.ring(
+                    radius=radius + (metal - metal_width) / 2,
+                    width=metal_width,
+                    angle_resolution=1,
+                    angle=metal_angle,
+                    layer=Layers.metal1,
+                )
+            ).rotate(-metal_angle / 2.0)
+            c.add_ref_off_grid(
+                gf.components.ring(
+                    radius=radius - (metal - metal_width) / 2,
+                    width=metal_width,
+                    angle_resolution=1,
+                    angle=metal_angle,
+                    layer=Layers.metal1,
+                )
+            ).rotate(-metal_angle / 2.0)
 
         # The electrode arc lands off the 90 deg grid; flatten realizes it as polygons.
         c.flatten()
 
-
-    cs = gf.CrossSection(sections=[
-        gf.Section(width=bus_width, offset=0, layer=Layers.wg),
-    ])
+    cs = gf.CrossSection(
+        sections=[
+            gf.Section(width=bus_width, offset=0, layer=Layers.wg),
+        ]
+    )
 
     bus = c.add_ref(gf.components.straight(length=bus_length, width=bus_width, cross_section=cs))
-    bus.move((-bus_length/2, (radius + gap + (bus_width + width)/2))).rotate(90)
+    bus.move((-bus_length / 2, (radius + gap + (bus_width + width) / 2))).rotate(90)
+    bus.movex(bus_x_offset)
+    c.info["bus_separation"] = float(gap - bus_x_offset)
 
     for i, y in enumerate([bus.ymax, bus.ymin]):
-        port = c.add_port(name=f"o{i+1}", center=(bus.center[0], y), width=bus_width, orientation=-90*(i*2-1), layer=Layers.wg)
+        port = c.add_port(
+            name=f"o{i + 1}",
+            center=(bus.center[0], y),
+            width=bus_width,
+            orientation=-90 * (i * 2 - 1),
+            layer=Layers.wg,
+        )
         # o1/o2 terminate the bus straight.
         port.info["pathlength"] = float(bus_length)
 

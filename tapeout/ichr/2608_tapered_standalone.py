@@ -1,31 +1,23 @@
-import sys, os
+import os
+import sys
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from functools import partial
-import numpy as np
 
-import tqdm
 import gdsfactory as gf
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode_array
 from layout.core.markers import calipermarker_array
-from layout.core.routing import connect, bend_circular
-
-from layout.pdk import load_component
-from layout.resonators.racetracks import racetrack
-from layout.coupling.testing import connect_grating_couplers
-from layout.devices.couplers import directional_coupler_straight
-from layout.devices.interferometers import mzi
 from layout.coupling.tapered import (
-    tapered_fiber_device,
-    tapered_fiber_test,
-    tapered_fiber_coupler,
     tapered_fiber_3d,
+    tapered_fiber_coupler,
+    tapered_fiber_device,
     tapered_fiber_linear,
 )
-
+from layout.devices.couplers import directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.pdk import load_component
 
 ### Setup and fiducials
 
@@ -41,7 +33,9 @@ for yy in [-5000, 5000]:
     y = yy - 200
     chip_shape = (22e3, 2e3)
     fin.add_ref(
-        gf.components.rectangle(size=(chip_shape[0]-1e3, chip_shape[1]), centered=True, layer=(0, 0))
+        gf.components.rectangle(
+            size=(chip_shape[0] - 1e3, chip_shape[1]), centered=True, layer=(0, 0)
+        )
     ).move((0, y))
     # fin.add_ref(
     #     gf.components.rectangle(size=(chip_shape[0]+20e3, chip_shape[1]+4e3), centered=True, layer=(0, 0))
@@ -50,37 +44,34 @@ for yy in [-5000, 5000]:
     # Alignment marks in case there needs to be an MLA write or something
     fin.add_ref(
         calipermarker_array(
-            chip_shape=(chip_shape[0]-1000, chip_shape[1]-1000),
+            chip_shape=(chip_shape[0] - 1000, chip_shape[1] - 1000),
             arm_length=50,
             layer1=Layers.wg,
-            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+            layer2=None,  # If this layer is filled in caliper verniers will also be drawn
         )
     ).move((0, y))
     fin.add_ref(
         calipermarker_array(
-            chip_shape=(chip_shape[0]-4000, chip_shape[1]-1000),
+            chip_shape=(chip_shape[0] - 4000, chip_shape[1] - 1000),
             arm_length=80,
             layer1=Layers.wg,
-            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+            layer2=None,  # If this layer is filled in caliper verniers will also be drawn
         )
     ).move((0, y))
 
 ### Tapered device setup
 tapers = {
-    "100:NIR:NL" : partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE.json"),
-    "100:VIS:NL" : partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE.json"),
-    "250:NIR:NL" : partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE.json"),
-    "100:NIR:L" : partial(tapered_fiber_linear, width1=.98, width2=.2, length=45, taper_length=10),
-    "100:VIS:L" : partial(tapered_fiber_linear, width1=.5, width2=.2, length=70),
-    "250:NIR:L" : partial(tapered_fiber_linear, width1=.68, width2=.2, length=65, taper_length=40),
+    "100:NIR:NL": partial(load_component, "taperedfiber/ln100", "tf_1300+1550nm_coopt_f494_TE"),
+    "100:VIS:NL": partial(load_component, "taperedfiber/ln100", "tf_780nm_f206_TE"),
+    "250:NIR:NL": partial(load_component, "taperedfiber/ln250", "tf_1300+1550nm_coopt_f200_TE"),
+    "100:NIR:L": partial(tapered_fiber_linear, width1=0.98, width2=0.2, length=45, taper_length=10),
+    "100:VIS:L": partial(tapered_fiber_linear, width1=0.5, width2=0.2, length=70),
+    "250:NIR:L": partial(tapered_fiber_linear, width1=0.68, width2=0.2, length=65, taper_length=40),
 }
 couplers = {
     key: partial(
         tapered_fiber_coupler,
-        tapered_fiber_spec=partial(
-            tapered_fiber_3d,
-            taper_spec=spec
-        ),
+        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=spec),
         label=key,
     )
     for key, spec in tapers.items()
@@ -99,13 +90,13 @@ if True:
         coupler_spec=partial(
             mzi,
             unbalance_length=-L_unbalance_um,
-        )
+        ),
     )
 
     mux_spec = partial(
         load_component,
         "ln600/etch300/cladSiO2/",
-        "mux_780+1550nm_adiabatic.json",
+        "mux_780+1550nm_adiabatic",
         bias_width=0.1,
     )
 
@@ -145,6 +136,7 @@ if True:
             tapered_fiber_spec1=couplers["100:VIS:NL"],
             tapered_fiber_spec2=couplers["100:NIR:NL"],
             device_spec=mux_spec,
+            ports=("o2", "o3"),
         )
     ).move((0, -5000))
 

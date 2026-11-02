@@ -1,23 +1,21 @@
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+import os
+import sys
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from functools import partial
-import numpy as np
 
 import gdsfactory as gf
+import numpy as np
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.qrcodes import add_coordinate_qrcode
 from layout.core.markers import calipermarker_array
-from layout.core.diagnostics import lines_n_gaps
-from layout.core.logos import get_cal, get_mj
-
-from layout.resonators.racetracks import ring_point
-from layout.devices.bragg import bragg
+from layout.core.qrcodes import add_coordinate_qrcode
 from layout.core.sweep import sweep
-from layout.coupling.testing import connect_grating_couplers
 from layout.coupling.grating import grating
-
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.bragg import bragg
+from layout.resonators.rings import ring_point
 
 RING_GAPS = (0.6, 0.7, 0.8, 0.9, 1.0, 1.1)
 GRATING_PERIODS = (0.9, 1.0, 1.1, 1.2)
@@ -88,9 +86,7 @@ def straight_waveguide_sweep() -> gf.Component:
                 cross_section=cross_section,
             )
         )
-        y = (
-            index - (len(STRAIGHT_WG_WIDTHS) - 1) / 2
-        ) * STRAIGHT_WG_Y_PITCH
+        y = (index - (len(STRAIGHT_WG_WIDTHS) - 1) / 2) * STRAIGHT_WG_Y_PITCH
         waveguide.move((-STRAIGHT_WG_LENGTH / 2, y))
 
         width_tag = f"{width:g}".replace(".", "p")
@@ -101,6 +97,7 @@ def straight_waveguide_sweep() -> gf.Component:
     c.info["length"] = STRAIGHT_WG_LENGTH
     c.info["widths"] = list(STRAIGHT_WG_WIDTHS)
     return c
+
 
 for polarity in ["neg", "pos"]:
     name_ = name
@@ -114,9 +111,7 @@ for polarity in ["neg", "pos"]:
 
     # Chip outline
     chip_shape = CHIP_SHAPE
-    fin.add_ref(
-        gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0))
-    )
+    fin.add_ref(gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0)))
 
     # Negative and positive masks use their respective QR fabrication layers.
     label_layer = Layers.label if polarity == "neg" else Layers.wg
@@ -127,7 +122,7 @@ for polarity in ["neg", "pos"]:
             chip_shape=(chip_shape[0], chip_shape[1]),
             arm_length=100,
             layer1=Layers.wg,
-            layer2=None,    # If this layer is filled in caliper verniers will also be drawn
+            layer2=None,  # If this layer is filled in caliper verniers will also be drawn
         )
     )
 
@@ -167,19 +162,19 @@ for polarity in ["neg", "pos"]:
     straight_sweep.move((0, STRAIGHT_WG_CENTER_Y))
 
     # Logos and fiducials
-    #fin.add_ref(get_cal(layer=label_layer)).move((1e3/6,0))
-    #fin.add_ref(get_mj(width=150, layer=label_layer)).move((-1e3/6,0))
+    # fin.add_ref(get_cal(layer=label_layer)).move((1e3/6,0))
+    # fin.add_ref(get_mj(width=150, layer=label_layer)).move((-1e3/6,0))
 
-    #fin.add_ref(lines_n_gaps(support=+1, length=50, gap=.6)).rotate(90).move(( 5*1e3/6, 50))
-    #fin.add_ref(lines_n_gaps(support=-1, length=50, gap=.6)).rotate(90).move((-5*1e3/6, 50))
+    # fin.add_ref(lines_n_gaps(support=+1, length=50, gap=.6)).rotate(90).move(( 5*1e3/6, 50))
+    # fin.add_ref(lines_n_gaps(support=-1, length=50, gap=.6)).rotate(90).move((-5*1e3/6, 50))
 
-   # fin.add_ref(lines_n_gaps(support=+1, length=50)).rotate(90).move(( 5*1e3/6, -55))
-   # fin.add_ref(lines_n_gaps(support=-1, length=50)).rotate(90).move((-5*1e3/6, -55))
+    # fin.add_ref(lines_n_gaps(support=+1, length=50)).rotate(90).move(( 5*1e3/6, -55))
+    # fin.add_ref(lines_n_gaps(support=-1, length=50)).rotate(90).move((-5*1e3/6, -55))
 
     if INCLUDE_BRAGG_DIAGNOSTICS:
         for i in [-1, 1]:
             l = -3.5
-            for pert in (np.arange(3)*0.1 + 0.2):
+            for pert in np.arange(3) * 0.1 + 0.2:
                 for d_c in [0.25, 0.5]:
                     fin.add_ref(
                         bragg(
@@ -188,22 +183,15 @@ for polarity in ["neg", "pos"]:
                             length=50,
                             markers=False,
                         )
-                    ).move((i*5*1e3/6-25, -l*5))
+                    ).move((i * 5 * 1e3 / 6 - 25, -l * 5))
                     l += 1
 
     # For this .gds, we also want to export a version compatible with positive resist.
     if polarity == "pos":
-        subtract_from = gf.components.rectangle(
-            size=chip_shape, centered=True, layer=Layers.wg
-        )
+        subtract_from = gf.components.rectangle(size=chip_shape, centered=True, layer=Layers.wg)
         subtract_with = fin
 
-        fin = gf.boolean(
-            A=subtract_from,
-            B=subtract_with,
-            operation="not",
-            layer=Layers.wg
-        )
+        fin = gf.boolean(A=subtract_from, B=subtract_with, operation="not", layer=Layers.wg)
         fin.name = name_
 
     gds_save_options = gf.kdb.SaveLayoutOptions()

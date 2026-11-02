@@ -13,16 +13,15 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+import gdsfactory as gf
+
+from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.layers import layer as resolve_layer
 from layout.core.markers import marker_cross_array
-from layout.core import GDS
 from layout.core.qrcodes import add_coordinate_qrcode
-from layout.resonators.racetracks import ring_point
 from layout.coupling.grating import grating, grating_loopback
-
-
-import gdsfactory as gf
+from layout.resonators.rings import ring_point
 
 STRAIGHT_WG_LENGTH = 5000.0
 STRAIGHT_WG_WIDTHS = (1.0, 1.5, 2.0, 2.5, 3.0)
@@ -58,9 +57,7 @@ def chip_outline(
     if chip_width <= 0 or chip_height <= 0:
         raise ValueError("chip dimensions must be positive")
     if width <= 0 or 2 * width >= min(chip_width, chip_height):
-        raise ValueError(
-            "outline width must be positive and less than half the chip size"
-        )
+        raise ValueError("outline width must be positive and less than half the chip size")
 
     c = gf.Component()
     x0 = -chip_width / 2
@@ -78,6 +75,7 @@ def chip_outline(
     c.add_ref(vertical).move((x0, y0 + width))
     c.add_ref(vertical).move((x0 + chip_width - width, y0 + width))
     return c
+
 
 # QR-code locations expressed directly as (i, j, k), where:
 #   i = grating tooth-bias index
@@ -98,6 +96,7 @@ QR_DEVICE_INDICES = {
     ),
 }
 
+
 @gf.cell
 def grating_ring_sweep():
     """Return the grating-loopback ring sweep with coordinate QR codes."""
@@ -115,8 +114,8 @@ def grating_ring_sweep():
             for k, gap_bias in enumerate(GRATING_GAP_BIASES):
                 dev = "dev " + str(i) + ", " + str(j) + ", " + str(k)
 
-                x = i*dx + k*dd + j*ddx
-                y = j*dy + 300
+                x = i * dx + k * dd + j * ddx
+                y = j * dy + 300
 
                 place_qr = (i, j, k) in QR_DEVICE_INDICES
                 if place_qr:
@@ -144,7 +143,7 @@ def grating_ring_sweep():
                             ring_point,
                             metal=False,
                             radius=180,
-                            width = 3,
+                            width=3,
                             bus_length=60,
                             bus_x_offset=WAVEGUIDE_X_SHIFT,
                             gap=ring_gap,
@@ -169,9 +168,7 @@ def grating_ring_sweep():
     )
     pattern_reference.move(pattern_reference.center, (0, 0))
 
-    c.info["device_count"] = (
-        len(GRATING_TOOTH_BIASES) * len(RING_GAPS) * len(GRATING_GAP_BIASES)
-    )
+    c.info["device_count"] = len(GRATING_TOOTH_BIASES) * len(RING_GAPS) * len(GRATING_GAP_BIASES)
     c.info["pattern_center"] = (0.0, 0.0)
     c.info["pattern_center_before_centering"] = pattern_center_before_centering
 
@@ -201,6 +198,7 @@ def grating_ring_sweep():
     c.info["qr_code_count"] = qr_code_count
     return c
 
+
 @gf.cell
 def straight_waveguide_sweep():
     c = gf.Component()
@@ -221,17 +219,13 @@ def straight_waveguide_sweep():
         # Every waveguide spans the same x coordinates. Only y changes, so the
         # different widths remain aligned for a common cleave while not
         # overlapping one another.
-        y = (
-            index - (len(STRAIGHT_WG_WIDTHS) - 1) / 2
-        ) * STRAIGHT_WG_Y_PITCH
+        y = (index - (len(STRAIGHT_WG_WIDTHS) - 1) / 2) * STRAIGHT_WG_Y_PITCH
 
         waveguide.move((-STRAIGHT_WG_LENGTH / 2, y))
         width_tag = f"{width:g}".replace(".", "p")
         c.add_port(f"w{width_tag}_o1", port=waveguide.ports["o1"])
         c.add_port(f"w{width_tag}_o2", port=waveguide.ports["o2"])
-    c.info["str_count"] = (
-            len(STRAIGHT_WG_WIDTHS)
-        )
+    c.info["str_count"] = len(STRAIGHT_WG_WIDTHS)
     c.info["x_center"] = 0.0
     c.info["y_center"] = 0.0
 
@@ -272,8 +266,7 @@ def build_bto_layout(
     unexpected_layers = set(top.layers) - allowed_layers
     if unexpected_layers:
         raise ValueError(
-            "unexpected fabrication layers in BTO export: "
-            f"{sorted(unexpected_layers)}"
+            f"unexpected fabrication layers in BTO export: {sorted(unexpected_layers)}"
         )
 
     output_gds.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,6 @@
-"""Tests for layout.core.asml.wafer."""
+"""
+Tests for layout.core.asml.wafer.
+"""
 
 import re
 import warnings
@@ -18,8 +20,12 @@ STEP = FIELD_SHAPE
 def placed(wafer):
     """The patch references in the rearrangement, which sit inside the per-layer groups."""
     names = {patch.cell.name for patch in wafer.reticle if patch.cell}
-    return [inst for group in wafer.component.insts
-            for inst in group.cell.insts if inst.cell.name in names]
+    return [
+        inst
+        for group in wafer.component.insts
+        for inst in group.cell.insts
+        if inst.cell.name in names
+    ]
 
 
 @pytest.fixture
@@ -51,7 +57,7 @@ class TestWafer:
                 assert (disp.x, disp.y) == position
 
         with subtests.test("one image, distributed to the cell each position falls in"):
-            image, = wafer.job.ImageList
+            (image,) = wafer.job.ImageList
             assert image.ImageID == "ALPHA"
             assert [tuple(c) for c in image.Cells] == [(0, 0), (1, 0), (0, 1)]
             assert image.Shifts == [(0.0, 0.0)] * 3
@@ -72,18 +78,25 @@ class TestWafer:
         wafer.place("ALPHA", (1000.0, -500.0))
 
         with subtests.test("gds puts it exactly where it was asked to"):
-            inst, = placed(wafer)
+            (inst,) = placed(wafer)
             assert (inst.dcplx_trans.disp.x, inst.dcplx_trans.disp.y) == (1000.0, -500.0)
 
         with subtests.test("job offsets it from the cell it falls in"):
-            image, = wafer.job.ImageList
+            (image,) = wafer.job.ImageList
             assert [tuple(c) for c in image.Cells] == [(0, 0)]
             assert image.Shifts == [(1.0, -0.5)]
 
     def test_cell_inverts_a_position(self, wafer, subtests):
         """The cell/offset split must agree with ASML's own ``Wafer2Cell``, boundaries included."""
-        for position in [(0.0, 0.0), (12000.0, -3000.0), (-25400.0, 41100.0), (5499.0, 6849.0),
-                         (STEP[0] / 2, STEP[1] / 2), (-STEP[0], STEP[1]), (-5500.0, -6850.0)]:
+        for position in [
+            (0.0, 0.0),
+            (12000.0, -3000.0),
+            (-25400.0, 41100.0),
+            (5499.0, 6849.0),
+            (STEP[0] / 2, STEP[1] / 2),
+            (-STEP[0], STEP[1]),
+            (-5500.0, -6850.0),
+        ]:
             cell, shift = wafer._cell(position)
 
             with subtests.test("round trips", position=position):
@@ -115,12 +128,12 @@ class TestWafer:
         """The blades open on the whole image, so neighbors can print over each other."""
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            wafer.place("ALPHA", [(0.0, 0.0), (11000.0, 0.0)])   # 10000 um wide, 1000 um apart
+            wafer.place("ALPHA", [(0.0, 0.0), (11000.0, 0.0)])  # 10000 um wide, 1000 um apart
 
         with subtests.test("a straddling exposure on another layer is a different step"):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                wafer.place("BETA", (4000.0, 0.0))               # metal1, prints separately
+                wafer.place("BETA", (4000.0, 0.0))  # metal1, prints separately
 
         with subtests.test("one on the same layer names what it lands on"):
             with pytest.warns(UserWarning, match="exposes over ALPHA"):
@@ -132,8 +145,14 @@ class TestWafer:
                 wafer.place("GAMMA", (0.0, 10000.0), focus=0.0)
             with pytest.warns(UserWarning, match="exposes over GAMMA"):
                 wafer.place("GAMMA", (0.0, 10000.0), focus=0.1)
-            assert sum(len(image.Cells) for image in wafer.job.ImageList
-                       if image.ImageID.startswith("GAMMA")) == 2
+            assert (
+                sum(
+                    len(image.Cells)
+                    for image in wafer.job.ImageList
+                    if image.ImageID.startswith("GAMMA")
+                )
+                == 2
+            )
 
     def test_two_patches_share_a_cell(self, wafer):
         """Different patches in one cell are different images, so neither is renamed."""
@@ -142,7 +161,7 @@ class TestWafer:
         assert [image.ImageID for image in wafer.job.ImageList] == ["ALPHA", "BETA"]
         assert [tuple(c) for c in wafer.job.ImageList[1].Cells] == [(0, 0)]
 
-    def test_reticle_id_is_the_barcode_not_the_name(self, reticle, asml, subtests):
+    def test_reticle_id_is_the_printed_barcode(self, reticle, asml, subtests):
         """The operator's reader returns what is printed on the plate, not the cell name."""
         with subtests.test("a name Code 39 cannot carry is warned about and encoded"):
             with pytest.warns(UserWarning, match="Code 39"):
@@ -188,8 +207,11 @@ class TestWafer:
 
         def alphas(ax):
             """What the exposure fills were drawn with; their edges and the wafer are separate."""
-            return sorted(round(p.get_alpha(), 3) for p in ax.patches
-                          if isinstance(p, Rectangle) and p.get_fill())
+            return sorted(
+                round(p.get_alpha(), 3)
+                for p in ax.patches
+                if isinstance(p, Rectangle) and p.get_fill()
+            )
 
         with subtests.test("one energy on a layer draws it solid"):
             wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0)])
@@ -204,9 +226,9 @@ class TestWafer:
             assert alphas(wafer.plot()) == [0.5, 1.0, 1.0, 1.0]
 
     def test_one_layer_per_patch_layer(self, wafer, subtests):
-        wafer.place("ALPHA", (0.0, 0.0))            # wg
-        wafer.place("GAMMA", (STEP[0], 0.0))        # wg
-        wafer.place("BETA", (0.0, STEP[1]))         # metal1
+        wafer.place("ALPHA", (0.0, 0.0))  # wg
+        wafer.place("GAMMA", (STEP[0], 0.0))  # wg
+        wafer.place("BETA", (0.0, STEP[1]))  # metal1
 
         with subtests.test("zero layer first, then one per patch layer"):
             assert [lay.LayerID for lay in wafer.job.LayerList] == ["", "WG", "METAL1"]
@@ -218,12 +240,13 @@ class TestWafer:
 
     def test_gds_groups_the_layers(self, wafer, subtests):
         """One subcell per layer, so a viewer can switch a layer off."""
-        wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0)])   # wg
-        wafer.place("BETA", (0.0, STEP[1]))                  # metal1
+        wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0)])  # wg
+        wafer.place("BETA", (0.0, STEP[1]))  # metal1
 
         with subtests.test("the top holds a group per layer, named for it"):
-            assert sorted(inst.cell.name for inst in wafer.component.insts) == \
-                sorted(f"{wafer.name}_{layer}" for layer in ("wg", "metal1"))
+            assert sorted(inst.cell.name for inst in wafer.component.insts) == sorted(
+                f"{wafer.name}_{layer}" for layer in ("wg", "metal1")
+            )
 
         with subtests.test("each group holds that layer's exposures and no others"):
             groups = {inst.cell.name: inst.cell for inst in wafer.component.insts}
@@ -232,12 +255,14 @@ class TestWafer:
 
         with subtests.test("and the wafer itself stays on the top, not in a layer"):
             assert wafer.component.get_polygons()[Layers.outline]
-            assert not any(gf.Component(base=group.cell.base).get_polygons().get(Layers.outline)
-                           for group in wafer.component.insts)
+            assert not any(
+                gf.Component(base=group.cell.base).get_polygons().get(Layers.outline)
+                for group in wafer.component.insts
+            )
 
     def test_export_writes_one_job_per_layer(self, wafer, tmp_path, subtests):
-        wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0), (0.0, STEP[1])])   # wg
-        wafer.place("BETA", (-STEP[0], 0.0))                                 # metal1
+        wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0), (0.0, STEP[1])])  # wg
+        wafer.place("BETA", (-STEP[0], 0.0))  # metal1
 
         written = wafer.export(tmp_path / "job.txt")
 
@@ -260,9 +285,9 @@ class TestWafer:
 
     def test_place_chooses_the_layer(self, wafer, tmp_path, subtests):
         """An alignment marker belongs on every layer it has to line up."""
-        wafer.place("ALPHA", (0.0, 0.0))                       # its own layer, wg
-        wafer.place("BETA", (STEP[0], 0.0), layer="wg")        # metal1 patch, exposed on wg
-        wafer.place("BETA", (STEP[0], 0.0), layer="metal1")    # ... and on its own
+        wafer.place("ALPHA", (0.0, 0.0))  # its own layer, wg
+        wafer.place("BETA", (STEP[0], 0.0), layer="wg")  # metal1 patch, exposed on wg
+        wafer.place("BETA", (STEP[0], 0.0), layer="metal1")  # ... and on its own
 
         with subtests.test("the named layer wins over the patch's own"):
             assert [lay.LayerID for lay in wafer.job.LayerList] == ["", "WG", "METAL1"]
@@ -282,7 +307,7 @@ class TestWafer:
 
     def test_exported_job_and_gds_agree(self, wafer, tmp_path, subtests):
         """The point of the pair: every exposure the job asks for is where the GDS draws it."""
-        wafer.job.Cell.set_CellSize([5.0, 5.0])   # a die grid, not one field per cell
+        wafer.job.Cell.set_CellSize([5.0, 5.0])  # a die grid, not one field per cell
         wafer.place("ALPHA", [(0.0, 0.0), (10000.0, 5000.0)])
         wafer.place("BETA", (-10000.0, 5000.0))
         pitch = [1e3 * p for p in wafer.job.Cell.get_CellSize()]
@@ -290,16 +315,24 @@ class TestWafer:
         exposures = []
         for path in wafer.export(tmp_path / "agree.txt"):
             text = path.read_text()
-            size = [1e3 * float(v) for v in
-                    re.search(r"CELL_SIZE\s+([\d.]+)\s+([\d.]+)", text).groups()]
-            with subtests.test("the file carries the grid the positions were worked out on",
-                               file=path.name):
+            size = [
+                1e3 * float(v) for v in re.search(r"CELL_SIZE\s+([\d.]+)\s+([\d.]+)", text).groups()
+            ]
+            with subtests.test(
+                "the file carries the grid the positions were worked out on", file=path.name
+            ):
                 assert size == pitch
             for block in text.split("START_SECTION IMAGE_DISTRIBUTION")[1:]:
-                cell = [float(v) for v in re.search(
-                    r'CELL_SELECTION\s+"(-?\d+)"\s+"(-?\d+)"', block).groups()]
-                shift = [1e3 * float(v) for v in re.search(
-                    r"IMAGE_CELL_SHIFT\s+(-?[\d.]+)\s+(-?[\d.]+)", block).groups()]
+                cell = [
+                    float(v)
+                    for v in re.search(r'CELL_SELECTION\s+"(-?\d+)"\s+"(-?\d+)"', block).groups()
+                ]
+                shift = [
+                    1e3 * float(v)
+                    for v in re.search(
+                        r"IMAGE_CELL_SHIFT\s+(-?[\d.]+)\s+(-?[\d.]+)", block
+                    ).groups()
+                ]
                 exposures.append(tuple(cell[i] * size[i] + shift[i] for i in (0, 1)))
 
         with subtests.test("one distribution per placement, at the same micron"):
@@ -310,9 +343,9 @@ class TestWafer:
         """The diameter lives on a Defaults every job shares, so writing has to set it."""
         big = Wafer(reticle, diameter=150e3, name="diameter_big")
         big.place("ALPHA", (0.0, 0.0))
-        Wafer(reticle, diameter=100e3, name="diameter_small")   # moves the shared default
+        Wafer(reticle, diameter=100e3, name="diameter_small")  # moves the shared default
 
-        written, = big.export(tmp_path / "big.txt")
+        (written,) = big.export(tmp_path / "big.txt")
         assert re.search(r"WFR_DIAMETER\s+([\d.]+)", written.read_text()).group(1) == "150.000000"
 
     def test_export_keeps_what_the_job_carries(self, wafer, tmp_path, subtests):
@@ -327,22 +360,23 @@ class TestWafer:
 
         for path in written:
             text = path.read_text()
-            defined = set(re.findall(r'START_SECTION IMAGE_DEFINITION\s+IMAGE_ID\s+"([^"]+)"',
-                                     text))
+            defined = set(
+                re.findall(r'START_SECTION IMAGE_DEFINITION\s+IMAGE_ID\s+"([^"]+)"', text)
+            )
             with subtests.test("every image the file names is defined in it", file=path.name):
                 assert not set(re.findall(r'IMAGE_ID\s+"([^"]+)"', text)) - defined
 
-            with subtests.test("the marks and the layer that exposes them come too",
-                               file=path.name):
+            with subtests.test(
+                "the marks and the layer that exposes them come too", file=path.name
+            ):
                 assert '"PM1"' in text
-                assert re.findall(r'LAYER_NO\s+(\d+)\s+LAYER_ID\s+"([^"]*)"', text)[0] ==                     ("0", "0")
+                assert re.findall(r'LAYER_NO\s+(\d+)\s+LAYER_ID\s+"([^"]*)"', text)[0] == ("0", "0")
 
     def test_export_covers_a_layer_added_to_the_job(self, wafer, tmp_path):
         """``job`` is the escape hatch, so a layer put there directly still gets a file."""
         wafer.place("ALPHA", (0.0, 0.0))
         hand = wafer.job.Layer(LayerID="EXTRA")
-        image = wafer.job.Image("EXTRAIMG", wafer.reticle_id, sizeXY=[2.0, 2.0],
-                                shiftXY=[0.0, 0.0])
+        image = wafer.job.Image("EXTRAIMG", wafer.reticle_id, sizeXY=[2.0, 2.0], shiftXY=[0.0, 0.0])
         hand.expose_Image(image, Energy=wafer.energy, Focus=wafer.focus)
         image.distribute(cellCR=[1, 1], shiftXY=[0.0, 0.0])
 
@@ -362,15 +396,15 @@ class TestWafer:
             assert patch.size == tuple(one + 2 * MARGIN for one in geometry)
 
         with subtests.test("the image asks the blades for that, in mm"):
-            image, = wafer.job.ImageList
+            (image,) = wafer.job.ImageList
             assert image.sizeXY == tuple(one / 1e3 for one in patch.size)
 
         with subtests.test("and the written file carries it at reticle scale"):
-            written, = wafer.export(tmp_path / "margin.txt")
-            asked = re.search(r"IMAGE_SIZE\s+(-?[\d.]+)\s+(-?[\d.]+)",
-                              written.read_text()).groups()
+            (written,) = wafer.export(tmp_path / "margin.txt")
+            asked = re.search(r"IMAGE_SIZE\s+(-?[\d.]+)\s+(-?[\d.]+)", written.read_text()).groups()
             assert [float(v) for v in asked] == pytest.approx(
-                [REDUCTION * one / 1e3 for one in patch.size])
+                [REDUCTION * one / 1e3 for one in patch.size]
+            )
 
     def test_wafer_is_drawn_and_sized(self, reticle, asml, subtests):
         """The wafer is drawn filled, at the diameter asked for, before anything is placed."""
@@ -392,13 +426,32 @@ class TestWafer:
 
     def test_edge_clearance(self, reticle, asml, subtests):
         """The clearance is how far off the edge the process keeps, and the job carries it."""
-        near = (38000.0, 0.0)    # 38 mm out on a 100 mm wafer: inside the edge, not the default
+        near = (38000.0, 0.0)  # 38 mm out on a 100 mm wafer: inside the edge, not the default
 
         with subtests.test("the default keeps 2 cm off the edge"):
             wafer = Wafer(reticle, name="clearance_default")
             assert wafer.edge_clearance == 20e3
             with pytest.warns(UserWarning, match="hang off the wafer"):
                 wafer.place("BETA", near)
+
+        with subtests.test("the outline keeps as far off the flat as off the round edge"):
+            dbu = wafer.component.kcl.dbu
+            whole, inside = sorted(
+                (p.bbox().to_dtype(dbu) for p in wafer.component.get_polygons()[Layers.outline]),
+                key=lambda box: -box.height(),
+            )
+            assert whole.top - inside.top == pytest.approx(wafer.edge_clearance, abs=dbu)
+            assert inside.bottom - whole.bottom == pytest.approx(wafer.edge_clearance, abs=dbu)
+
+        with subtests.test("an exposure warns past the flat's clearance, not short of it"):
+            # A chord of length F sits sqrt(R^2 - F^2/4) below the center.
+            half_flat = 1e3 * wafer.job.defaults.WFR_FLAT_LENGTH / 2
+            line = wafer.edge_clearance - ((wafer.diameter / 2) ** 2 - half_flat**2) ** 0.5
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                wafer.place("BETA", (0.0, line + wafer.reticle["BETA"].size[1] / 2 + 1.0))
+            with pytest.warns(UserWarning, match="hang off the wafer"):
+                wafer.place("GAMMA", (0.0, line + wafer.reticle["GAMMA"].size[1] / 2 - 1.0))
 
         with subtests.test("a smaller clearance lets the same exposure through"):
             close = Wafer(reticle, edge_clearance=2e3, name="clearance_small")
@@ -417,12 +470,13 @@ class TestWafer:
     def test_turned_patch_is_placed_as_it_lies(self, reticle, asml):
         """A patch turned on the plate must be turned in the rearrangement too."""
         upright = next(iter(reticle))
-        turned = Patch("TURNED", upright.layer, upright.size[::-1], (0.0, 0.0),
-                       cell=upright.cell, angle=90.0)
+        turned = Patch(
+            "TURNED", upright.layer, upright.size[::-1], (0.0, 0.0), cell=upright.cell, angle=90.0
+        )
         wafer = Wafer(Reticle("turned", [turned]), name="turned_wafer")
         wafer.place("TURNED", (0.0, 0.0))
 
-        inst, = placed(wafer)
+        (inst,) = placed(wafer)
         assert inst.dbbox().width() == pytest.approx(turned.size[0])
         assert inst.dbbox().height() == pytest.approx(turned.size[1])
 

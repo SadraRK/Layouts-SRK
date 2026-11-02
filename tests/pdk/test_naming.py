@@ -1,8 +1,11 @@
-"""Tests for the PDK naming contract (``layout/pdk/README.md``) and its hold on the library.
+"""
+Tests for the PDK naming contract (``layout/pdk/README.md``) and its hold on the library.
 
 The README is prose; :func:`layout.pdk.parse_element` is its executable form. These tests are
 what stop a hand-written or mis-parameterized name from entering the library unnoticed.
 """
+
+import json
 
 import pytest
 
@@ -29,11 +32,36 @@ def test_parse_element_handles_every_device_class():
 
 def _committed_elements():
     """``(technology, stem)`` of every element in the committed library."""
-    return sorted({(tech, path.stem)
-                   for tech in pdk.list_pdks() if tech != "tests"
-                   for pattern in ("*.h5", "*.json")
-                   for path in (pdk.LIBRARY / tech).glob(pattern)
-                   if path.name != "tech.json"})
+    return sorted(
+        (tech, path.stem)
+        for tech in pdk.list_pdks()
+        for path in (pdk.LIBRARY / tech).glob("*.json")
+        if path.name != "tech.json"
+    )
+
+
+def _stem(header):
+    """The stem ``photonicspipeline.misc.files.pdk_element`` writes for ``header``."""
+    tokens = [header["type"], "+".join(str(round(w * 1000)) for w in header["wavelength"]) + "nm"]
+    if "technique" in header:
+        tokens.append(header["technique"])
+    if "min_feature" in header:
+        tokens.append(f"f{round(header['min_feature'] * 1000)}")
+    if "polarization" in header:
+        tokens.append(header["polarization"])
+    if "bandwidth" in header:
+        tokens.append(f"bw{round(header['bandwidth'] * 1000)}")
+    return "_".join(tokens + header.get("qualifiers", []))
+
+
+def test_every_committed_stem_regenerates_from_its_header():
+    """A name that is not its header's is a hand-written or mis-filed element."""
+    offenders = []
+    for tech, stem in _committed_elements():
+        header = json.loads((pdk.LIBRARY / tech / f"{stem}.json").read_text())
+        if _stem(header) != stem:
+            offenders.append(f"{tech}/{stem}: header spells {_stem(header)}")
+    assert not offenders, f"elements whose header does not spell their name: {offenders}"
 
 
 def test_committed_elements_all_follow_the_contract():
@@ -42,45 +70,5 @@ def test_committed_elements_all_follow_the_contract():
         try:
             pdk.parse_element(stem)
         except ValueError:
-            offenders.append("{}/{}".format(tech, stem))
-    assert not offenders, "off-contract element names: {}".format(offenders)
-
-
-def _stored_wavelength(tech, stem):
-    """Design wavelength(s) an element records, or ``None`` when it records none.
-
-    Most of the library is ``.json``-only, which ``pdk/README.md`` sanctions; the ``.h5``
-    is read in preference where both exist.
-    """
-    import json
-
-    import numpy as np
-
-    folder = pdk.LIBRARY / tech
-    if (folder / (stem + ".h5")).exists():
-        h5py = pytest.importorskip("h5py")
-        with h5py.File(folder / (stem + ".h5"), "r") as f:
-            meta = f["__meta__"]
-            if "wavelength" not in meta:
-                return None
-            return np.atleast_1d(np.asarray(meta["wavelength"][()], dtype=float)).ravel()
-    meta = json.loads((folder / (stem + ".json")).read_text()).get("__meta__", {})
-    if "wavelength" not in meta:
-        return None
-    return np.atleast_1d(np.asarray(meta["wavelength"], dtype=float)).ravel()
-
-
-def test_committed_element_names_agree_with_their_metadata():
-    """A name that disagrees with the file's own wavelength is a mis-filed element."""
-    import numpy as np
-
-    offenders = []
-    for tech, stem in _committed_elements():
-        stored = _stored_wavelength(tech, stem)
-        if stored is None:
-            continue
-        named = pdk.parse_element(stem)["wavelength"]
-        if len(stored) != len(named) or not np.allclose(sorted(stored), sorted(named), rtol=1e-3):
-            offenders.append("{}/{}: name says {}, file says {}".format(
-                tech, stem, named, list(stored)))
-    assert not offenders, "elements whose name disagrees with their metadata: {}".format(offenders)
+            offenders.append(f"{tech}/{stem}")
+    assert not offenders, f"off-contract element names: {offenders}"

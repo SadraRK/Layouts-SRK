@@ -851,10 +851,7 @@ def make_tapered_coupler(
 ):
     """Return a coupler whose narrow taper end matches its tether."""
     if not 0 < tether_connection_width < S_BEND_WIDTH:
-        raise ValueError(
-            "tether_connection_width must be positive and narrower than "
-            "S_BEND_WIDTH"
-        )
+        raise ValueError("tether_connection_width must be positive and narrower than S_BEND_WIDTH")
 
     taper_spec = partial(
         two_layer_tapered_fiber,
@@ -916,10 +913,7 @@ def add_shared_mla_window(
     if margin <= 0:
         raise ValueError("POSITIVE_WINDOW_MARGIN must be positive")
     if end_extension < margin:
-        raise ValueError(
-            "POSITIVE_WINDOW_END_EXTENSION must be at least "
-            "POSITIVE_WINDOW_MARGIN"
-        )
+        raise ValueError("POSITIVE_WINDOW_END_EXTENSION must be at least POSITIVE_WINDOW_MARGIN")
 
     negative_layer = tuple(NEGATIVE_RESIST_LAYER)
     positive_layer = tuple(POSITIVE_RESIST_LAYER)
@@ -1059,9 +1053,7 @@ def build_layout() -> gf.Component:
     chip_height = max(10e3, (device_count - 1) * DEVICE_Y_PITCH + 1000)
     chip_shape = (5e3, chip_height)
 
-    fin.add_ref(
-        gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0))
-    )
+    fin.add_ref(gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0)))
     for marker_chip_shape, arm_length in (
         ((chip_shape[0], chip_shape[1]), 50),
         ((chip_shape[0] - 1000, chip_shape[1]), 80),
@@ -1090,8 +1082,7 @@ def build_layout() -> gf.Component:
         )
 
     y_positions = tuple(
-        (index - (device_count - 1) / 2) * DEVICE_Y_PITCH
-        for index in range(device_count)
+        (index - (device_count - 1) / 2) * DEVICE_Y_PITCH for index in range(device_count)
     )
 
     device_x_shifts = []
@@ -1158,9 +1149,7 @@ def build_layout() -> gf.Component:
             extra_rectangle_layer=POSITIVE_RESIST_LAYER,
             extra_rectangle_fill_layer=Layers.ring,
             extra_rectangle_margin=0.0,
-            extra_rectangle_surround_slot_width=(
-                SUPPORT_SURROUND_SLOT_WIDTH
-            ),
+            extra_rectangle_surround_slot_width=(SUPPORT_SURROUND_SLOT_WIDTH),
             tether_spec=tether_spec,
         )
         window_source = tapered_fiber_inout(
@@ -1283,9 +1272,7 @@ def build_layout() -> gf.Component:
     fin.info["output_taper_layer"] = tuple(NEGATIVE_RESIST_LAYER)
     fin.info["positive_resist_layer"] = tuple(POSITIVE_RESIST_LAYER)
     fin.info["positive_window_margin"] = POSITIVE_WINDOW_MARGIN
-    fin.info["positive_window_end_extension"] = (
-        POSITIVE_WINDOW_END_EXTENSION
-    )
+    fin.info["positive_window_end_extension"] = POSITIVE_WINDOW_END_EXTENSION
     fin.info["marker_layer"] = tuple(MARKER_LAYER)
     fin.info["detail_label_offset"] = [
         DETAIL_LABEL_X_OFFSET,
