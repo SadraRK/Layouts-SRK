@@ -8,39 +8,36 @@
  "qualifiers": ["r100000"],
  "description": "Magic-width symmetric 50:50 directional coupler, 980 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
  "design": {
-  "a": 0.38037044361718625,
+  "a": 0.3803704436,
   "d": 0.9964,
-  "gap": 0.6160295563828138,
-  "L_c": 5.53617433803457,
-  "L_c_xsec": 20.6656988547284,
+  "gap": 0.6160295564,
+  "L_c": 5.536174338,
+  "L_c_xsec": 20.66569885,
   "R": 100.0,
   "R_declared": 100.0,
-  "fan_share": 0.7321895420855907,
+  "fan_share": 0.7321895421,
   "port_d": 2.5964,
-  "margin": 0.059387934564786006,
-  "Dn": 0.011855393893148837,
+  "margin": 0.05938793456,
+  "Dn": 0.01185539389,
   "theta": 60.0,
-  "min_feature": 0.38037044361718625,
-  "trench": 0.2696193948690382
+  "min_feature": 0.3803704436,
+  "trench": 0.2696193949
  },
  "performance": [
   {"at": {"wavelength": 0.98}, "bar": 0.5, "cross": 0.5},
   {
    "at": {"wavelength": 0.98},
-   "dcross_dh": 2.35131004496924,
-   "dcross_de": -3.8735432473268054,
-   "dcross_dwavelength": 2.074862938535599
+   "dcross_dh": 2.351310045,
+   "dcross_de": -3.873543247,
+   "dcross_dwavelength": 2.074862939
   },
-  {"at": {"wavelength": 0.98, "h": 0.5}, "cross": 0.2580341063614891},
+  {"at": {"wavelength": 0.98, "h": 0.5}, "cross": 0.2580341064},
   {"at": {"wavelength": 0.98, "h": 0.6}, "cross": 0.5},
-  {"at": {"wavelength": 0.98, "h": 0.7}, "cross": 0.7282961153553371},
-  {
-   "at": {"wavelength": [0.9604, 0.98, 0.9996]},
-   "cross": [0.45979073845731655, 0.49999999999999967, 0.541125365647912]
-  },
-  {"at": {"wavelength": 0.98, "e": 0.25}, "cross": 0.7261245184212464},
-  {"at": {"wavelength": 0.98, "e": 0.3}, "cross": 0.4999999999999989},
-  {"at": {"wavelength": 0.98, "e": 0.35}, "cross": 0.3387701936885658}
+  {"at": {"wavelength": 0.98, "h": 0.7}, "cross": 0.7282961154},
+  {"at": {"wavelength": [0.9604, 0.98, 0.9996]}, "cross": [0.4597907385, 0.5, 0.5411253656]},
+  {"at": {"wavelength": 0.98, "e": 0.25}, "cross": 0.7261245184},
+  {"at": {"wavelength": 0.98, "e": 0.3}, "cross": 0.5},
+  {"at": {"wavelength": 0.98, "e": 0.35}, "cross": 0.3387701937}
  ],
  "provenance": {"version": "0.0.4", "date": "2026-09-29", "model": "phase-only supermode"},
  "geometry": {

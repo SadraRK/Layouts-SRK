@@ -54,7 +54,7 @@
    "budget": 0.9558
   },
   {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0006},
-  {"at": {"resolution": 60}, "eff": 0.2479465247466033}
+  {"at": {"resolution": 60}, "eff": 0.2479465247}
  ],
  "provenance": {"version": "0.0.4", "date": "2026-10-30"},
  "geometry": {

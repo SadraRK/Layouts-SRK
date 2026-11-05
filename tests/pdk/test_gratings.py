@@ -167,7 +167,6 @@ def test_parabola_apex_sign():
 
 
 def test_render_builds_component_with_port():
-    pytest.importorskip("gdsfactory")
     c = grating.render_focusing_grating(PARAMS, num_points=20)
     assert "o1" in c.ports
     assert c.ports["o1"].info["pathlength"] == 0.0
@@ -221,7 +220,6 @@ def test_bias_that_would_invert_a_tooth_clamps_to_zero():
 
 def test_port_frame_matches_the_uniform_grating():
     """A pdk element has to drop into a `grating_spec` next to `grating`: same port frame."""
-    pytest.importorskip("gdsfactory")
     element = grating.render_focusing_grating(PARAMS, num_points=20)
     uniform = grating.grating()
     for c in (element, uniform):

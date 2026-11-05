@@ -7,34 +7,34 @@
  "polarization": "TE",
  "description": "Magic-width symmetric 50:50 directional coupler, 1550 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
  "design": {
-  "a": 0.500045449563942,
+  "a": 0.5000454496,
   "d": 1.3274,
-  "gap": 0.8273545504360579,
-  "L_c": 21.170494150110184,
-  "L_c_xsec": 27.63888262439142,
+  "gap": 0.8273545504,
+  "L_c": 21.17049415,
+  "L_c_xsec": 27.63888262,
   "R": 20.0,
   "R_declared": 40.0,
   "port_d": 3.5274,
-  "margin": 0.14720897463256558,
-  "Dn": 0.014020103680241753,
+  "margin": 0.1472089746,
+  "Dn": 0.01402010368,
   "theta": 60.0,
-  "fan_share": 0.25509126176946156,
-  "min_feature": 0.500045449563942,
-  "trench": 0.2500042812464319,
-  "trench_theta_low": 0.12714701222634794
+  "fan_share": 0.2550912618,
+  "min_feature": 0.5000454496,
+  "trench": 0.2500042812,
+  "trench_theta_low": 0.1271470122
  },
  "performance": [
-  {"at": {"wavelength": 1.55}, "bar": 0.4999854381061244, "cross": 0.5000145618938756},
+  {"at": {"wavelength": 1.55}, "bar": 0.4999854381, "cross": 0.5000145619},
   {
    "at": {"wavelength": 1.55},
-   "dcross_dh": 2.2663300254238234,
-   "dcross_de": -3.3386659656549256,
-   "dcross_dwavelength": 1.6613954005886857,
-   "dcross_dtheta": -0.008950638383070947
+   "dcross_dh": 2.266330025,
+   "dcross_de": -3.338665966,
+   "dcross_dwavelength": 1.661395401,
+   "dcross_dtheta": -0.008950638383
   },
-  {"at": {"wavelength": 1.55, "theta": 55.0}, "cross": 0.5849519992881457},
-  {"at": {"wavelength": 1.55, "theta": 60.0}, "cross": 0.5000121668547651},
-  {"at": {"wavelength": 1.55, "theta": 65.0}, "cross": 0.4954456154574362}
+  {"at": {"wavelength": 1.55, "theta": 55.0}, "cross": 0.5849519993},
+  {"at": {"wavelength": 1.55, "theta": 60.0}, "cross": 0.5000121669},
+  {"at": {"wavelength": 1.55, "theta": 65.0}, "cross": 0.4954456155}
  ],
  "provenance": {
   "source": "photonicspipeline-scratchpad/ln800-pdk/2026-10-24-r1",

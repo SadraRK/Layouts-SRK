@@ -10,52 +10,52 @@
   {
    "at": {"polarization": "TE", "cladding": "SiO2"},
    "eff": 0.0602,
-   "up": 0.2958,
-   "down": 0.3623,
-   "transmit": 0.2625,
-   "reflect": 0.0409,
-   "up_angle": -11.3801,
+   "up": 0.2955,
+   "down": 0.3622,
+   "transmit": 0.262,
+   "reflect": 0.0406,
+   "up_angle": -11.3703,
    "fiber_angle": -8.0,
-   "budget": 0.9615
+   "budget": 0.9604
   },
-  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0347},
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0354},
   {
    "at": {"polarization": "TE", "cladding": "Air"},
-   "eff": 0.0161,
-   "up": 0.2067,
-   "down": 0.4847,
-   "transmit": 0.1556,
-   "reflect": 0.0887,
-   "up_angle": -24.9278,
+   "eff": 0.0159,
+   "up": 0.2068,
+   "down": 0.4848,
+   "transmit": 0.1559,
+   "reflect": 0.0885,
+   "up_angle": -24.9269,
    "fiber_angle": -11.6318,
-   "budget": 0.9356
+   "budget": 0.9359
   },
-  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0029},
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0031},
   {
    "at": {"polarization": "TM", "cladding": "SiO2"},
    "eff": 0.0107,
-   "up": 0.1654,
+   "up": 0.1653,
    "down": 0.2714,
-   "transmit": 0.4999,
-   "reflect": 0.0339,
-   "up_angle": -16.3549,
+   "transmit": 0.4997,
+   "reflect": 0.0338,
+   "up_angle": -16.2961,
    "fiber_angle": -8.0,
-   "budget": 0.9707
+   "budget": 0.9702
   },
-  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0019},
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.002},
   {
    "at": {"polarization": "TM", "cladding": "Air"},
    "eff": 0.0128,
-   "up": 0.1783,
-   "down": 0.5287,
-   "transmit": 0.2361,
-   "reflect": 0.0265,
-   "up_angle": -20.5888,
+   "up": 0.1781,
+   "down": 0.5293,
+   "transmit": 0.2357,
+   "reflect": 0.0264,
+   "up_angle": -20.5822,
    "fiber_angle": -11.6318,
-   "budget": 0.9696
+   "budget": 0.9694
   },
   {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0001},
-  {"at": {"resolution": 30}, "eff": 0.05516371715586093}
+  {"at": {"resolution": 30}, "eff": 0.05544571976}
  ],
  "provenance": {
   "source": "eff=0.055-bandwidth=0.200-NA=0.20-gap=20.0-feature=0.300-invdes.h5",

@@ -13,16 +13,16 @@
   "1300nm": {
    "width": 1.15,
    "radius": 160.0,
-   "neff_slab": 1.9562964507865377,
+   "neff_slab": 1.956296451,
    "source": "photonicspipeline-scratchpad/ln800-pdk/2026-10-24-r1",
-   "note": "single_mode_width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw_sweep.py); neff_slab: TE0 of the unetched slab (transfer matrix); bend_radius.min: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, bend_r.py); narrower rails need more. The bend sweep's SiO2 cladding is 0.8 um under air, the DC cross-sections' is semi-infinite. box_thickness and cladding_thickness follow the other LN stacks in this library, not a measured ln800 wafer."
+   "note": "width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw_sweep.py); neff_slab: TE0 of the unetched slab (transfer matrix); radius: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, bend_r.py); narrower rails need more. The bend sweep's SiO2 cladding is 0.8 um under air, the DC cross-sections' is semi-infinite. box_thickness and cladding_thickness follow the other LN stacks in this library, not a measured ln800 wafer."
   },
   "1550nm": {
    "width": 1.25,
    "radius": 140.0,
-   "neff_slab": 1.902030894609628,
+   "neff_slab": 1.902030895,
    "source": "photonicspipeline-scratchpad/ln800-pdk/2026-10-24-r1",
-   "note": "single_mode_width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw_sweep.py); neff_slab: TE0 of the unetched slab (transfer matrix); bend_radius.min: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, bend_r.py); narrower rails need more. The bend sweep's SiO2 cladding is 0.8 um under air, the DC cross-sections' is semi-infinite. box_thickness and cladding_thickness follow the other LN stacks in this library, not a measured ln800 wafer."
+   "note": "width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw_sweep.py); neff_slab: TE0 of the unetched slab (transfer matrix); radius: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, bend_r.py); narrower rails need more. The bend sweep's SiO2 cladding is 0.8 um under air, the DC cross-sections' is semi-infinite. box_thickness and cladding_thickness follow the other LN stacks in this library, not a measured ln800 wafer."
   }
  }
 }

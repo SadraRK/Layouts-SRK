@@ -5,10 +5,11 @@ A dir under this package is a PDK iff it holds a ``tech.json``, and technologies
 nest, so a fabrication stack reads as a path, e.g. ``ln600/etch300/cladSiO2``.
 :func:`list_pdks` lists every technology on disk. An element is one ``<stem>.json`` in
 schema ``layout.pdk.element/2``, named per the contract in ``pdk/README.md``
-(:func:`parse_element` is its executable check). :func:`read_element` returns a validated
+(:func:`parse_element` is its executable check). :func:`load_element` returns a validated
 payload and :func:`load_component` builds it as a ``gf.Component``, optionally litho-biased.
-:func:`build_pdk` and :func:`activate` optionally assemble a technology into a real
-``gf.Pdk``.
+:func:`validate_element` and :func:`validate_tech` run the readers' checks on a payload in
+memory, for a writer. :func:`build_pdk` and :func:`activate` optionally assemble a technology
+into a real ``gf.Pdk``.
 """
 
 import functools
@@ -40,7 +41,9 @@ __all__ = [
     "load_component",
     "load_tech",
     "parse_element",
-    "read_element",
+    "load_element",
+    "validate_element",
+    "validate_tech",
 ]
 
 #: Element stem grammar; generate stems with ``photonicspipeline.misc.files.pdk_element``.
@@ -76,8 +79,11 @@ _ELEMENT_KEYS = (
 )
 _REQUIRED = ("schema", "type", "wavelength", "description", "geometry")
 
-#: The process biases each geometry kind may be loaded with.
-_KNOBS = {"ribbons": ("bias_width", "bias_spacing"), "focusing_grating": ("bias_tooth", "bias_gap")}
+#: The process biases each element type may be loaded with: a grating's, or a ribbon device's.
+_KNOBS = {
+    "gc": ("bias_tooth", "bias_gap"),
+    **dict.fromkeys(("tf", "dc", "mux", "rot", "taper"), ("bias_width", "bias_spacing")),
+}
 
 _GRATING_KEYS = {
     "layer",
@@ -105,8 +111,8 @@ _WAVELENGTH_KEYS = {"width", "radius", "neff_slab", "source", "note"}
 #: Corner of a 2x2 device -> the numbered port there, counterclockwise from the lower left.
 _CORNERS = {"ll": "o1", "ul": "o2", "ur": "o3", "lr": "o4"}
 
-#: Geometry kind of each ``(pdk_name, name)`` read, so the knobs are checked before the cell cache.
-_KIND = {}
+#: The 2 nm grid every port width sits on, in microns.
+_PORT_GRID = 0.002
 
 
 def parse_element(stem):
@@ -182,8 +188,6 @@ def list_pdks():
 
     Technologies may nest, so a stack browses as ``ln600/etch300/cladSiO2``.
     """
-    if not LIBRARY.is_dir():
-        return []
     return sorted(p.parent.relative_to(LIBRARY).as_posix() for p in LIBRARY.rglob("tech.json"))
 
 
@@ -195,7 +199,7 @@ def load_tech(pdk_name):
     FileNotFoundError
         If ``pdk_name`` holds no ``tech.json``.
     ValueError
-        On another schema, or a key outside ``pdk/README.md``'s ``tech.json`` section.
+        As :func:`validate_tech`.
     """
     path = LIBRARY / pdk_name / "tech.json"
     if not path.exists():
@@ -206,30 +210,47 @@ def load_tech(pdk_name):
         )
     data = json.loads(path.read_text())
     logger.debug("resolved tech pdk={} path={} keys={}", pdk_name, path, sorted(data.keys()))
+    validate_tech(data, pdk_name)
+    return data
+
+
+def validate_tech(data, pdk_name):
+    """Raise ``ValueError`` unless ``data`` is a ``layout.pdk.tech/2`` payload.
+
+    Checks the schema and that every key is one ``pdk/README.md``'s ``tech.json`` section
+    names.
+
+    Parameters
+    ----------
+    data : dict
+        The parsed ``tech.json``.
+    pdk_name : str
+        Technology named in errors.
+    """
     _check_schema(data.get("schema", ""), _TECH_SCHEMA)
+    stack, wavelengths = data.get("stack", {}), data.get("wavelengths", {})
+    if not isinstance(stack, dict) or not isinstance(wavelengths, dict):
+        raise ValueError(f"PDK {pdk_name!r}: tech.json's stack and wavelengths must be objects.")
     problems = [f"key {k!r}" for k in sorted(set(data) - {"schema", "stack", "wavelengths"})]
-    problems += [f"stack key {k!r}" for k in sorted(set(data.get("stack", {})) ^ _STACK_KEYS)]
+    problems += [f"stack key {k!r}" for k in sorted(set(stack) ^ _STACK_KEYS)]
     problems += [
         f"wavelengths entry {name!r}"
-        for name, entry in data.get("wavelengths", {}).items()
-        if not re.fullmatch(r"\d+(?:\+\d+)*nm", name) or set(entry) - _WAVELENGTH_KEYS
+        for name, entry in wavelengths.items()
+        if not re.fullmatch(r"\d+(?:\+\d+)*nm", name)
+        or not isinstance(entry, dict)
+        or set(entry) - _WAVELENGTH_KEYS
     ]
     if problems:
         raise ValueError(
             f"PDK {pdk_name!r}: tech.json has a stray or missing {', '.join(problems)}."
         )
-    return data
 
 
 # Elements.
 
 
-def read_element(pdk_name, name):
-    """An element's validated payload.
-
-    Checks the schema, the closed key set, every header token against :func:`parse_element`
-    of ``name``, the geometry, the port numbering, and that the element's wavelength is one
-    its technology declares (skipped when ``tech.json`` declares none).
+def load_element(pdk_name, name):
+    """An element's payload, checked by :func:`validate_element`.
 
     Parameters
     ----------
@@ -245,7 +266,7 @@ def read_element(pdk_name, name):
     """
     folder = LIBRARY / pdk_name
     path = folder / f"{name}.json"
-    if name == "tech" or not path.is_file():
+    if not path.is_file():
         if not folder.is_dir():
             raise FileNotFoundError(f"No PDK technology folder {folder}.")
         stems = sorted(p.stem for p in folder.glob("*.json") if p.name != "tech.json")
@@ -256,11 +277,35 @@ def read_element(pdk_name, name):
         )
     data = json.loads(path.read_text())
     logger.debug("reading pdk element path={}", path)
+    validate_element(data, pdk_name, name)
+    return data
+
+
+def validate_element(data, pdk_name, name):
+    """Raise ``ValueError`` unless ``data`` is a ``layout.pdk.element/2`` payload named ``name``.
+
+    Checks the schema, the closed key set, every header token against :func:`parse_element`
+    of ``name``, the geometry and that its kind is the one the type takes, the port numbering,
+    and that the element's wavelength is one its technology declares (skipped when
+    ``tech.json`` declares none).
+
+    Parameters
+    ----------
+    data : dict
+        The parsed element file.
+    pdk_name : str
+        Technology folder name, or an absolute path to one, holding a ``tech.json``.
+    name : str
+        Element stem, without a suffix.
+    """
     _check_schema(data.get("schema"), _ELEMENT_SCHEMA)
     unknown = sorted(set(data) - set(_ELEMENT_KEYS))
     missing = [key for key in _REQUIRED if key not in data]
     if unknown or missing:
-        raise ValueError(f"Element {name!r} has unknown keys {unknown} and lacks {missing}.")
+        problems = ([f"has unknown keys {unknown}"] if unknown else []) + (
+            [f"lacks {missing}"] if missing else []
+        )
+        raise ValueError(f"Element {name!r} {' and '.join(problems)}.")
     for key, token in parse_element(name).items():
         stored = tuple(data.get(key, ())) if key == "qualifiers" else data.get(key)
         if stored != token:
@@ -270,36 +315,51 @@ def read_element(pdk_name, name):
     if not isinstance(data["geometry"], dict) or len(data["geometry"]) != 1:
         raise ValueError(f"Element {name!r}: geometry must hold exactly one kind.")
     kind, body = next(iter(data["geometry"].items()))
+    if kind not in ("ribbons", "focusing_grating"):
+        raise ValueError(f"Element {name!r}: unknown geometry kind {kind!r}.")
+    if kind != ("focusing_grating" if data["type"] == "gc" else "ribbons"):
+        raise ValueError(f"Element {name!r}: type {data['type']!r} takes no {kind!r} geometry.")
     if kind == "ribbons":
         _check_ribbons(body, name)
-    elif kind != "focusing_grating":
-        raise ValueError(f"Element {name!r}: unknown geometry kind {kind!r}.")
     elif set(body) != _GRATING_KEYS or len(data["wavelength"]) != 1:
         raise ValueError(
             f"Element {name!r}: a focusing grating has one wavelength and exactly the keys "
             f"{sorted(_GRATING_KEYS)}."
         )
     _check_wavelength(data["wavelength"], pdk_name)
-    return data
 
 
 def _check_ribbons(ribbons, name):
     """Raise unless every ribbon is one west-to-east guide, numbered from the lower left."""
-    means = []
+    if not isinstance(ribbons, list) or not ribbons:
+        raise ValueError(f"Element {name!r}: ribbons must be a non-empty list.")
+    west, east = [], []
     for i, ribbon in enumerate(ribbons):
+        ribbon = ribbon if isinstance(ribbon, dict) else {}
         xyw = np.asarray(ribbon.get("xyw", ()), dtype=float)
         if set(ribbon) != {"layer", "ports", "xyw"} or xyw.ndim != 2 or xyw.shape[1] != 3:
             raise ValueError(
                 f"Element {name!r}: ribbon {i} is not a layer, two ports and [x, y, w] rows."
             )
-        if len(xyw) < 2 or np.any(np.diff(xyw[:, 0]) < 0) or np.any(xyw[:, 2] <= 0):
+        if not np.isfinite(xyw).all():
+            raise ValueError(f"Element {name!r}: ribbon {i} holds a non-finite number.")
+        x = xyw[:, 0]
+        if len(xyw) < 2 or np.any(np.diff(x) < 0) or x[-1] <= x[0] or np.any(xyw[:, 2] <= 0):
             raise ValueError(
                 f"Element {name!r}: ribbon {i} is not one guide sampled west to east with both "
-                "edges at one x -- its x must not decrease and its w must be positive."
+                "edges at one x -- its x must advance without decreasing and its w must be "
+                "positive."
             )
-        means.append(xyw[:, 1].mean())
+        west.append(xyw[0, 1])
+        east.append(xyw[-1, 1])
+    order = np.argsort(west, kind="stable")
+    if any(np.any(np.diff(np.asarray(ends)[order]) <= 0) for ends in (west, east)):
+        raise ValueError(
+            f"Element {name!r}: ribbons with west-end y {west} and east-end y {east} change "
+            "order across the device; ribbons are numbered by y at both ends."
+        )
     n = len(ribbons)
-    for ribbon, rank in zip(ribbons, np.argsort(np.argsort(means, kind="stable"))):
+    for ribbon, rank in zip(ribbons, np.argsort(order)):
         expected = [f"o{rank + 1}", f"o{2 * n - rank}"]
         if ribbon["ports"] != expected:
             raise ValueError(
@@ -308,7 +368,7 @@ def _check_ribbons(ribbons, name):
             )
 
 
-def _check_wavelength(wavelength, pdk_name, rtol=1e-3):
+def _check_wavelength(wavelength, pdk_name):
     """Raise ``ValueError`` if an element's design wavelength is none its technology declares.
 
     A stack spans wavelengths, so the test is membership in ``tech.json``'s ``wavelengths``
@@ -320,7 +380,7 @@ def _check_wavelength(wavelength, pdk_name, rtol=1e-3):
     if not declared:
         return
     tech_wl = [int(part) / 1000 for key in declared for part in key[:-2].split("+")]
-    if not any(np.isclose(wl, tech_wl, rtol=rtol).any() for wl in wavelength):
+    if not any(np.isclose(wl, tech_wl, rtol=1e-3).any() for wl in wavelength):
         raise ValueError(
             "Element wavelength {} matches none the technology {!r} declares ({}); it was "
             "designed for a different stack.".format(
@@ -390,22 +450,18 @@ def load_component(pdk_name, name, **kwargs):
         the lower left, each with its guide's ``pathlength``; a 2x2 adds the ``ll``/``ul``/
         ``ur``/``lr`` aliases. A grating carries ``o1``.
     """
-    key, data = (pdk_name, name), None
-    if key not in _KIND:
-        data = read_element(pdk_name, name)
-        _KIND[key] = next(iter(data["geometry"]))
-    kind = _KIND[key]
     # Ahead of the cache: a zero-valued option leaves no trace in the cell name.
-    _check_knobs(kwargs, _KNOBS[kind], name)
-    cell_name = "{}_{}{}".format(pdk_name.strip("/").replace("/", "_"), name, _cache_suffix(kwargs))
+    _check_knobs(kwargs, _KNOBS[parse_element(name)["type"]], name)
+    technology = re.sub(r"[/\\:]", "_", str(pdk_name).strip("/\\"))
+    cell_name = f"{technology}_{name}{_cache_suffix(kwargs)}"
     try:
         return gf.Component(base=gf.kcl[cell_name].base)  # kcl yields a KCell; re-wrap it
     except (KeyError, ValueError):
         pass
 
-    data = data or read_element(pdk_name, name)
+    data = load_element(pdk_name, name)
     _ensure_active_pdk()
-    if kind == "ribbons":
+    if "ribbons" in data["geometry"]:
         component = _draw_ribbons(data["geometry"]["ribbons"], name, **kwargs)
     else:
         from layout.coupling import grating  # lazy: grating imports this module back
@@ -431,7 +487,7 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
         center-to-center pitch, so a coupler's gap closes by the same amount.
     bias_spacing : float
         Added to every center-to-center pitch, in microns, holding the drawn width; the
-        guides move apart by rank of mean ``y``, each of a coupler's two by
+        guides move apart by rank of west-end ``y``, each of a coupler's two by
         ``bias_spacing / 2``. A one-guide element raises on a non-zero value.
 
     Returns
@@ -441,6 +497,11 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
         facing west at a guide's first row and east at its last, with ``pathlength`` the
         guide's polyline length.
     """
+    if not abs(bias_width / _PORT_GRID - np.round(bias_width / _PORT_GRID)) <= 1e-6:
+        raise ValueError(
+            f"bias_width={bias_width} is not a multiple of 2 nm; a port width sits on the 2 nm "
+            "grid, so a width bias must too."
+        )
     n = len(ribbons)
     if bias_spacing and n < 2:
         raise ValueError(
@@ -448,7 +509,7 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
             f"{name!r} draws {n}."
         )
     rows = [np.asarray(ribbon["xyw"], dtype=float) for ribbon in ribbons]
-    ranks = np.argsort(np.argsort([xyw[:, 1].mean() for xyw in rows], kind="stable"))
+    ranks = np.argsort(np.argsort([xyw[0, 1] for xyw in rows], kind="stable"))
     component = gf.Component()
     for ribbon, (x, y, w), rank in zip(ribbons, (xyw.T for xyw in rows), ranks):
         width = w + bias_width
@@ -466,7 +527,7 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
             component.add_port(
                 port,
                 center=(float(x[end]), float(y[end])),
-                width=round(w[end] / 0.002) * 0.002 + bias_width,
+                width=round(w[end] / _PORT_GRID) * _PORT_GRID + bias_width,
                 orientation=orientation,
                 layer=layer,
                 port_type="optical",
@@ -503,16 +564,8 @@ def build_layer_stack(stack):
 
     Returns
     -------
-    LayerStack or None
-        ``None`` when ``stack`` is empty.
-
-    Raises
-    ------
-    KeyError
-        If a knob is missing.
+    LayerStack
     """
-    if not stack:
-        return None
     h, e = float(stack["film_thickness"]), float(stack["etch_depth"])
     box, clad = float(stack["box_thickness"]), float(stack["cladding_thickness"])
     wafer = LogicalLayer(layer=tuple(gf.gpdk.LAYER.WAFER))

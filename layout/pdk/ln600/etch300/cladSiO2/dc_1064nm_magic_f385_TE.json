@@ -7,29 +7,29 @@
  "polarization": "TE",
  "description": "Magic-width symmetric 50:50 directional coupler, 1064 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
  "design": {
-  "a": 0.38530945065353284,
+  "a": 0.3853094507,
   "d": 1.0064,
-  "gap": 0.6210905493464671,
-  "L_c": 7.719700866383032,
-  "L_c_xsec": 17.62752587155096,
+  "gap": 0.6210905493,
+  "L_c": 7.719700866,
+  "L_c_xsec": 17.62752587,
   "R": 40.0,
   "R_declared": 40.0,
-  "fan_share": 0.5620807599005107,
+  "fan_share": 0.5620807599,
   "port_d": 2.7064,
-  "margin": 0.05940009815310366,
-  "Dn": 0.015090036000417792,
+  "margin": 0.05940009815,
+  "Dn": 0.015090036,
   "theta": 60.0,
-  "min_feature": 0.38530945065353284,
-  "trench": 0.27468038783269155,
-  "a_device_null": 0.4345448382296416
+  "min_feature": 0.3853094507,
+  "trench": 0.2746803878,
+  "a_device_null": 0.4345448382
  },
  "performance": [
-  {"at": {"wavelength": 1.064}, "bar": 0.5000000000000001, "cross": 0.4999999999999999},
+  {"at": {"wavelength": 1.064}, "bar": 0.5, "cross": 0.5},
   {"at": {"wavelength": 1.064, "a": 0.28531}, "cross": 0.5},
-  {"at": {"wavelength": 1.064, "a": 0.38531}, "cross": 0.49999999999999967},
-  {"at": {"wavelength": 1.064, "a": 0.48531}, "cross": 0.49999999999999967},
+  {"at": {"wavelength": 1.064, "a": 0.38531}, "cross": 0.5},
+  {"at": {"wavelength": 1.064, "a": 0.48531}, "cross": 0.5},
   {"at": {"wavelength": 1.064, "a": 0.58531}, "cross": 0.5},
-  {"at": {"wavelength": 1.064, "a": 0.68531}, "cross": 0.49999999999999967}
+  {"at": {"wavelength": 1.064, "a": 0.68531}, "cross": 0.5}
  ],
  "provenance": {"version": "0.0.4", "date": "2026-08-11"},
  "geometry": {

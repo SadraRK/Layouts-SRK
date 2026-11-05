@@ -5,7 +5,7 @@
  "technique": "analytic",
  "min_feature": 0.2,
  "description": "analytic eff(res30)=0.003",
- "performance": [{"at": {"resolution": 30}, "eff": 0.003046397333315236}],
+ "performance": [{"at": {"resolution": 30}, "eff": 0.003046397333}],
  "provenance": {
   "source": "eff=0.003-bandwidth=0.000-NA=0.20-gap=20.0-feature=0.200-analytic.h5",
   "version": "sin-pdk-export",

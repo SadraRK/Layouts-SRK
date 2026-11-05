@@ -9,53 +9,53 @@
  "performance": [
   {
    "at": {"polarization": "TE", "cladding": "Air"},
-   "eff": 0.0578,
-   "up": 0.2533,
-   "down": 0.554,
-   "transmit": 0.0387,
-   "reflect": 0.0642,
-   "up_angle": -17.4322,
+   "eff": 0.0587,
+   "up": 0.2529,
+   "down": 0.5528,
+   "transmit": 0.038,
+   "reflect": 0.066,
+   "up_angle": -17.4328,
    "fiber_angle": -11.6318,
-   "budget": 0.9101
+   "budget": 0.9097
   },
-  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0478},
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0487},
   {
    "at": {"polarization": "TE", "cladding": "SiO2"},
    "eff": 0.0321,
-   "up": 0.3497,
-   "down": 0.336,
-   "transmit": 0.1933,
-   "reflect": 0.0718,
-   "up_angle": -15.4925,
+   "up": 0.3504,
+   "down": 0.3368,
+   "transmit": 0.1943,
+   "reflect": 0.0731,
+   "up_angle": -15.501,
    "fiber_angle": -8.0,
-   "budget": 0.9508
+   "budget": 0.9546
   },
   {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0019},
   {
    "at": {"polarization": "TM", "cladding": "Air"},
    "eff": 0.0117,
    "up": 0.3041,
-   "down": 0.5356,
-   "transmit": 0.0772,
-   "reflect": 0.0219,
-   "up_angle": -22.4102,
+   "down": 0.5355,
+   "transmit": 0.0773,
+   "reflect": 0.0218,
+   "up_angle": -22.4101,
    "fiber_angle": -11.6318,
-   "budget": 0.9388
+   "budget": 0.9387
   },
   {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0066},
   {
    "at": {"polarization": "TM", "cladding": "SiO2"},
-   "eff": 0.008,
-   "up": 0.2629,
+   "eff": 0.0081,
+   "up": 0.263,
    "down": 0.2511,
-   "transmit": 0.3696,
+   "transmit": 0.3707,
    "reflect": 0.0642,
-   "up_angle": -13.4001,
+   "up_angle": -13.4084,
    "fiber_angle": -8.0,
-   "budget": 0.9479
+   "budget": 0.9489
   },
-  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0008},
-  {"at": {"resolution": 30}, "eff": 0.05334943112990596}
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.001},
+  {"at": {"resolution": 30}, "eff": 0.05322787839}
  ],
  "provenance": {
   "source": "eff=0.053-bandwidth=0.200-NA=0.20-gap=20.0-feature=0.200-invdes.h5",

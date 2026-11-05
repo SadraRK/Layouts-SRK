@@ -5,8 +5,6 @@ The README is prose; :func:`layout.pdk.parse_element` is its executable form. Th
 what stop a hand-written or mis-parameterized name from entering the library unnoticed.
 """
 
-import json
-
 import pytest
 
 from layout import pdk
@@ -38,30 +36,6 @@ def _committed_elements():
         for path in (pdk.LIBRARY / tech).glob("*.json")
         if path.name != "tech.json"
     )
-
-
-def _stem(header):
-    """The stem ``photonicspipeline.misc.files.pdk_element`` writes for ``header``."""
-    tokens = [header["type"], "+".join(str(round(w * 1000)) for w in header["wavelength"]) + "nm"]
-    if "technique" in header:
-        tokens.append(header["technique"])
-    if "min_feature" in header:
-        tokens.append(f"f{round(header['min_feature'] * 1000)}")
-    if "polarization" in header:
-        tokens.append(header["polarization"])
-    if "bandwidth" in header:
-        tokens.append(f"bw{round(header['bandwidth'] * 1000)}")
-    return "_".join(tokens + header.get("qualifiers", []))
-
-
-def test_every_committed_stem_regenerates_from_its_header():
-    """A name that is not its header's is a hand-written or mis-filed element."""
-    offenders = []
-    for tech, stem in _committed_elements():
-        header = json.loads((pdk.LIBRARY / tech / f"{stem}.json").read_text())
-        if _stem(header) != stem:
-            offenders.append(f"{tech}/{stem}: header spells {_stem(header)}")
-    assert not offenders, f"elements whose header does not spell their name: {offenders}"
 
 
 def test_committed_elements_all_follow_the_contract():

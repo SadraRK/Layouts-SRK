@@ -9,53 +9,53 @@
  "performance": [
   {
    "at": {"polarization": "TE", "cladding": "Air"},
-   "eff": 0.1878,
+   "eff": 0.1899,
    "up": 0.3505,
-   "down": 0.3115,
+   "down": 0.3114,
    "transmit": 0.1854,
-   "reflect": 0.0678,
-   "up_angle": -8.7094,
+   "reflect": 0.0677,
+   "up_angle": -8.714,
    "fiber_angle": -11.6061,
-   "budget": 0.9151
+   "budget": 0.915
   },
-  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.1229},
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.125},
   {
    "at": {"polarization": "TE", "cladding": "SiO2"},
-   "eff": 0.1556,
+   "eff": 0.1543,
    "up": 0.3154,
    "down": 0.239,
    "transmit": 0.3212,
    "reflect": 0.0645,
-   "up_angle": -8.0784,
+   "up_angle": -8.0779,
    "fiber_angle": -8.0,
-   "budget": 0.9401
+   "budget": 0.9402
   },
-  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0704},
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0666},
   {
    "at": {"polarization": "TM", "cladding": "Air"},
    "eff": 0.0468,
    "up": 0.3909,
-   "down": 0.4525,
+   "down": 0.4521,
    "transmit": 0.0677,
-   "reflect": 0.0635,
-   "up_angle": -2.6586,
+   "reflect": 0.0637,
+   "up_angle": -2.659,
    "fiber_angle": -11.6061,
-   "budget": 0.9745
+   "budget": 0.9744
   },
-  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0007},
+  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0008},
   {
    "at": {"polarization": "TM", "cladding": "SiO2"},
-   "eff": 0.0828,
+   "eff": 0.083,
    "up": 0.1984,
    "down": 0.2019,
    "transmit": 0.4632,
-   "reflect": 0.0769,
-   "up_angle": -5.7955,
+   "reflect": 0.0768,
+   "up_angle": -5.7963,
    "fiber_angle": -8.0,
-   "budget": 0.9405
+   "budget": 0.9403
   },
-  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0393},
-  {"at": {"resolution": 30}, "eff": 0.19576043636701293}
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0402},
+  {"at": {"resolution": 30}, "eff": 0.1964665712}
  ],
  "provenance": {
   "source": "eff=0.196-bandwidth=0.100-NA=0.20-gap=20.0-feature=0.300-invdes.h5",

@@ -9,11 +9,5 @@
   "cladding_thickness": 0.0,
   "box_thickness": 4.7
  },
- "wavelengths": {
-  "780nm": {
-   "neff_slab": 1.9880058070802271,
-   "source": "finalized/ln300e150cairw780",
-   "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
-  }
- }
+ "wavelengths": {"780nm": {"neff_slab": 1.988005807, "source": "finalized/ln300e150cairw780"}}
 }

@@ -54,7 +54,7 @@
    "budget": 0.8846
   },
   {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0286},
-  {"at": {"resolution": 30}, "eff": 0.16247069894381}
+  {"at": {"resolution": 30}, "eff": 0.1624706989}
  ],
  "provenance": {
   "source": "eff=0.162-bandwidth=0.000-NA=0.20-gap=20.0-feature=0.200-invdes.h5",

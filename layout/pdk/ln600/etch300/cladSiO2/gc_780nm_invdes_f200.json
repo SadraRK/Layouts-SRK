@@ -5,7 +5,7 @@
  "technique": "invdes",
  "min_feature": 0.2,
  "description": "invdes eff(res30)=0.109",
- "performance": [{"at": {"resolution": 30}, "eff": 0.10869518864722393}],
+ "performance": [{"at": {"resolution": 30}, "eff": 0.1086951886}],
  "provenance": {
   "source": "eff=0.109-bandwidth=0.000-NA=0.20-gap=20.0-feature=0.200-invdes.h5",
   "version": "sin-pdk-export",
