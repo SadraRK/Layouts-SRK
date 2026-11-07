@@ -10,20 +10,8 @@
   "box_thickness": 4.7
  },
  "wavelengths": {
-  "1000nm": {
-   "neff_slab": 2.0560739382861764,
-   "source": "finalized/ln600e500cairw1000",
-   "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
-  },
-  "1300nm": {
-   "neff_slab": 1.9969183958654422,
-   "source": "finalized/ln600e500cairw1300",
-   "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
-  },
-  "1550nm": {
-   "neff_slab": 1.9500547187363728,
-   "source": "finalized/ln600e500cairw1550",
-   "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
-  }
+  "1000nm": {"neff_slab": 2.056073938, "source": "finalized/ln600e500cairw1000"},
+  "1300nm": {"neff_slab": 1.996918396, "source": "finalized/ln600e500cairw1300"},
+  "1550nm": {"neff_slab": 1.950054719, "source": "finalized/ln600e500cairw1550"}
  }
 }

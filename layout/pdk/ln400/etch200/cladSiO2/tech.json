@@ -15,7 +15,7 @@
    "radius": 60.0,
    "neff_slab": 1.6565,
    "source": "photonicspipeline-scratchpad/ln400-pdk/2026-10-29-dc",
-   "note": "single_mode_width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw.py); neff_slab: TE0 of the 0.2 um etched-region slab between SiO2 (transfer matrix), the ln800 convention; bend_radius.min: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, res 30, bend.py / fan_r.py); narrower rails need more. The bend and coupler cross-sections are clad in SiO2 on every side, not the 0.8 um cladding under air this block records."
+   "note": "width: widest drawn width with one guided TE band, MPB res 20 on a 50 nm ladder (smw.py); neff_slab: TE0 of the 0.2 um etched-region slab between SiO2 (transfer matrix), the ln800 convention; radius: radius at 1 dB/m of a single-mode-width rail, rounded up to 10 um (leaky tidy3d curvature sweep, res 30, bend.py / fan_r.py); narrower rails need more. The bend and coupler cross-sections are clad in SiO2 on every side, not the 0.8 um cladding under air this block records."
   }
  }
 }

@@ -5,57 +5,57 @@
  "technique": "invdes",
  "min_feature": 0.2,
  "bandwidth": 0.1,
- "description": "invdes eff(res30)=0.202",
+ "description": "invdes eff(res30)=0.203",
  "performance": [
   {
    "at": {"polarization": "TE", "cladding": "Air"},
-   "eff": 0.198,
+   "eff": 0.1989,
    "up": 0.3566,
-   "down": 0.4782,
+   "down": 0.4781,
    "transmit": 0.0812,
    "reflect": 0.0486,
-   "up_angle": -13.035,
+   "up_angle": -13.0337,
    "fiber_angle": -11.6318,
-   "budget": 0.9646
+   "budget": 0.9645
   },
-  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.1212},
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.1221},
   {
    "at": {"polarization": "TE", "cladding": "SiO2"},
-   "eff": 0.1074,
+   "eff": 0.1081,
    "up": 0.3835,
    "down": 0.326,
-   "transmit": 0.2263,
-   "reflect": 0.041,
-   "up_angle": -12.0177,
+   "transmit": 0.2264,
+   "reflect": 0.0409,
+   "up_angle": -12.0173,
    "fiber_angle": -8.0,
-   "budget": 0.9768
+   "budget": 0.9769
   },
-  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0239},
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0238},
   {
    "at": {"polarization": "TM", "cladding": "Air"},
-   "eff": 0.0897,
+   "eff": 0.0894,
    "up": 0.287,
-   "down": 0.4165,
-   "transmit": 0.1782,
-   "reflect": 0.0824,
-   "up_angle": -6.3375,
+   "down": 0.4167,
+   "transmit": 0.1781,
+   "reflect": 0.0823,
+   "up_angle": -6.3306,
    "fiber_angle": -11.6318,
-   "budget": 0.9642
+   "budget": 0.9641
   },
-  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0169},
+  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0143},
   {
    "at": {"polarization": "TM", "cladding": "SiO2"},
-   "eff": 0.0749,
-   "up": 0.2374,
-   "down": 0.1844,
-   "transmit": 0.5173,
+   "eff": 0.0755,
+   "up": 0.2375,
+   "down": 0.1845,
+   "transmit": 0.5174,
    "reflect": 0.0368,
-   "up_angle": -2.9565,
+   "up_angle": -2.9618,
    "fiber_angle": -8.0,
-   "budget": 0.9759
+   "budget": 0.9763
   },
-  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0391},
-  {"at": {"resolution": 30}, "eff": 0.20187737490413352}
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0382},
+  {"at": {"resolution": 30}, "eff": 0.2033837086}
  ],
  "provenance": {
   "source": "eff=0.202-bandwidth=0.100-NA=0.20-gap=20.0-feature=0.200-invdes.h5",

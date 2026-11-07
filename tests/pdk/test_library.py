@@ -34,7 +34,7 @@ def test_every_element_renders(subtests):
     for tech, stem in _elements():
         component = data = None
         with subtests.test(tech=tech, element=stem):
-            data = pdk.read_element(tech, stem)
+            data = pdk.load_element(tech, stem)
             component = pdk.load_component(tech, stem)
             assert sum(len(v) for v in component.get_polygons(merge=False).values()) > 0
             rendered += 1

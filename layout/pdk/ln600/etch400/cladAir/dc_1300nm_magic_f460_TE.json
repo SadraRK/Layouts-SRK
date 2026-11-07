@@ -7,24 +7,22 @@
  "polarization": "TE",
  "description": "Magic-width symmetric 50:50 directional coupler, 1300 nm, TE. Width CD nulled (dDn/da = 0 at fixed pitch).",
  "design": {
-  "a": 0.4599980397430151,
+  "a": 0.4599980397,
   "d": 1.1619,
-  "gap": 0.7019019602569848,
-  "L_c": 24.78854702845383,
-  "L_c_xsec": 33.628813033376865,
+  "gap": 0.7019019603,
+  "L_c": 24.78854703,
+  "L_c_xsec": 33.62881303,
   "R": 40.0,
   "R_declared": 40.0,
-  "fan_share": 0.26778115465149,
+  "fan_share": 0.2677811547,
   "port_d": 3.0619,
-  "margin": 0.15337441200171995,
-  "Dn": 0.009664331586054937,
+  "margin": 0.153374412,
+  "Dn": 0.009664331586,
   "theta": 60.0,
-  "min_feature": 0.4599980397430151,
-  "trench": 0.24002174490528405
+  "min_feature": 0.4599980397,
+  "trench": 0.2400217449
  },
- "performance": [
-  {"at": {"wavelength": 1.3}, "bar": 0.4999999999999999, "cross": 0.5000000000000001}
- ],
+ "performance": [{"at": {"wavelength": 1.3}, "bar": 0.5, "cross": 0.5}],
  "provenance": {"version": "0.0.4", "date": "2026-08-18"},
  "geometry": {
   "ribbons": [

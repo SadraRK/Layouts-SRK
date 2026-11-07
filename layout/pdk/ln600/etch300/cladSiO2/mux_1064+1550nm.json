@@ -6,7 +6,7 @@
  "design": {
   "a": 0.5,
   "gap": 0.5,
-  "L_c": 79.21926595079375,
+  "L_c": 79.21926595,
   "R": 150.0,
   "bend": "euler",
   "port_d": 3.5,
@@ -14,7 +14,7 @@
   "m": 1.0,
   "crossing_wavelength": 1.064,
   "staying_wavelength": 1.55,
-  "L_total": 156.6349859237829,
+  "L_total": 156.6349859,
   "branch_order": 1.0,
   "spacing": 1.0,
   "corners": {"e": 0.025, "a": 0.05, "wavelength": 0.02},
@@ -22,14 +22,14 @@
   "dn_resolution_ladder_run": false
  },
  "performance": [
-  {"at": {"wavelength": 1.064}, "cross": 0.9999999999999996},
-  {"at": {"wavelength": 1.064, "stat": "worst"}, "cross": 0.8063746612102732},
-  {"at": {"wavelength": [1.044, 1.064, 1.084], "stat": "worst"}, "cross": 0.6361398707665118},
-  {"at": {"wavelength": 1.55}, "leak": 0.00792745495151548},
-  {"at": {"wavelength": 1.55, "stat": "worst"}, "leak": 0.19248584548674105},
-  {"at": {"wavelength": [1.53, 1.55, 1.57], "stat": "worst"}, "leak": 0.356518596791678},
-  {"at": {"wavelength": 1.55, "a": [-0.02, 0.02], "stat": "worst"}, "leak": 0.05547693932507785},
-  {"at": {"wavelength": 1.55, "a": [-0.05, 0.05], "stat": "worst"}, "leak": 0.1268011658854214}
+  {"at": {"wavelength": 1.064}, "cross": 1.0},
+  {"at": {"wavelength": 1.064, "stat": "worst"}, "cross": 0.8063746612},
+  {"at": {"wavelength": [1.044, 1.064, 1.084], "stat": "worst"}, "cross": 0.6361398708},
+  {"at": {"wavelength": 1.55}, "leak": 0.007927454952},
+  {"at": {"wavelength": 1.55, "stat": "worst"}, "leak": 0.1924858455},
+  {"at": {"wavelength": [1.53, 1.55, 1.57], "stat": "worst"}, "leak": 0.3565185968},
+  {"at": {"wavelength": 1.55, "a": [-0.02, 0.02], "stat": "worst"}, "leak": 0.05547693933},
+  {"at": {"wavelength": 1.55, "a": [-0.05, 0.05], "stat": "worst"}, "leak": 0.1268011659}
  ],
  "provenance": {
   "version": "31b0c5f+supermode_pair_fix",

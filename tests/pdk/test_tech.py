@@ -31,18 +31,25 @@ def test_load_tech_refuses_a_malformed_file(tmp_path, subtests):
             {**TECH, "stack": {k: v for k, v in TECH["stack"].items() if k != "etch_depth"}},
             "stack key 'etch_depth'",
         ),
-        "a v1 wavelengths entry": (
+        "a stray entry key": (
             {**TECH, "wavelengths": {"1550nm": {"design": {}}}},
+            "wavelengths entry '1550nm'",
+        ),
+        "a null wavelengths map": ({**TECH, "wavelengths": None}, "must be objects"),
+        "an entry that is not an object": (
+            {**TECH, "wavelengths": {"1550nm": 0.8}},
             "wavelengths entry '1550nm'",
         ),
     }
     for i, (name, (tech, match)) in enumerate(cases.items()):
-        with subtests.test(f"{name} raises", case=name):
+        with subtests.test(f"{name} raises, from a file or in memory", case=name):
             folder = tmp_path / str(i)
             folder.mkdir()
             (folder / "tech.json").write_text(json.dumps(tech))
             with pytest.raises(ValueError, match=match):
                 load_tech(str(folder))
+            with pytest.raises(ValueError, match=match):
+                pdk.validate_tech(tech, str(folder))
 
 
 def test_layer_resolution():
@@ -53,18 +60,11 @@ def test_layer_resolution():
         layers.layer("does_not_exist")
 
 
-def test_schema_check():
-    pdk._check_schema("layout.pdk.tech/2", "layout.pdk.tech/2")  # matching -> ok
-    with pytest.raises(ValueError):
-        pdk._check_schema("layout.pdk.tech/1", "layout.pdk.tech/2")
-    with pytest.raises(ValueError):
-        pdk._check_schema("", "layout.pdk.tech/2")
-
-
 def test_committed_library_technology_loads():
     # A committed technology must parse, and it is named by its nested (stack) path.
     name = "ln600/etch300/cladSiO2"
     assert name in list_pdks()
+    assert "ln600/etch300" not in list_pdks()  # no tech.json, so no technology
     assert "1550nm" in load_tech(name)["wavelengths"]  # the stack itself carries no wavelength
 
 
@@ -76,7 +76,6 @@ def _technology(tmp_path, name, wavelengths):
 
 
 def test_wavelengths_map_gives_one_cross_section_each(tmp_path):
-    pytest.importorskip("gdsfactory")
     multi = _technology(
         tmp_path,
         "multi",
@@ -91,7 +90,6 @@ def test_wavelengths_map_gives_one_cross_section_each(tmp_path):
 
 
 def test_an_entry_without_width_and_radius_binds_nothing(tmp_path):
-    pytest.importorskip("gdsfactory")
     partial = _technology(
         tmp_path, "partial", {"780nm": {"neff_slab": 1.9}, "1550nm": {"width": 0.8}}
     )
@@ -101,32 +99,19 @@ def test_an_entry_without_width_and_radius_binds_nothing(tmp_path):
 
 
 def test_single_wavelength_stack_binds_plain_strip(tmp_path):
-    pytest.importorskip("gdsfactory")
     one = _technology(tmp_path, "one", {"1550nm": {"width": 0.8, "radius": 100.0}})
     assert pdk.build_pdk(one).get_cross_section("strip").width == pytest.approx(0.8)
 
 
 def test_committed_library_cross_sections_are_designed():
     """A production stack must route on its own waveguide, not the generic 0.5 um strip."""
-    pytest.importorskip("gdsfactory")
     built = pdk.build_pdk("ln600/etch300/cladSiO2")
     strip = built.get_cross_section("strip_1064nm")
     assert strip.width == pytest.approx(0.6)
     assert strip.radius == pytest.approx(40)
 
 
-def test_nested_technologies_are_named_by_path(tmp_path, monkeypatch):
-    monkeypatch.setattr(pdk, "LIBRARY", tmp_path)
-    nested = tmp_path / "ln600" / "etch300" / "cladAir" / "w1300"
-    nested.mkdir(parents=True)
-    (nested / "tech.json").write_text(json.dumps(TECH))
-    (tmp_path / "ln600" / "etch300" / "notatech").mkdir()  # no tech.json -> not a PDK
-    assert list_pdks() == ["ln600/etch300/cladAir/w1300"]
-    assert load_tech("ln600/etch300/cladAir/w1300") == TECH
-
-
 def test_build_layer_stack(subtests):
-    pytest.importorskip("gdsfactory")
     from layout.pdk import build_layer_stack
 
     stack = TECH["stack"]

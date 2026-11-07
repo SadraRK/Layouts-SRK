@@ -6,6 +6,7 @@ is tested independently of photonicspipeline's writer.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -13,22 +14,37 @@ from layout import pdk
 from tests.pdk.conftest import GRATING, ribbons, write_element
 
 
-def test_read_element_returns_the_payload(tmp_lib):
+def test_load_element_returns_the_payload(tmp_lib):
     write_element(tmp_lib, "dc_1550nm_magic_f700_TE", ribbons([-0.675, 0.675]))
-    data = pdk.read_element(tmp_lib, "dc_1550nm_magic_f700_TE")
+    data = pdk.load_element(tmp_lib, "dc_1550nm_magic_f700_TE")
     assert (data["type"], data["min_feature"], data["polarization"]) == ("dc", 0.7, "TE")
 
 
-def test_read_element_refuses_a_malformed_file(tmp_lib, subtests):
+def test_load_element_refuses_a_malformed_file(tmp_lib, subtests):
     swapped = ribbons([-0.675, 0.675])
     swapped["ribbons"][0]["ports"] = ["o1", "o3"]  # pp's west-to-east numbering
     backward = ribbons([0.0])
     backward["ribbons"][0]["xyw"].reverse()
+    crossing = ribbons([-0.675, 0.675])
+    crossing["ribbons"][0]["xyw"][-1][1] = 2.0
+    nan = ribbons([-0.675, 0.675])
+    nan["ribbons"][0]["xyw"][3][2] = float("nan")
+    still = ribbons([0.0], x0=0.0, x1=0.0)
     cases = {
         "a 2x2 in pp numbering": ("dc_1550nm_swapped", swapped, {}, "counterclockwise"),
         "a ribbon running east to west": ("taper_1550nm_back", backward, {}, "west to east"),
         "an unknown key": ("dc_1550nm_extra", ribbons([0.0]), {"uncertainty": {}}, "unknown"),
-        "a v1 schema": ("dc_1550nm_old", ribbons([0.0]), {"schema": "pp.pdk.element/1"}, "schema"),
+        "another schema": (
+            "dc_1550nm_old",
+            ribbons([0.0]),
+            {"schema": "pp.pdk.element/1"},
+            "schema",
+        ),
+        "ribbons that cross": ("dc_1550nm_crossing", crossing, {}, "change order"),
+        "a non-finite row": ("dc_1550nm_nan", nan, {}, "non-finite"),
+        "no ribbons": ("dc_1550nm_empty", {"ribbons": []}, {}, "non-empty"),
+        "a ribbon whose x never advances": ("taper_1550nm_still", still, {}, "advance"),
+        "a grating type drawn as ribbons": ("gc_1550nm_ribbon", ribbons([0.0]), {}, "takes no"),
         "a header disagreeing with the stem": (
             "dc_1550nm_magic_f700",
             ribbons([0.0]),
@@ -45,10 +61,12 @@ def test_read_element_refuses_a_malformed_file(tmp_lib, subtests):
         ),
     }
     for name, (stem, geometry, fields, match) in cases.items():
-        with subtests.test(f"{name} raises, naming why", case=name):
-            write_element(tmp_lib, stem, geometry, **fields)
+        with subtests.test(f"{name} raises, naming why, from a file or in memory", case=name):
+            data = json.loads(write_element(tmp_lib, stem, geometry, **fields).read_text())
             with pytest.raises(ValueError, match=match):
-                pdk.read_element(tmp_lib, stem)
+                pdk.load_element(tmp_lib, stem)
+            with pytest.raises(ValueError, match=match):
+                pdk.validate_element(data, tmp_lib, stem)
 
 
 def test_a_slot_word_qualifier_is_refused(tmp_lib, subtests):
@@ -62,14 +80,13 @@ def test_a_slot_word_qualifier_is_refused(tmp_lib, subtests):
 
 def test_missing_element_lists_the_available_stems(tmp_lib, subtests):
     write_element(tmp_lib, "dc_1550nm_present", ribbons([0.0]))
-    for name in ("dc_1550nm_absent", "dc_1550nm_present.json", "tech"):
+    for name in ("dc_1550nm_absent", "dc_1550nm_present.json"):
         with subtests.test("the error names the stems present", name=name):
             with pytest.raises(FileNotFoundError, match=r"available: dc_1550nm_present\)"):
-                pdk.read_element(tmp_lib, name)
+                pdk.load_element(tmp_lib, name)
 
 
 def test_a_device_element_draws_with_ports_and_pathlength(tmp_lib):
-    pytest.importorskip("gdsfactory")
     write_element(tmp_lib, "taper_1550nm", ribbons([0.0], width=1.0, x0=0.0, x1=10.0))
     c = pdk.load_component(tmp_lib, "taper_1550nm")
     assert sorted(p.name for p in c.ports) == ["o1", "o2"]
@@ -79,7 +96,6 @@ def test_a_device_element_draws_with_ports_and_pathlength(tmp_lib):
 
 
 def test_a_tapered_fiber_element_takes_a_width_bias(tmp_lib):
-    pytest.importorskip("gdsfactory")
     tapered = {
         "ribbons": [
             {"layer": "wg", "ports": ["o1", "o2"], "xyw": [[-5, 0, 0.5], [0, 0, 0.3], [5, 0, 0.2]]}
@@ -91,7 +107,6 @@ def test_a_tapered_fiber_element_takes_a_width_bias(tmp_lib):
 
 
 def test_renderer_options_reach_the_renderer(tmp_lib):
-    pytest.importorskip("gdsfactory")
     write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
     plain = pdk.load_component(tmp_lib, "gc_1550nm_invdes")
     biased = pdk.load_component(tmp_lib, "gc_1550nm_invdes", bias_tooth=0.05)
@@ -101,7 +116,6 @@ def test_renderer_options_reach_the_renderer(tmp_lib):
 
 def test_renderer_options_are_part_of_the_cell_identity(tmp_lib, subtests):
     """Two biases must be two cells: the name cache would otherwise serve the first geometry."""
-    pytest.importorskip("gdsfactory")
     write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
     write_element(tmp_lib, "dc_1550nm", ribbons([-0.675, 0.675]))
     for stem, options in (
@@ -128,6 +142,12 @@ def test_renderer_options_are_part_of_the_cell_identity(tmp_lib, subtests):
             == pdk.load_component(tmp_lib, "gc_1550nm_invdes").name
         )
 
+    with subtests.test("a path names the cell its string does"):
+        assert (
+            pdk.load_component(Path(tmp_lib), "gc_1550nm_invdes").name
+            == pdk.load_component(tmp_lib, "gc_1550nm_invdes").name
+        )
+
     with subtests.test("one bias spelled two ways is one cell"):
         assert (
             pdk.load_component(tmp_lib, "gc_1550nm_invdes", bias_gap=1).name
@@ -137,7 +157,6 @@ def test_renderer_options_are_part_of_the_cell_identity(tmp_lib, subtests):
 
 def test_an_option_the_geometry_does_not_take_raises(tmp_lib, subtests):
     """The options are the process biases; a renderer's other defaults are the file's own style."""
-    pytest.importorskip("gdsfactory")
     write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
     write_element(tmp_lib, "dc_1550nm", ribbons([0.0]))
     for stem, option in (
@@ -162,23 +181,24 @@ def _declare(pdk_name, *names):
 
 
 def test_element_wavelength_must_be_declared_by_the_technology(tmp_lib, subtests):
-    write_element(tmp_lib, "gc_780nm_invdes", GRATING)
-    with subtests.test("an undeclared wavelength raises"):
+    data = json.loads(write_element(tmp_lib, "gc_780nm_invdes", GRATING).read_text())
+    with subtests.test("an undeclared wavelength raises, from a file or in memory"):
         _declare(tmp_lib, "1550nm")
         with pytest.raises(ValueError, match="matches none"):
-            pdk.read_element(tmp_lib, "gc_780nm_invdes")
+            pdk.load_element(tmp_lib, "gc_780nm_invdes")
+        with pytest.raises(ValueError, match="matches none"):
+            pdk.validate_element(data, tmp_lib, "gc_780nm_invdes")
 
     with subtests.test("one declared wavelength among several passes"):
         _declare(tmp_lib, "780nm", "1550nm")
-        assert pdk.read_element(tmp_lib, "gc_780nm_invdes")["wavelength"] == [0.78]
+        assert pdk.load_element(tmp_lib, "gc_780nm_invdes")["wavelength"] == [0.78]
 
     with subtests.test("a technology declaring none skips the check"):
         _declare(tmp_lib)
-        assert pdk.read_element(tmp_lib, "gc_780nm_invdes")["wavelength"] == [0.78]
+        assert pdk.load_element(tmp_lib, "gc_780nm_invdes")["wavelength"] == [0.78]
 
 
 def test_build_pdk_registers_every_element(tmp_lib):
-    pytest.importorskip("gdsfactory")
     write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
     write_element(tmp_lib, "dc_1550nm", ribbons([-0.675, 0.675]))
     cells = pdk.build_pdk(tmp_lib).cells

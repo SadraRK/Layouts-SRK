@@ -10,24 +10,20 @@
   "box_thickness": 4.7
  },
  "wavelengths": {
-  "780nm": {
-   "neff_slab": 1.9993394019865147,
-   "source": "finalized/ln300e150cSiO2w780",
-   "note": "single_mode_width is placeholder (0.8 um scaled from 1550 nm)."
-  },
+  "780nm": {"neff_slab": 1.999339402, "source": "finalized/ln300e150cSiO2w780"},
   "980nm": {
    "width": 0.5,
    "radius": 40.0,
-   "neff_slab": 1.7221365994550826,
+   "neff_slab": 1.722136599,
    "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
-   "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+   "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. radius is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
   },
   "1064nm": {
    "width": 0.7,
    "radius": 40.0,
-   "neff_slab": 1.6944776669725705,
+   "neff_slab": 1.694477667,
    "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
-   "note": "single_mode_width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. bend_radius.min is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+   "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. radius is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
   }
  }
 }

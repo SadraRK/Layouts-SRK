@@ -54,8 +54,8 @@
    "budget": 1.0141
   },
   {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0014},
-  {"at": {"resolution": 30}, "eff": 0.07277452419139137},
-  {"at": {"resolution": 60}, "eff": 0.08221197826619943}
+  {"at": {"resolution": 30}, "eff": 0.07277452419},
+  {"at": {"resolution": 60}, "eff": 0.08221197827}
  ],
  "provenance": {"version": "sin-pdk-export", "date": "2026-07-31"},
  "geometry": {

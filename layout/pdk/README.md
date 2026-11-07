@@ -18,11 +18,11 @@ c = gf.Component()
 gc = pdk.load_component("ln400/etch300/cladAir", "gc_1550nm_invdes_f200_bw100")
 c.add_ref(gc)
 
-card = pdk.read_element("ln400/etch300/cladAir", "gc_1550nm_invdes_f200_bw100")
+card = pdk.load_element("ln400/etch300/cladAir", "gc_1550nm_invdes_f200_bw100")
 print(card["description"], card.get("performance"))
 ```
 
-`load_component` builds an element from its file; `read_element` returns the validated file itself, for its description, design and performance. Both take the stem without a suffix. The file is the source of truth: its geometry is drawn as stored, and every setting the renderer reads is stored in it, so a renderer default cannot restyle committed geometry. `build_pdk` and `activate` will assemble a real `gf.Pdk` out of a technology if you want one, but nothing here requires it.
+`load_component` builds an element from its file; `load_element` returns the validated file itself, for its description, design and performance. Both take the stem without a suffix. The file is the source of truth: its geometry is drawn as stored, and every setting the renderer reads is stored in it, so a renderer default cannot restyle committed geometry. `build_pdk` and `activate` will assemble a real `gf.Pdk` out of a technology if you want one, but nothing here requires it.
 
 ### Applying a litho bias
 
@@ -48,22 +48,22 @@ gap = g + bias_spacing - bias_width
 pitch = p + bias_spacing  # bias_width does not move it
 ```
 
-Each guide's rows become `w + bias_width` wide, and `bias_spacing` moves the guides apart by rank of mean `y`, each of a coupler's two by `bias_spacing / 2`. A one-guide element has nothing to separate, so a non-zero `bias_spacing` there is an error.
+Each guide's rows become `w + bias_width` wide, and `bias_spacing` moves the guides apart by rank of west-end `y`, each of a coupler's two by `bias_spacing / 2`. A one-guide element has nothing to separate, so a non-zero `bias_spacing` there is an error. Port widths sit on a 2 nm grid, so `bias_width` must be a multiple of 2 nm.
 
 ### Ports
 
-A ribbon device's ports are its guides' ends, `o1`, `o2`, ... counterclockwise from the lower left: with N guides ranked by mean `y`, guide k (k = 1 lowest) runs from `o<k>` in the west to `o<2N+1-k>` in the east. A 2x2 is therefore numbered as `directional_coupler` is, and also carries the aliases `ll`/`ul`/`ur`/`lr`, so a loaded coupler or mux stands in for it as a `coupler_spec`. A file numbered otherwise is refused. Each port is its row's `w` rounded to 2 nm wide, and its `pathlength` is the length of its guide's centerline, the polyline through the rows' `(x, y)`.
+A ribbon device's ports are its guides' ends, `o1`, `o2`, ... counterclockwise from the lower left: with N guides ranked by the `y` of their west ends, an order their east ends must keep, guide k (k = 1 lowest) runs from `o<k>` in the west to `o<2N+1-k>` in the east. A 2x2 is therefore numbered as `directional_coupler` is, and also carries the aliases `ll`/`ul`/`ur`/`lr`, so a loaded coupler or mux stands in for it as a `coupler_spec`. A file numbered otherwise is refused. Each port is its row's `w` rounded to 2 nm wide, and its `pathlength` is the length of its guide's centerline, the polyline through the rows' `(x, y)`.
 
 ## Adding a device
 
-Elements and `tech.json` are written by photonicspipeline, never by hand: the writers validate the schema below, generate the name from the header, and print the canonical layout.
+Elements and `tech.json` are written by photonicspipeline, never by hand: the writers check each file with `validate_element` and `validate_tech` before writing it, generate the name from the header, and print the canonical layout.
 
 ```python
 from photonicspipeline.misc.files import pdk_technology, save_pdk_technology
 
 tech = pdk_technology("ln", 0.6, cladding="SiO2", etch=0.3)  # 'ln600/etch300/cladSiO2'
 save_pdk_technology(f"{LIBRARY}/{tech}", stack, wavelengths)  # LIBRARY is layout/layout/pdk
-device.pdk_element(f"{LIBRARY}/{tech}", "One paragraph.", type="dc", technique="magic",
+device.pdk_element(f"{LIBRARY}/{tech}", "One paragraph.", kind="dc", technique="magic",
                    min_feature=0.547, design={...}, performance=[...], provenance={...})
 grating.pdk_element(f"{LIBRARY}/{tech}", "One paragraph.", a=0.8, technique="invdes")
 ```
@@ -109,7 +109,7 @@ Schema `layout.pdk.element/2`. Units are microns, degrees and linear power ratio
 | `description` | yes | one paragraph |
 | `design` | no | descriptive parameters under photonicspipeline's names (`a`, `gap`, `L_c`, `R`, `theta`, ...); never drawn |
 | `performance` | no | rows `{"at": {conditions}, <quantity>: value, ...}` |
-| `provenance` | no | `source`, `version`, `date`, `model`, `resolution`: strings and numbers |
+| `provenance` | no | strings and numbers, e.g. `source`, `version`, `date`, `model`, `resolution` |
 | `notes` | no | a list of caveats and method remarks |
 | `geometry` | yes | exactly one of `ribbons` and `focusing_grating` |
 
@@ -117,9 +117,9 @@ The header holds each stem token's value, so `min_feature` is the token (`0.547`
 
 **`ribbons`** is a list of guides, each `{"layer", "ports": [west, east], "xyw": [[x, y, w], ...]}`. The outline is `y +/- w/2` at each `x`; `x` never decreases; the first row is the west port and the last the east port. A ribbon is one guide sampled west to east with both edges at one `x`, so warped or rotated devices, `follow_waveguide` facets, rings, MMIs and anything two-valued in `x` need a new geometry kind, which `layout.pdk.element/2` can add without breaking its files.
 
-**`focusing_grating`** holds every parameter `layout.coupling.grating.render_focusing_grating` reads: `layer`, `wg_width`, `neff_slab`, `focus_distance`, `NA`, `adiabat`, `support_width`, `support_inset`, `follow_taper` and `teeth` (`[gap, tooth]` rows). Its design wavelength is the element's one `wavelength`; its port is `o1`.
+**`focusing_grating`** holds every parameter `layout.coupling.grating.render_focusing_grating` reads: `layer`, `wg_width`, `neff_slab`, `focus_distance`, `NA`, `adiabat`, `support_width`, `support_inset`, `follow_taper` and `teeth` (`[gap, tooth]` rows). It is drawn at the element's one `wavelength`, a whole number of nanometers; its port is `o1`.
 
-Geometry rows print one per line at eight decimals; every other number is its shortest repr. The description, header and metadata come first, so the top of a file is its card.
+Geometry rows print one per line at eight decimals, every float outside `geometry` keeps ten significant digits, and a long list of numbers wraps onto full lines. The description, header and metadata come first, so the top of a file is its card.
 
 ## `tech.json`
 

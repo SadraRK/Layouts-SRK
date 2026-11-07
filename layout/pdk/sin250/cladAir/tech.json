@@ -12,21 +12,21 @@
  "wavelengths": {
   "780nm": {
    "width": 0.59,
-   "neff_slab": 1.8006812917644044,
+   "neff_slab": 1.800681292,
    "source": "photonicspipeline-examples/grating_sin.py (SiN campaign, res-30 optimize)",
-   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; single_mode_width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fibre mode."
+   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fiber mode."
   },
   "1324nm": {
    "width": 1.4,
-   "neff_slab": 1.624282166820951,
+   "neff_slab": 1.624282167,
    "source": "photonicspipeline-examples/grating_sin.py (SiN campaign, res-30 optimize)",
-   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; single_mode_width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fibre mode."
+   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fiber mode."
   },
   "1550nm": {
    "width": 1.98,
-   "neff_slab": 1.5727759760339226,
+   "neff_slab": 1.572775976,
    "source": "photonicspipeline-examples/grating_sin.py (SiN campaign, res-30 optimize)",
-   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; single_mode_width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fibre mode."
+   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fiber mode."
   }
  }
 }
