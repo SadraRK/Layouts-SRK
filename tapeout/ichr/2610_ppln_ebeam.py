@@ -165,7 +165,7 @@ def ppln_test():
 
     return c
 
-for case in ["2um", "10um"]:
+for case in ["2um", "10um", "400", "800"]:
     this_name = name + "_" + case
     fin = gf.Component(name=this_name)
 
