@@ -1,19 +1,22 @@
+import os
+
 import numpy as np
 from functools import partial
 
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, crossing_tapered
+from layout.core import GDS
+from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
+from layout.devices.couplers import crossing, y_junction, directional_coupler, crossing_tapered
 from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, route0
 # layout.rf import coplanar, coplanar_pads, coplanar_waveguide
-from layout.components.modulators import am_pm_pm
+from layout.electrooptics.modulators import am_pm_pm
 
 from layout.core.logos import get_cal
 from layout.core.layers import Layers
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
 pad_pitch = 1.35e3
@@ -31,7 +34,7 @@ def YFAv8(version="recycling"):
 
     # Main devices
     if version == "base":
-        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, recycling=0))
+        timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered, coupler_spec2=None))
     elif version == "recycling":
         timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
     elif version == "storage" or version == "q-switch":
@@ -66,7 +69,7 @@ def YFAv8(version="recycling"):
         orientation=-90, width=ec_width, layer=Layers.wg
     )
     ec_top0 = gf.Port(
-        name="top", center=(timelens.ports["o1"].center[0]+200, chip_shape[1]/2-ec_length),
+        name="top", center=(timelens.ports["o5"].center[0]+200, chip_shape[1]/2-ec_length),
         orientation=90, width=ec_width, layer=Layers.wg
     )
 
@@ -81,8 +84,8 @@ def YFAv8(version="recycling"):
     route0(c, ec_bottom.ports["o2"], bragg.ports["o4"], taper_length=taper_length)
     route0(c, ec_bottom.ports["o1"], supercontinuum.ports["o1"], taper_length=taper_length)
 
-    route0(c, ec_top.ports["o2"], timelens.ports["o0"], taper_length=taper_length)
-    route0(c, ec_top.ports["o1"], timelens.ports["o1"], taper_length=taper_length)
+    route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
+    route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)
 
     # Logos
     for x in [-1, 0, 1]:
@@ -95,4 +98,4 @@ fin.add_ref(YFAv8(version="recycling")).move((0,0))
 # fin.add_ref(YFAv8(version="recycling")).move((0,8e3))
 
 fin.show()
-fin.write_gds(name + ".gds")  # write it to a GDS file. You can open it in klayout.
+fin.write_gds(os.path.join(GDS, name + ".gds"))  # write it to a GDS file. You can open it in klayout.

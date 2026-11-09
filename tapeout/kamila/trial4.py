@@ -1,34 +1,29 @@
-import numpy as np
-from functools import partial
-import tqdm
+import os
+import sys
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-
-from layout.core.markers import marker_ebl, calipermarker, calipermarker_array
-from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
-from layout.core.logos import get_cal, get_mj
-from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
-
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
-from layout.components.ppln import ppln_electrode_2layer, ppln_electrode
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
+
+from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.routing import (
+    extend,
+    route,
+)
+from layout.nonlinear.ppln import ppln_electrode
+
 gf.gpdk.PDK.activate()
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0]
-shape = (1.5e4, 1.5e4) # where we will cleave (boundaries at +/- 7500)
+name = __file__.split(os.sep)[-1].split(".")[0]
+shape = (1.5e4, 1.5e4)  # where we will cleave (boundaries at +/- 7500)
 
 ec_width = 3
 ec_length = 1000
 ec_taper = 500
+
 
 def edge_coupler(length=1000, width=3):
     c = gf.Component()
@@ -36,12 +31,13 @@ def edge_coupler(length=1000, width=3):
     for x in [1, 2]:
         c.add_port(
             name=f"o{x}",
-            center=((2*x-3)*length/2, 0),
-            orientation=180 * (x-2),
+            center=((2 * x - 3) * length / 2, 0),
+            orientation=180 * (x - 2),
             width=width,
-            layer=Layers.wg
+            layer=Layers.wg,
         )
     return c
+
 
 # --- HELPER FUNCTION TO GENERATE ELECTRODE WITH CENTERED WAVEGUIDE ---
 def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
@@ -58,21 +54,29 @@ def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
     c.add_ref(gf.components.rectangle(size=(wg_length, wg_width), centered=True, layer=Layers.wg))
 
     # 3. Add ports to the waveguide ends so we can track their positions after transformation
-    c.add_port(name="o1", center=(-wg_length/2, 0), orientation=180, width=wg_width, layer=Layers.wg)
-    c.add_port(name="o2", center=(wg_length/2, 0), orientation=0, width=wg_width, layer=Layers.wg)
+    c.add_port(
+        name="o1", center=(-wg_length / 2, 0), orientation=180, width=wg_width, layer=Layers.wg
+    )
+    c.add_port(name="o2", center=(wg_length / 2, 0), orientation=0, width=wg_width, layer=Layers.wg)
 
     return c
 
 
 chip = gf.Component("TOP")
 fname = name
-fname_out = "tapeout/kamila/gds/" + fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 # Pattern outline
-chip.add_ref(gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0,0)))
-chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0,0)))
+chip.add_ref(
+    gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0, 0))
+)
+chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
 chip.add_ref(marker_ebl(shape))
-chip.add_ref(calipermarker_array(chip_shape=(shape[0]-500, shape[1]+500), layer1=Layers.wg, layer2=(100,0)))
+chip.add_ref(
+    calipermarker_array(
+        chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
+    )
+)
 
 base_period = 4.235562
 wg_width = 1.2
@@ -84,7 +88,7 @@ dx = 2000
 stagger = 100
 
 dev = gf.Component("device array")
-device_refs = [] # List to track all placed devices
+device_refs = []  # List to track all placed devices
 
 for row in range(rows):
     angle = (row / rows) * 45
@@ -93,10 +97,7 @@ for row in range(rows):
 
         # Build the combined device (Electrode + Waveguide centered)
         device_cell = make_device_with_waveguide(
-            base_period=base_period,
-            name=cell_name,
-            wg_width=wg_width,
-            wg_length=1800
+            base_period=base_period, name=cell_name, wg_width=wg_width, wg_length=1800
         )
 
         # Instantiate a reference, rotate the entire assembly, and move to grid spot
@@ -107,7 +108,7 @@ for row in range(rows):
         # Track reference
         device_refs.append(device_ref)
 
-dev.center = (0,0)
+dev.center = (0, 0)
 chip.add_ref(dev)
 
 # --- ROUTING: edge couplers + smooth waveguide connections ---
@@ -135,16 +136,16 @@ chip.add_ref(dev)
 
 for device_ref in device_refs:
     # Absolute port positions after rotation + translation
-    y_left  = device_ref.ports["o1"].center[1]
+    y_left = device_ref.ports["o1"].center[1]
     y_right = device_ref.ports["o2"].center[1]
 
     # --- Left edge coupler (chip input facet) ---
     ec_in = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
-    ec_in.move((-shape[0]/2, y_left))
+    ec_in.move((-shape[0] / 2, y_left))
 
     # --- Right edge coupler (chip output facet) ---
     ec_out = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
-    ec_out.move((shape[0]/2, y_right))
+    ec_out.move((shape[0] / 2, y_right))
 
     # --- Left taper: ec_width → wg_width, departing eastward ---
     # ec_in.o2 is at (-7000, y_left), orientation 0°.
@@ -172,8 +173,8 @@ for device_ref in device_refs:
     # device.o1: (180+angle)°      at device left port
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
-        chip.add_ref(route(port_in, device_ref.ports["o1"]))
-    except Exception as e:
+        chip.add_ref(route(port_in, device_ref.ports["o1"], radius=100))
+    except Exception as e:  # noqa: BLE001 -- printed; the chip is drawn without it.
         print(f"Left route failed for {device_ref.parent.name}: {e}")
 
     # --- Smooth route: device output → right taper end ---
@@ -181,8 +182,8 @@ for device_ref in device_refs:
     # port_out : west (180°)       at (+6500, y_right)
     # For angle=0 this is a straight line; for angle>0 a smooth spline.
     try:
-        chip.add_ref(route(device_ref.ports["o2"], port_out))
-    except Exception as e:
+        chip.add_ref(route(device_ref.ports["o2"], port_out, radius=100))
+    except Exception as e:  # noqa: BLE001 -- printed; the chip is drawn without it.
         print(f"Right route failed for {device_ref.parent.name}: {e}")
 
 print("writing")

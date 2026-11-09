@@ -1,0 +1,17 @@
+{
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "LN",
+  "film_thickness": 0.4,
+  "etch_depth": 0.3,
+  "sidewall_angle": 30.0,
+  "cladding_material": "Air",
+  "cladding_thickness": 0.0,
+  "box_thickness": 4.7
+ },
+ "wavelengths": {
+  "1000nm": {"neff_slab": 1.979146812, "source": "finalized/ln400e300cairw1000"},
+  "1300nm": {"neff_slab": 1.896023353, "source": "finalized/ln400e300cairw1300"},
+  "1550nm": {"neff_slab": 1.833297506, "source": "finalized/ln400e300cairw1550"}
+ }
+}

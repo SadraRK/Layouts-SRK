@@ -1,35 +1,35 @@
-import numpy as np
+import os
+import sys
 from functools import partial
+
+import numpy as np
 import tqdm
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-
-from layout.core.markers import marker_ebl, calipermarker, calipermarker_array
-from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
-from layout.core.logos import get_cal, get_mj
-from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
-
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
-from layout.components.ppln import ppln_electrode_2layer, ppln_electrode
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
+
+from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.qrcodes import qrcode_array
+from layout.core.routing import (
+    extend,
+    route0,
+)
+from layout.nonlinear.ppln import ppln_electrode
+from layout.resonators.racetracks import racetrack
+from layout.resonators.rings import ring_point
+
 # gf.clear_cache()
 gf.gpdk.PDK.activate()
 
 
-
 version = 1
-name = __file__.split("/")[-1].split(".")[0] #+ f".v{version}"
+name = __file__.split(os.sep)[-1].split(".")[0]  # + f".v{version}"
 print(name)
 
-shape = (2e4, 2e4+4e3)
+shape = (2e4, 2e4 + 4e3)
 
 # # Edge couplers
 # ec_gap = ec_spacing - ec_width
@@ -52,6 +52,7 @@ ec_width = 3
 ec_length = 1000
 ec_taper = 500
 
+
 def edge_coupler(
     length=1000,
     width=3,
@@ -63,13 +64,14 @@ def edge_coupler(
     for x in [1, 2]:
         c.add_port(
             name=f"o{x}",
-            center=((2*x-3)*length/2, 0),
-            orientation=180 * (x-2),
+            center=((2 * x - 3) * length / 2, 0),
+            orientation=180 * (x - 2),
             width=width,
-            layer=Layers.wg
+            layer=Layers.wg,
         )
 
     return c
+
 
 def ec_test(
     length=2e4,
@@ -82,19 +84,20 @@ def ec_test(
 
     ec = coupler()
 
-    dev = c.add_ref(device()).move((shift, dy/2))
+    dev = c.add_ref(device()).move((shift, dy / 2))
 
-     # Add couplers and route to device ports
+    # Add couplers and route to device ports
     for x in [0, 1]:
-        ec_this = c.add_ref(ec).rotate(x*180).move((-(2*x-1)*(length/2), dy*(1-x)))
+        ec_this = c.add_ref(ec).rotate(x * 180).move((-(2 * x - 1) * (length / 2), dy * (1 - x)))
         port1 = ec_this.ports["o1"]
-        port2 = dev.ports[f"o{x+1}"]
+        port2 = dev.ports[f"o{x + 1}"]
         port1 = extend(port1, distance=ec_taper, new_width=0.8, add_to_component=c)
         # print(-x)
         # port2 = dev_ports[-x]
         route0(c, port1, port2)
 
     return c
+
 
 @gf.cell
 def racetrack_ppln(
@@ -108,22 +111,17 @@ def racetrack_ppln(
     # ppln = ppln()
 
     for port in ["u", "d"]:
-        c.add_ref(
-            ppln(pad_offset=(-200 if port == "u" else 200,0), name=name+f"_{port}")
-        ).move((0, racetrack_ref.ports[port].center[1]))
+        c.add_ref(ppln(pad_offset=(-200 if port == "u" else 200, 0), name=name + f"_{port}")).move(
+            (0, racetrack_ref.ports[port].center[1])
+        )
 
     c.add_ports(racetrack_ref.ports)
 
     return c
 
+
 @gf.cell
-def selfref(
-    length=shape[0],
-    ppln_length=5e3,
-    width=1.6,
-    mirror=False,
-    **kwargs
-) -> gf.Component:
+def selfref(length=shape[0], ppln_length=5e3, width=1.6, mirror=False, **kwargs) -> gf.Component:
     c = gf.Component()
 
     # Waveguide
@@ -131,42 +129,43 @@ def selfref(
         ports = []
         ec = edge_coupler()
         for x in [-1, 1]:
-            this_ec = c.add_ref(ec).rotate(90-x*90).move((x*length/2, 0))
+            this_ec = c.add_ref(ec).rotate(90 - x * 90).move((x * length / 2, 0))
 
-            ports.append(extend(this_ec.ports["o1"], distance=ec_taper, new_width=width, add_to_component=c))
+            ports.append(
+                extend(this_ec.ports["o1"], distance=ec_taper, new_width=width, add_to_component=c)
+            )
 
         # Connect the two ports
         route0(c, ports[0], ports[1], width=width, layer=Layers.wg)
 
     # PPLN
     if ppln_length > 0:
-        mirrored = (-1 if mirror else 1) * (ppln_length-length+ec_length+2*ec_taper)/2
+        mirrored = (-1 if mirror else 1) * (ppln_length - length + ec_length + 2 * ec_taper) / 2
         if length <= 0:
             mirrored = 0
-        c.add_ref(
-            ppln_electrode(
-                range_x=(-ppln_length/2, ppln_length/2),
-                **kwargs
-            )
-        ).move((mirrored, 0))
+        c.add_ref(ppln_electrode(range_x=(-ppln_length / 2, ppln_length / 2), **kwargs)).move(
+            (mirrored, 0)
+        )
 
     return c
 
-selfref_spacing = 250.
+
+selfref_spacing = 250.0
+
 
 @gf.cell
 def selfref_set(**kwargs):
     c = gf.Component()
 
     c.add_ref(selfref(**kwargs, mirror=False)).move((0, 0))
-    c.add_ref(selfref(**kwargs, mirror=True)).move((0, selfref_spacing*.5))
+    c.add_ref(selfref(**kwargs, mirror=True)).move((0, selfref_spacing * 0.5))
 
     kwargs2 = kwargs.copy()
-    kwargs2.update({"length" : 0})
-    c.add_ref(selfref(**kwargs2, mirror=False)).move((0, selfref_spacing*.25))
+    kwargs2.update({"length": 0})
+    c.add_ref(selfref(**kwargs2, mirror=False)).move((0, selfref_spacing * 0.25))
 
-    kwargs.update({"ppln_length" : 0})
-    c.add_ref(selfref(**kwargs, mirror=False)).move((0, selfref_spacing*.75))
+    kwargs.update({"ppln_length": 0})
+    c.add_ref(selfref(**kwargs, mirror=False)).move((0, selfref_spacing * 0.75))
 
     name = kwargs.get("name", "unnamed")
 
@@ -178,45 +177,53 @@ def selfref_set(**kwargs):
         # justify="center",
     )
     for x in [-1, 1]:
-        c.add_ref(text).move((x * (shape[0]/2 - 500-250) - text.bbox().width()/2., 75-th/2 - 20*x))
+        c.add_ref(text).move(
+            (x * (shape[0] / 2 - 500 - 250) - text.bbox().width() / 2.0, 75 - th / 2 - 20 * x)
+        )
 
     return c
 
 
 fin = gf.Component("TOP")
 fname = name
-fname_out = "tapeout/kamila/gds/" + fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 # Pattern outline
-fin.add_ref(gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0,0)))
-fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0,0)))
+fin.add_ref(
+    gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0, 0))
+)
+fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
 fin.add_ref(marker_ebl(shape))
-fin.add_ref(calipermarker_array(chip_shape=(shape[0]-500, shape[1]+500), layer1=Layers.wg, layer2=(100,0)))
-
+fin.add_ref(
+    calipermarker_array(
+        chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
+    )
+)
 
 
 # Markers and QRs
 for x in [-10500, -3300, 3300, 10500]:
-    fin.add_ref(qrcode_array(
-        array_shape=(1,7),
-        array_pitch=(3e3,3.35e3),
-        array_offset=(x,0),
-        scale=5,
-        pattern_name=fname, # + "\nlayer=bot",
-        layer=Layers.poleelectrode,
-    ))
+    fin.add_ref(
+        qrcode_array(
+            array_shape=(1, 7),
+            array_pitch=(3e3, 3.35e3),
+            array_offset=(x, 0),
+            scale=5,
+            pattern_name=fname,  # + "\nlayer=bot",
+            layer=Layers.poleelectrode,
+        )
+    )
 # fin.add_ref(calipermarker_array(marker_x=5000, marker_y=10000, layer1=Layers.wg, layer2=(0,0)))
 
 # Add PPLN
 DY = 500
 base_period = 4.368020
 width_sweep = [1.2, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0]
-period_perturb = [.995, 1, 1.005]
+period_perturb = [0.995, 1, 1.005]
 # period_perturb = [.5, 1, 1.5]
-chirp_sweep = [0, .002, .004]
+chirp_sweep = [0, 0.002, 0.004]
 # chirp_sweep = [0, .2, .4]
 if True:
-
     w, c, p = np.meshgrid(width_sweep, chirp_sweep, period_perturb, indexing="ij")
 
     Y = selfref_spacing * np.arange(len(w.flatten()))
@@ -232,27 +239,27 @@ if True:
         period = p.flatten()[j]
         chirp = c.flatten()[j]
 
-        name = f"w{width:.1f}_p{period*100:.1f}_c{chirp*100:.1f}"
+        name = f"w{width:.1f}_p{period * 100:.1f}_c{chirp * 100:.1f}"
 
 
 # Resonators
 # fin.add_ref(racetrack(coupler_length=100)).move((1000, 0))
 # fin.add_ref(ring_point()).move((0, 0))
 
-Y = np.arange(7) * 3350.
+Y = np.arange(7) * 3350.0
 Y -= np.mean(Y)
 Y += DY
 
 base_period = 4.235562
-period_perturb = [1, 1.005, .995]
+period_perturb = [1, 1.005, 0.995]
 coupler_perturb = [100, 50]
-point_coupler_perturb = .6 + np.arange(7) * .1
+point_coupler_perturb = 0.6 + np.arange(7) * 0.1
 
 for j, y in tqdm.tqdm(enumerate(Y), total=len(Y), desc="Drawing Resonators"):
     x = 0
     # y = 0
-    dy = 20.
-    dx = 2350.
+    dy = 20.0
+    dx = 2350.0
     Nx = 7
     X = -np.arange(Nx) * dx
     X -= np.mean(X)
@@ -263,23 +270,30 @@ for j, y in tqdm.tqdm(enumerate(Y), total=len(Y), desc="Drawing Resonators"):
         period = period_perturb[i % len(period_perturb)]
         coupler_length = coupler_perturb[(i // len(period_perturb)) % len(coupler_perturb)]
         point_coupler_gap = point_coupler_perturb[i % len(point_coupler_perturb)]
-        name = f"w{width:.1f}_p{period*100:.1f}_c{coupler_length}"
+        name = f"w{width:.1f}_p{period * 100:.1f}_c{coupler_length}"
 
-        yy = y + i * 2*dy + 140
-        fin.add_ref(ec_test(shift=x, device=partial(
-            racetrack_ppln,
-            racetrack=partial(racetrack, arm_width=width, coupler_length=coupler_length),
-            ppln=partial(ppln_electrode, range_x=(-700, 700), period=base_period*period),
-            name=name,
-        ))).move((0, yy))
-        fin.add_ref(ec_test(shift=x-dy-1150, device=partial(ring_point, gap=point_coupler_gap))).move((0, yy+dy))
+        yy = y + i * 2 * dy + 140
+        fin.add_ref(
+            ec_test(
+                shift=x,
+                device=partial(
+                    racetrack_ppln,
+                    racetrack=partial(racetrack, arm_width=width, coupler_length=coupler_length),
+                    ppln=partial(ppln_electrode, range_x=(-700, 700), period=base_period * period),
+                    name=name,
+                ),
+            )
+        ).move((0, yy))
+        fin.add_ref(
+            ec_test(shift=x - dy - 1150, device=partial(ring_point, gap=point_coupler_gap))
+        ).move((0, yy + dy))
 
         if i == 0:
             for k in range(2):
                 name = f"w{width:.1f}_test{k}"
                 test = ppln_electrode(range_x=(-700, 700), period=base_period, name=name)
 
-                fin.add_ref(test).move((9.25e3*(2*k-1), yy + 500))
+                fin.add_ref(test).move((9.25e3 * (2 * k - 1), yy + 500))
 
 
 # fin.add_ref(ec_test(device=ring_point))

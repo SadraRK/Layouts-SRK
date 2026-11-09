@@ -1,0 +1,31 @@
+{
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "LN",
+  "film_thickness": 0.6,
+  "etch_depth": 0.3,
+  "sidewall_angle": 30.0,
+  "cladding_material": "SiO2",
+  "cladding_thickness": 0.8,
+  "box_thickness": 4.7
+ },
+ "wavelengths": {
+  "780nm": {"neff_slab": 2.107912477, "source": "finalized/ln600e300cSiO2w780"},
+  "980nm": {
+   "width": 0.6,
+   "neff_slab": 1.927359738,
+   "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+   "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic."
+  },
+  "1000nm": {"neff_slab": 2.060320062, "source": "finalized/ln600e300cSiO2w1000"},
+  "1064nm": {
+   "width": 0.6,
+   "radius": 40.0,
+   "neff_slab": 1.900742056,
+   "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
+   "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. radius is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
+  },
+  "1300nm": {"neff_slab": 2.004823211, "source": "finalized/ln600e300cSiO2w1300"},
+  "1550nm": {"neff_slab": 1.961718037, "source": "finalized/ln600e300cSiO2w1550"}
+ }
+}

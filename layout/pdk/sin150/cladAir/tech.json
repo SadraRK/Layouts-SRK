@@ -1,0 +1,26 @@
+{
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "SiN",
+  "film_thickness": 0.15,
+  "etch_depth": 0.15,
+  "sidewall_angle": 0.0,
+  "cladding_material": "Air",
+  "cladding_thickness": 0.0,
+  "box_thickness": 4.7
+ },
+ "wavelengths": {
+  "780nm": {
+   "width": 0.79,
+   "neff_slab": 1.64890135,
+   "source": "photonicspipeline-examples/grating_sin.py (SiN campaign, res-30 optimize)",
+   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fiber mode."
+  },
+  "1324nm": {
+   "width": 2.91,
+   "neff_slab": 1.491411146,
+   "source": "photonicspipeline-examples/grating_sin.py (SiN campaign, res-30 optimize)",
+   "note": "Full etch (etch=thickness). Cladding modeled as semi-infinite (thick TOX) in the 2D sim; width mode-solved for a SiN strip; efficiencies in each element's provenance are res-60 exact-render, into an NA-0.2 fiber mode."
+  }
+ }
+}

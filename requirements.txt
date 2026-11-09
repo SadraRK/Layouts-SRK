@@ -1,4 +1,0 @@
-numpy
-phidl
-gdsfactory
-tqdm

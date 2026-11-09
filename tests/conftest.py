@@ -1,4 +1,5 @@
-"""Session-wide test configuration.
+"""
+Session-wide test configuration.
 
 The PDK is activated here, at conftest import time, so it is active *before*
 any test module is collected/imported. Component modules that resolve the
