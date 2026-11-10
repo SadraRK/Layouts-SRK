@@ -1,46 +1,45 @@
-from importlib.metadata import files
+import os
+import sys
+from functools import partial
 
 import numpy as np
-from functools import partial
-import tqdm
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-
-from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode_array
-from layout.core.markers import calipermarker_array
-from layout.core.diagnostics import lines_n_gaps
-from layout.core.logos import get_cal, get_mj
-
-from layout.components.bragg import bragg
-from layout.components.resonators import racetrack, ring_point
-from layout.components.testing import sweep, test_grating
-from layout.components.couplers import crossing, directional_coupler, directional_coupler_straight
-from layout.components.interferometers import mzi
-from layout.components.pdk import load_component
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
 
-name = __file__.split("/")[-1].split(".")[0]
+from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.qrcodes import qrcode_array
+from layout.core.sweep import sweep
+from layout.coupling.testing import connect_grating_couplers
+from layout.devices.bragg import bragg
+from layout.devices.couplers import crossing, directional_coupler_straight
+from layout.devices.interferometers import mzi
+from layout.pdk import load_component
+from layout.resonators.racetracks import racetrack
+
+name = __file__.split(os.sep)[-1].split(".")[0]
 
 gf.gpdk.PDK.activate()
 
 # Allow duplicate names since we have a lot of repeated structures for testing
 gf.config.allow_duplicate_cell_names = True
 
+# Whether in a 2 x 11 mm 1-column or 8 x 3 mm 4-column layout.
+VERTICAL_ORIENTATION = True
+
+
 def get_chip_outline(chip_shape=(2e3, 3e3), name="chip_outline"):
-    fin = gf.Component(name+"_outline")
+    fin = gf.Component(name + "_outline")
 
     # Chip outline
-    fin.add_ref(
-        gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0))
-    )
+    fin.add_ref(gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0)))
 
     # QR codes for grating coupled coordinate alignment
     fin.add_ref(
         qrcode_array(
-            array_shape=(chip_shape[0]//1000, chip_shape[1]//1000),
+            array_shape=(chip_shape[0] // 1000, chip_shape[1] // 1000),
             array_offset=(0, 0),
             array_pitch=(1000, 1000),
             pattern_name=name,
@@ -51,9 +50,6 @@ def get_chip_outline(chip_shape=(2e3, 3e3), name="chip_outline"):
     return fin
 
 
-
-
-
 def test_bragg():
     # 1550 and 1300
     name_ = name + "_bragg"
@@ -62,9 +58,9 @@ def test_bragg():
     c.add_ref(get_chip_outline(chip_shape=(2e3, 3e3), name=name_))
 
     files = {
-        1.0 : "gc_1000nm_invdes_f250_bw100.json",
-        1.3 : "gc_1300nm_invdes_f250_bw100.json",
-        1.55 : "gc_1550nm_invdes_f300_bw100.json",
+        1.0: "gc_1000nm_invdes_f250_bw100",
+        1.3: "gc_1300nm_invdes_f250_bw100",
+        1.55: "gc_1550nm_invdes_f300_bw100",
     }
     invdes_dir = "ln600/etch300/cladSiO2/"
     wl = np.array(list(files.keys()))
@@ -82,8 +78,8 @@ def test_bragg():
 
     for j in range(3):
         for k in range(2):
-            invdes = partial(load_component, invdes_dir, invdes_file[j//2])
-            periods = period_base[j] + np.arange(-2,3) * 0.01
+            invdes = partial(load_component, invdes_dir, invdes_file[j // 2])
+            periods = period_base[j] + np.arange(-2, 3) * 0.01
             duty_cycle = duty_cycles[k]
 
             for i in range(25):
@@ -109,7 +105,7 @@ def test_bragg():
                 label_ = name_ + "".join(f"\n{key}={value:.3f}" for key, value in kwargs_wl.items())
 
                 c.add_ref(
-                    test_grating(
+                    connect_grating_couplers(
                         device_spec=partial(
                             bragg,
                             **kwargs,
@@ -119,11 +115,11 @@ def test_bragg():
                         bend_kwargs={"radius": 50, "taper_length": 10},
                         label=label_,
                     )
-                ).move(((k-.5)*1000, (j-1)*1000))
+                ).move(((k - 0.5) * 1000, (j - 1) * 1000))
 
     # for wl in [1.55, 1.3]:
     #     c.add_ref(
-    #         test_grating(
+    #         connect_grating_couplers(
     #             wavelength=wl,
     #             layer=Layers.wg,
     #         )
@@ -131,56 +127,62 @@ def test_bragg():
 
     return c
 
+
 # @gf.cell
-def test_dc_grating():
+def test_dc_grating(vertical=True):
     # 1550 (chunho), 1550, 1300, 1000
     # 300: 1000, 780
-    pass
-    name_ = name + "_dc_grating"
+    name_ = name + "_dc_grating" + ("" if vertical else "_grid")
     c = gf.Component(name_)
 
     pdk = {
-        "600/300/1500nm(old)" : [
+        "600/300/1500nm(old)": [
             "ln600/etch300/cladSiO2",
-            "gc_1550nm_invdes_f300_bw100.json",
+            "gc_1550nm_invdes_f300_bw100",
             directional_coupler_straight,
         ],
-        "600/300/1500nm" : [
+        "600/300/1500nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1550nm_invdes_f300_bw100.json",
-            "dc_1550nm_magic_f547_TE.json",
+            "gc_1550nm_invdes_f300_bw100",
+            "dc_1550nm_magic_f547_TE",
         ],
-        "600/300/1300nm" : [
+        "600/300/1300nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1300nm_invdes_f250_bw100.json",
-            "dc_1300nm_magic_f380_TE.json",
+            "gc_1300nm_invdes_f250_bw100",
+            "dc_1300nm_magic_f380_TE",
         ],
-        "600/300/1000nm" : [
+        "600/300/1000nm": [
             "ln600/etch300/cladSiO2",
-            "gc_1000nm_invdes_f250_bw100.json",
-            "dc_1064nm_magic_f385_TE.json",
+            "gc_1000nm_invdes_f250_bw100",
+            "dc_1064nm_magic_f385_TE",
         ],
-        "600/300/780nm" : [
+        "600/300/780nm": [
             "ln600/etch300/cladSiO2",
-            "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_magic_f367_TE.json",
+            "gc_780nm_invdes_f200_bw100",
+            "dc_780nm_magic_f367_TE",
         ],
         # "300/150/1000nm" : [
         #     "ln300/etch150/cladSiO2",
-        #     "gc_1000nm_invdes_f200.json",
-        #     "dc_1000nm_f292_TE.json",
+        #     "gc_1000nm_invdes_f200",
+        #     "dc_1000nm_f292_TE",
         # ],
-        "300/150/780nm" : [
+        "300/150/780nm": [
             "ln300/etch150/cladSiO2",
-            "gc_780nm_invdes_f200_bw100.json",
-            "dc_780nm_magic_f292_TE.json",
+            "gc_780nm_invdes_f200_bw100",
+            "dc_780nm_magic_f292_TE",
         ],
     }
 
-    Y = np.arange(6) * 1000.
-    Y -= np.mean(Y)
+    if vertical:
+        Y = np.arange(6) * 1000.0
+        Y -= np.mean(Y)
+        X = 0 * Y
+        c.add_ref(get_chip_outline(chip_shape=(2e3, 6e3), name=name_))
+    else:
+        Y = [-1000, 0, 1000, -1000, 0, 1000]
+        X = [-1000, -1000, -1000, 1000, 1000, 1000]
 
-    c.add_ref(get_chip_outline(chip_shape=(2e3, 6e3), name=name_))
+        c.add_ref(get_chip_outline(chip_shape=(4e3, 3e3), name=name_))
 
     l = 0
 
@@ -197,13 +199,13 @@ def test_dc_grating():
 
         # XX = np.arange(2) * 400.
         # XX -= np.mean(XX)
-        XX = [-800., -200., 200., 800.]
-        YY = np.arange(5) * 200.
+        XX = [-800.0, -200.0, 200.0, 800.0]
+        YY = np.arange(5) * 200.0
         YY -= np.mean(YY)
 
-        dd = np.arange(-1, 3) * .1
+        dd = np.arange(-1, 3) * 0.1
 
-        da = np.arange(5) * .05
+        da = np.arange(5) * 0.05
         da -= np.mean(da)
 
         for i, xx in enumerate(XX):
@@ -211,7 +213,7 @@ def test_dc_grating():
                 bias_width = da[k]
                 bias_spacing = dd[i]
                 c.add_ref(
-                    test_grating(
+                    connect_grating_couplers(
                         device_spec=partial(
                             partial(
                                 mzi,
@@ -223,22 +225,22 @@ def test_dc_grating():
                                 unbalance_length=unbalance_length,
                                 unbalance_width=0.8,
                             ),
-                            type="vertical",
-                            bend_kwargs=dict(radius=50, taper_length=10, method="ata"),
+                            arrangement="vertical",
+                            distance=150,
+                            bend_kwargs=dict(radius=40, taper_length=10, method="ata"),
                         ),
                         grating_spec=invdes,
                         ports=("o2", "o3"),
-                        bend_kwargs={"radius": 50, "taper_length": 10},
+                        bend_kwargs={"radius": 40, "taper_length": 10},
                         label=(
-                            name_ +
-                            f"\nwavelength={name__}"
+                            name_ + f"\nwavelength={name__}"
                             f"\nunbalance={unbalance_length}"
                             f"\ndev={l}"
                             f"\nbias_width={bias_width}"
                             f"\nbias_spacing={bias_spacing}"
-                        )
+                        ),
                     )
-                ).move((xx, yy+Y[j]))
+                ).move((xx + X[j], yy + Y[j]))
                 l += 1
 
         # Gratings
@@ -246,19 +248,23 @@ def test_dc_grating():
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         device_spec=None,
                         grating_spec=invdes,
                         # ports=("o2", "o1"),
-                        bend_kwargs=dict(radius=60),
+                        bend_kwargs=dict(radius=40),
                     ),
-                    pitch=(1e3, 1e3/6),
-                    sweep=({"bias_tooth": [0, 0.02]}, {"bias_gap": (2*s + np.array([-1, 0]))*0.01}),
-                    label=name_+(f"_grating\n" + f"wavelength={name__}" + "\n" + f"s={s}"),
+                    pitch=(1e3, 1e3 / 6),
+                    sweep=(
+                        {"bias_tooth": [0, 0.02]},
+                        {"bias_gap": (2 * s + np.array([-1, 0])) * 0.01},
+                    ),
+                    label=name_ + ("_grating\n" + f"wavelength={name__}" + "\n" + f"s={s}"),
                 )
-            ).move((0, Y[j] + s*300))
+            ).move((X[j], Y[j] + s * 300))
 
     return c
+
 
 # @gf.cell
 def test_xing():
@@ -269,7 +275,7 @@ def test_xing():
     c.add_ref(get_chip_outline(chip_shape=(2e3, 2e3), name=name_))
 
     # c.add_ref(
-    #     test_grating(
+    #     connect_grating_couplers(
     #         device_spec=partial(
     #             racetrack,
     #             length=2000,
@@ -285,16 +291,16 @@ def test_xing():
             c.add_ref(
                 sweep(
                     partial(
-                        test_grating,
+                        connect_grating_couplers,
                         grating_spec=partial(
                             load_component,
                             "ln600/etch300/cladSiO2/",
-                            f"gc_{int(wl*1e3)}nm_invdes_f300.json"
+                            f"gc_{int(wl * 1e3)}nm_invdes_f300",
                         ),
                         device_spec=partial(
                             racetrack,
                             length=2000,
-                            test_device_spec=partial(
+                            device_spec=partial(
                                 crossing,
                                 width=width,
                             ),
@@ -302,11 +308,11 @@ def test_xing():
                         ),
                         bend_kwargs=dict(radius=50, taper_length=10, method="ata"),
                     ),
-                    pitch=(1000, 1e3/3),
-                    sweep=(None, {"test_device_num": np.flip(np.arange(3)*3)}),
+                    pitch=(1000, 1e3 / 3),
+                    sweep=(None, {"num_devices": np.flip(np.arange(3) * 3)}),
                     label=name_ + f"\nwavelength={wl}\nxwidth={width}",
                 )
-            ).move((500*(2*i-1), 500*(2*j-1)))
+            ).move((500 * (2 * i - 1), 500 * (2 * j - 1)))
 
     return c
 
@@ -318,8 +324,14 @@ def test_xing():
 
 fin = gf.Component(name)
 
-fin.add_ref(test_xing()).move((0, 7000/2+1000))
-fin.add_ref(test_dc_grating()).move((0, 500))
-fin.add_ref(test_bragg()).move((0, -7000/2-1000+500))
+if VERTICAL_ORIENTATION:
+    fin.add_ref(test_xing()).move((0, 7000 / 2 + 1000))
+    fin.add_ref(test_dc_grating()).move((0, 500))
+    fin.add_ref(test_bragg()).move((0, -7000 / 2 - 1000 + 500))
+else:
+    fin.add_ref(test_xing()).move((-3e3, 500))
+    fin.add_ref(test_dc_grating(VERTICAL_ORIENTATION)).move((0, 0))
+    fin.add_ref(test_bragg()).move((3e3, 0))
 
-fin.write_gds("gds/{}.gds".format(name))
+
+fin.write_gds(os.path.join(GDS, "{}.gds".format(name + ("" if VERTICAL_ORIENTATION else "_horz"))))

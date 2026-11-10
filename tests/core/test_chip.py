@@ -1,7 +1,9 @@
-"""Tests for layout.core.chip."""
+"""
+Tests for layout.core.chip.
+"""
 
-import numpy as np
 import gdsfactory as gf
+import numpy as np
 
 from tests.helpers import assert_valid_component, load_module
 

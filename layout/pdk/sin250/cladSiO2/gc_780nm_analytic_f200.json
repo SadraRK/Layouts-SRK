@@ -1,0 +1,97 @@
+{
+ "schema": "layout.pdk.element/2",
+ "type": "gc",
+ "wavelength": [0.78],
+ "technique": "analytic",
+ "min_feature": 0.2,
+ "description": "analytic eff(res30)=0.046",
+ "performance": [
+  {
+   "at": {"polarization": "TE", "cladding": "SiO2"},
+   "eff": 0.0457,
+   "up": 0.4691,
+   "down": 0.4499,
+   "transmit": 0.0312,
+   "reflect": 0.0081,
+   "up_angle": -6.1591,
+   "fiber_angle": -8.0,
+   "budget": 0.9583
+  },
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0457},
+  {
+   "at": {"polarization": "TE", "cladding": "Air"},
+   "eff": 0.0002,
+   "up": 0.1362,
+   "down": 0.3372,
+   "transmit": 0.0352,
+   "reflect": 0.3673,
+   "up_angle": -2.7652,
+   "fiber_angle": -11.6902,
+   "budget": 0.876
+  },
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0002},
+  {
+   "at": {"polarization": "TM", "cladding": "SiO2"},
+   "eff": 0.0266,
+   "up": 0.2408,
+   "down": 0.2202,
+   "transmit": 0.497,
+   "reflect": 0.0059,
+   "up_angle": -5.0815,
+   "fiber_angle": -8.0,
+   "budget": 0.9639
+  },
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0266},
+  {
+   "at": {"polarization": "TM", "cladding": "Air"},
+   "eff": 0.0,
+   "up": 0.0926,
+   "down": 0.4912,
+   "transmit": 0.0786,
+   "reflect": 0.2861,
+   "up_angle": -8.0247,
+   "fiber_angle": -11.6902,
+   "budget": 0.9484
+  },
+  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0},
+  {"at": {"resolution": 30}, "eff": 0.04567452363}
+ ],
+ "provenance": {"version": "sin-pdk-export", "date": "2026-07-31"},
+ "geometry": {
+  "focusing_grating": {
+   "layer": "wg",
+   "wg_width": 0.43,
+   "neff_slab": 1.8219460703788657,
+   "focus_distance": 20.0,
+   "NA": 0.2,
+   "adiabat": 30.0,
+   "support_width": 0.3,
+   "support_inset": 0.0,
+   "follow_taper": true,
+   "teeth": [
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182],
+    [0.27153182, 0.27153182]
+   ]
+  }
+ }
+}

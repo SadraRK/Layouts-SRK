@@ -1,34 +1,35 @@
-import numpy as np
-from functools import partial
-import tqdm
+import os
+import sys
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-
-from layout.core.markers import marker_ebl, calipermarker, calipermarker_array
-from layout.core.routing import route, bend_west, bend_north, bend_south, bend_east, bend_towards, route0, extend
-from layout.core.logos import get_cal, get_mj
-from layout.core.layers import Layers
-from layout.core.qrcodes import qrcode, add_coordinate_qrcode, qrcode_array
-
-from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
-from layout.components.bragg import bragg_ramped_chirped, dispersive_element
-from layout.components.couplers import crossing, y_junction, directional_coupler, directional_coupler_straight, crossing_tapered
-from layout.components.modulators import am_pm_pm, pm_pm, pm_pm_trap, q_switch, am_bent, am_bent_qswitch_test
-from layout.components.resonators import racetrack, ring_point
-from layout.components.gratings import grating, test_grating
-from layout.components.ppln import ppln_electrode_2layer, ppln_electrode
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import gdsfactory as gf
+
+from layout.core import GDS
+from layout.core.layers import Layers
+from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.routing import (
+    bend_east,
+    bend_west,
+    extend,
+    route0,
+)
+from layout.devices.couplers import (
+    directional_coupler,
+)
+from layout.electrooptics.rf import coplanar
+from layout.nonlinear.ppln import ppln_electrode
+
 gf.gpdk.PDK.activate()
 
 version = 1
-name = __file__.split("/")[-1].split(".")[0]
-shape = (1.5e4, 1.5e4) # where we will cleave (boundaries at +/- 7500)
+name = __file__.split(os.sep)[-1].split(".")[0]
+shape = (1.5e4, 1.5e4)  # where we will cleave (boundaries at +/- 7500)
 
 ec_width = 3
 ec_length = 1000
 ec_taper = 500
+
 
 def edge_coupler(length=1000, width=3):
     c = gf.Component()
@@ -36,12 +37,13 @@ def edge_coupler(length=1000, width=3):
     for x in [1, 2]:
         c.add_port(
             name=f"o{x}",
-            center=((2*x-3)*length/2, 0),
-            orientation=180 * (x-2),
+            center=((2 * x - 3) * length / 2, 0),
+            orientation=180 * (x - 2),
             width=width,
-            layer=Layers.wg
+            layer=Layers.wg,
         )
     return c
+
 
 def eo_coefficient_mzi(length=1e4, pad_pitch=1350):
     c = gf.Component()
@@ -54,8 +56,8 @@ def eo_coefficient_mzi(length=1e4, pad_pitch=1350):
     dc_out = c.add_ref(directional_coupler())
 
     # Position couplers relative to your active arm
-    dc_in.move((-length/2 - 500, 0))
-    dc_out.move((length/2 + 500, 0))
+    dc_in.move((-length / 2 - 500, 0))
+    dc_out.move((length / 2 + 500, 0))
 
     # 3. Route the Active Arm (e.g., Upper Arm)
     route0(c, dc_in.ports["o3"], active_arm.ports["ul"])
@@ -65,6 +67,7 @@ def eo_coefficient_mzi(length=1e4, pad_pitch=1350):
     # Use bend_south/route0 to pull the lower arm away from the active_arm's RF fields
 
     return c
+
 
 # GENERATE ELECTRODE WITH CENTERED WAVEGUIDE
 def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
@@ -81,21 +84,29 @@ def make_device_with_waveguide(base_period, name, wg_width=1.2, wg_length=1800):
     c.add_ref(gf.components.rectangle(size=(wg_length, wg_width), centered=True, layer=Layers.wg))
 
     # 3. Add ports to the waveguide ends so we can track their positions after transformation
-    c.add_port(name="o1", center=(-wg_length/2, 0), orientation=180, width=wg_width, layer=Layers.wg)
-    c.add_port(name="o2", center=(wg_length/2, 0), orientation=0, width=wg_width, layer=Layers.wg)
+    c.add_port(
+        name="o1", center=(-wg_length / 2, 0), orientation=180, width=wg_width, layer=Layers.wg
+    )
+    c.add_port(name="o2", center=(wg_length / 2, 0), orientation=0, width=wg_width, layer=Layers.wg)
 
     return c
 
 
 chip = gf.Component("TOP")
 fname = name
-fname_out = "tapeout/kamila/gds/" + fname + ".gds"
+fname_out = os.path.join(GDS, fname + ".gds")
 
 # Pattern outline
-chip.add_ref(gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0,0)))
-chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0,0)))
+chip.add_ref(
+    gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0, 0))
+)
+chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
 chip.add_ref(marker_ebl(shape))
-chip.add_ref(calipermarker_array(chip_shape=(shape[0]-500, shape[1]+500), layer1=Layers.wg, layer2=(100,0)))
+chip.add_ref(
+    calipermarker_array(
+        chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
+    )
+)
 
 base_period = 4.235562
 wg_width = 1.2
@@ -107,11 +118,11 @@ dx = 2000
 stagger = 100
 
 dev = gf.Component("device array")
-device_refs = [] # List to track all placed devices
+device_refs = []  # List to track all placed devices
 
 for row in range(rows):
     print(row)
-    angle = ((row) / (rows-1)) * 90
+    angle = ((row) / (rows - 1)) * 90
     for col in range(cols):
         cell_name = f"a{angle:.1f}_test_{row}_{col}"
 
@@ -126,12 +137,11 @@ for row in range(rows):
         # Track reference
         device_refs.append(device_ref)
 
-dev.center = (0,0)
+dev.center = (0, 0)
 chip.add_ref(dev)
 
 # --- GENERATE AN EDGE COUPLER PER ELECTRODE ALIGNED TO WAVEGUIDE Y-POSITIONS ---
 for device_ref in device_refs:
-
     # === LEFT SIDE (INPUT) ROUTING ===
     # 1. Bend the left port to face West (180°)
     p_west = bend_west(device_ref.ports["o1"], add_to_component=chip)
@@ -139,14 +149,13 @@ for device_ref in device_refs:
     # 2. Place Left Edge Input Coupler flush with the left chip boundary (x = -shape[0]/2)
     #    and dynamically align its Y position to the bent port's Y center
     ec_in = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
-    ec_in.move((-shape[0]/2, p_west.center[1]))
+    ec_in.move((-shape[0] / 2, p_west.center[1]))
 
     # 3. Calculate the remaining horizontal distance to the edge coupler's inner port ("o2")
     dist_left = p_west.center[0] - ec_in.ports["o2"].center[0]
 
     # 4. Extend the waveguide straight to the edge coupler port, tapering to ec_width (3 um)
     extend(p_west, distance=dist_left, new_width=ec_width, add_to_component=chip)
-
 
     # === RIGHT SIDE (OUTPUT) ROUTING ===
     # 5. Bend the right port to face East (0°)
@@ -155,7 +164,7 @@ for device_ref in device_refs:
     # 6. Place Right Edge Output Coupler flush with the right chip boundary (x = shape[0]/2)
     #    and dynamically align its Y position to the bent port's Y center
     ec_out = chip.add_ref(edge_coupler(length=ec_length, width=ec_width))
-    ec_out.move((shape[0]/2, p_east.center[1]))
+    ec_out.move((shape[0] / 2, p_east.center[1]))
 
     # 7. Calculate the remaining horizontal distance to the edge coupler's inner port ("o1")
     dist_right = ec_out.ports["o1"].center[0] - p_east.center[0]

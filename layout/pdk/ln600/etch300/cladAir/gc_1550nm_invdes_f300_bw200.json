@@ -1,0 +1,98 @@
+{
+ "schema": "layout.pdk.element/2",
+ "type": "gc",
+ "wavelength": [1.55],
+ "technique": "invdes",
+ "min_feature": 0.3,
+ "bandwidth": 0.2,
+ "description": "invdes eff(res30)=0.085",
+ "performance": [
+  {
+   "at": {"polarization": "TE", "cladding": "Air"},
+   "eff": 0.08,
+   "up": 0.2791,
+   "down": 0.4314,
+   "transmit": 0.15,
+   "reflect": 0.0636,
+   "up_angle": -10.8099,
+   "fiber_angle": -11.6061,
+   "budget": 0.9242
+  },
+  {"at": {"polarization": "TE", "cladding": "Air", "stat": "worst"}, "eff": 0.0571},
+  {
+   "at": {"polarization": "TE", "cladding": "SiO2"},
+   "eff": 0.0876,
+   "up": 0.3419,
+   "down": 0.2588,
+   "transmit": 0.3125,
+   "reflect": 0.0594,
+   "up_angle": -15.6,
+   "fiber_angle": -8.0,
+   "budget": 0.9725
+  },
+  {"at": {"polarization": "TE", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0396},
+  {
+   "at": {"polarization": "TM", "cladding": "Air"},
+   "eff": 0.0602,
+   "up": 0.3646,
+   "down": 0.4724,
+   "transmit": 0.0702,
+   "reflect": 0.0479,
+   "up_angle": -7.4256,
+   "fiber_angle": -11.6061,
+   "budget": 0.9551
+  },
+  {"at": {"polarization": "TM", "cladding": "Air", "stat": "worst"}, "eff": 0.0013},
+  {
+   "at": {"polarization": "TM", "cladding": "SiO2"},
+   "eff": 0.047,
+   "up": 0.2201,
+   "down": 0.2406,
+   "transmit": 0.4494,
+   "reflect": 0.062,
+   "up_angle": -9.5891,
+   "fiber_angle": -8.0,
+   "budget": 0.9721
+  },
+  {"at": {"polarization": "TM", "cladding": "SiO2", "stat": "worst"}, "eff": 0.0185},
+  {"at": {"resolution": 30}, "eff": 0.08543796702}
+ ],
+ "provenance": {
+  "source": "eff=0.086-bandwidth=0.200-NA=0.20-gap=20.0-feature=0.300-invdes.h5",
+  "version": "sin-pdk-export",
+  "date": "2026-08-09"
+ },
+ "geometry": {
+  "focusing_grating": {
+   "layer": "wg",
+   "wg_width": 0.8,
+   "neff_slab": 1.9500547187363728,
+   "focus_distance": 20.0,
+   "NA": 0.2,
+   "adiabat": 30.0,
+   "support_width": 0.3,
+   "support_inset": 0.0,
+   "follow_taper": true,
+   "teeth": [
+    [0.30000000, 1.24796968],
+    [0.30000000, 2.52825536],
+    [0.30006783, 0.72393531],
+    [0.64894267, 0.30000000],
+    [0.68546800, 0.30000000],
+    [0.68802979, 0.30000000],
+    [0.61590916, 0.30000000],
+    [0.69932438, 0.30000000],
+    [0.58880936, 0.30000000],
+    [1.22794566, 0.39374758],
+    [0.48611940, 0.30984305],
+    [0.50467684, 0.30872260],
+    [0.49509969, 0.30000000],
+    [0.46052895, 0.30466134],
+    [0.38633176, 0.42544541],
+    [0.44645153, 0.37551285],
+    [0.43277071, 0.35292179],
+    [0.30912390, 0.40199144]
+   ]
+  }
+ }
+}

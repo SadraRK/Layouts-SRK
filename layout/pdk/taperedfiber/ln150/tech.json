@@ -1,0 +1,12 @@
+{
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "MgOLN",
+  "film_thickness": 0.15,
+  "etch_depth": 0.15,
+  "sidewall_angle": 30.0,
+  "cladding_material": "Air",
+  "cladding_thickness": 0.0,
+  "box_thickness": 0.0
+ }
+}

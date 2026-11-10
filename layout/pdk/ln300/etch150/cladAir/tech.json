@@ -1,0 +1,13 @@
+{
+ "schema": "layout.pdk.tech/2",
+ "stack": {
+  "film_material": "LN",
+  "film_thickness": 0.3,
+  "etch_depth": 0.15,
+  "sidewall_angle": 30.0,
+  "cladding_material": "Air",
+  "cladding_thickness": 0.0,
+  "box_thickness": 4.7
+ },
+ "wavelengths": {"780nm": {"neff_slab": 1.988005807, "source": "finalized/ln300e150cairw780"}}
+}
