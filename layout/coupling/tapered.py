@@ -130,6 +130,7 @@ def tapered_fiber_coupler(
     tapered_fiber_length=5e3,
     bend_radius=40,
     bend_side=1,
+    draw_logos=True,
     label="1550",
     label2="test",
 ):
@@ -237,10 +238,11 @@ def tapered_fiber_coupler(
         layer=Layers.via,
     )
 
-    # Logos
-    x = taper.ports["o2"].center[0] / 2
-    c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
-    c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
+    # Optional process logos.
+    if draw_logos:
+        x = taper.ports["o2"].center[0] / 2
+        c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
+        c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
 
     # Text
     for x, layer, size in zip(
@@ -258,6 +260,35 @@ def tapered_fiber_coupler(
                 )
             ).move((x, (1 * s - 0.5) * size + s * 15))
 
+    return c
+
+
+@gf.cell
+def tapered_fiber_coupler_parallel(
+    tapered_fiber_spec=tapered_fiber_3d,
+    tether_length=500,
+    bend_radius=100,
+    bend_side=1,
+):
+    """Tapered-fiber coupler with a straight, waveguide-parallel edge facet.
+
+    The fiber taper and its double-etch converter are placed at the origin. Its
+    narrow ``o2`` output is carried through a 90 degree tether bend and a straight
+    run to an edge-coupler facet. ``o1`` remains the west-facing device connection.
+    """
+    c = gf.Component()
+    taper = c.add_ref(tapered_fiber_spec())
+    q = taper.ports["o1"].extend(20, add_to_component=c, new_width=0.8)
+
+    # Turn the taper output onto the parallel (horizontal) facet axis, then route
+    # to a west-facing edge coupler. bend_side selects which side of the taper
+    # the bend occupies.
+    p = taper.ports["o2"].bend_by(-90 * bend_side, radius=bend_radius, add_to_component=c)
+    p = p.extend(tether_length, add_to_component=c, new_width=0.8)
+    edge = c.add_ref(edge_coupler()).rotate(180)
+    edge.connect("o2", p)
+    c.add_port("o1", port=q)
+    c.add_port("o2", port=edge.ports["o1"])
     return c
 
 
