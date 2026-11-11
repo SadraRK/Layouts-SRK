@@ -123,6 +123,46 @@ def tapered_fiber_3d(
     return c
 
 
+def _bend_by_width_transition(component, port, angle, radius, end_width, npoints=33):
+    """Draw a circular bend whose width changes smoothly from the input port."""
+    if radius <= 0 or angle == 0 or end_width <= 0:
+        raise ValueError("Require positive radius/end_width and a nonzero bend angle")
+
+    start = np.asarray(port.center, dtype=float)
+    heading = np.radians(port.orientation)
+    turn = np.radians(angle)
+    turn_sign = np.sign(turn)
+    normal = np.array([-np.sin(heading), np.cos(heading)])
+    center = start + turn_sign * radius * normal
+    radial = start - center
+
+    fractions = np.linspace(0.0, 1.0, npoints)
+    rotations = turn * fractions
+    cos_rot = np.cos(rotations)
+    sin_rot = np.sin(rotations)
+    centers = center + np.column_stack(
+        (radial[0] * cos_rot - radial[1] * sin_rot,
+         radial[0] * sin_rot + radial[1] * cos_rot)
+    )
+    headings = heading + rotations
+    normals = np.column_stack((-np.sin(headings), np.cos(headings)))
+    smoothstep = fractions**2 * (3 - 2 * fractions)
+    widths = port.width + (end_width - port.width) * smoothstep
+    upper = centers + normals * (widths[:, None] / 2)
+    lower = centers - normals * (widths[:, None] / 2)
+    polygon = np.vstack((upper, lower[::-1]))
+    component.add_polygon(polygon.tolist(), layer=port.layer)
+
+    endpoint = centers[-1]
+    return gf.Port(
+        name=port.name,
+        center=tuple(endpoint),
+        width=end_width,
+        orientation=(port.orientation + angle) % 360,
+        layer=port.layer,
+    )
+
+
 @gf.cell
 def tapered_fiber_coupler(
     tapered_fiber_spec=tapered_fiber_3d,
@@ -134,6 +174,7 @@ def tapered_fiber_coupler(
     label="1550",
     label2="",
     suspension_window_offset=10,
+    output_bend_end_width=None,
 ):
     """Tapered fiber coupler plus mode converter, with glue spots, alignment ticks and logos.
 
@@ -151,6 +192,9 @@ def tapered_fiber_coupler(
     bend_radius, bend_side : float
         Radius of the 30 degree output bend, in microns; the signs of ``bend_side`` and
         ``bend_radius`` together turn it up or down.
+    output_bend_end_width : float, optional
+        If set, smoothly widen the output bend from its input width to this width
+        along the curved section itself.
     label, label2 : str
         Text written above and below the coupler, twice: small on the waveguide layer at
         the taper, large on the double-etch layer between the glue spots.
@@ -169,7 +213,16 @@ def tapered_fiber_coupler(
     # Output bend and taper
     radius = abs(bend_radius)
     angle = -bend_side * np.sign(bend_radius) * 30
-    p = taper.ports["o2"].bend_by(angle, radius=radius, add_to_component=c)
+    if output_bend_end_width is None:
+        p = taper.ports["o2"].bend_by(angle, radius=radius, add_to_component=c)
+    else:
+        p = _bend_by_width_transition(
+            c,
+            taper.ports["o2"],
+            angle=angle,
+            radius=radius,
+            end_width=output_bend_end_width,
+        )
     p = p.extend(20, add_to_component=c, new_width=0.8)
 
     # Input taper
@@ -225,6 +278,13 @@ def tapered_fiber_coupler(
                     layer=glue_layer,
                 )
             ).move((x, 0))
+    glue_radius = glue_spot_width / 2
+    c.info["glue_spot_bbox"] = (
+        min(X) - glue_radius,
+        max(X) + glue_radius,
+        -glue_radius,
+        glue_radius,
+    )
 
     # Place the suspension-window start relative to the alignment mark.
     suspension_window_start = alignment_mark_x - suspension_window_offset
