@@ -69,7 +69,7 @@ DEFAULT_BEND = 250
 
 FACET_PITCH = 250
 FACET_WIDTH = 3
-FACET_HANG = 1000
+FACET_HANG = 1500
 FACET_TAPER = 100
 TETHER_SIDE = -1  # -1 routes above the fiber; +1 routes below it.
 TETHER_GLUE_CLEARANCE = 160  # Gap from the 3 um tether edge to the glue circles.
@@ -291,7 +291,18 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         add_to_component=c,
     )
     tether = tether.extend(FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
-    tether.extend(FACET_HANG - FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
+    # Match the outer end of the horn/MC overhang. `x, y` anchor the taper
+    # 200 um inside the chip edge, so the shared endpoint is MC_TAPER_LENGTH
+    # plus FACET_HANG farther along the facet direction.
+    facet_direction = np.radians(orientation)
+    facet_end = np.array([x, y]) + (MC_TAPER_LENGTH + FACET_HANG) * np.array(
+        [np.cos(facet_direction), np.sin(facet_direction)]
+    )
+    remaining_facet_length = np.dot(
+        facet_end - np.asarray(tether.center),
+        [np.cos(facet_direction), np.sin(facet_direction)],
+    )
+    tether.extend(remaining_facet_length, new_width=FACET_WIDTH, add_to_component=c)
     c.add_port("o1", port=ref.ports["o1"])
     return c
 
