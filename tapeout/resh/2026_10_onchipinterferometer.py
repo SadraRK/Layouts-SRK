@@ -267,8 +267,30 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         suspension_window_offset=0 if taper_type.endswith(":NL") else 10,
     )
     c = gf.Component()
-    ref = c.add_ref(coupler()).rotate(orientation)
-    dx = x - ref.ports["o1"].center[0]
+    coupler_component = coupler()
+    # Shift only as far inboard as needed to keep the complete glue circles
+    # inside the chip, using their actual bounds from the coupler geometry.
+    xmin, xmax, ymin, ymax = coupler_component.info["glue_spot_bbox"]
+    glue_corners = np.array(
+        [[xmin, ymin], [xmin, ymax], [xmax, ymin], [xmax, ymax]]
+    )
+    theta = np.radians(orientation)
+    rotation = np.array(
+        [[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]]
+    )
+    local_o1 = np.asarray(coupler_component.ports["o1"].center)
+    world_glue_corners = (glue_corners - local_o1) @ rotation.T + np.array([x, y])
+    chip_edge_x = np.sign(np.cos(theta)) * CHIP_SIZEX / 2
+    if np.cos(theta) > 0:
+        output_inset = max(0, world_glue_corners[:, 0].max() - chip_edge_x)
+    elif np.cos(theta) < 0:
+        output_inset = max(0, chip_edge_x - world_glue_corners[:, 0].min())
+    else:
+        output_inset = 0
+
+    target_x = x - np.sign(np.cos(theta)) * output_inset
+    ref = c.add_ref(coupler_component).rotate(orientation)
+    dx = target_x - ref.ports["o1"].center[0]
     dy = y - ref.ports["o1"].center[1]
     ref.move((dx, dy))
     # Carry the angled tether just far enough to pass the 200 um glue circles,
@@ -291,19 +313,19 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         add_to_component=c,
     )
     tether = tether.extend(FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
-    # Match the outer end of the horn/MC overhang. `x, y` anchor the taper
-    # 200 um inside the chip edge, so the shared endpoint is MC_TAPER_LENGTH
-    # plus FACET_HANG farther along the facet direction.
+    # Match the outer end of the horn/MC overhang, even when the tapered-fiber
+    # assembly is moved farther into the chip to keep its glue circles inboard.
     facet_direction = np.radians(orientation)
-    facet_end = np.array([x, y]) + (MC_TAPER_LENGTH + FACET_HANG) * np.array(
-        [np.cos(facet_direction), np.sin(facet_direction)]
-    )
+    facet_axis = np.array([np.cos(facet_direction), np.sin(facet_direction)])
+    facet_edge_x = np.sign(facet_axis[0]) * CHIP_SIZEX / 2
+    facet_end = np.array([facet_edge_x, y]) + FACET_HANG * facet_axis
     remaining_facet_length = np.dot(
         facet_end - np.asarray(tether.center),
         [np.cos(facet_direction), np.sin(facet_direction)],
     )
     tether.extend(remaining_facet_length, new_width=FACET_WIDTH, add_to_component=c)
     c.add_port("o1", port=ref.ports["o1"])
+    c.info["output_inset"] = output_inset
     return c
 
 # ==========================================================================================================================
@@ -337,16 +359,19 @@ def makedev_fiberarray(
         c_out2 = c.add_ref(make_mc(CHIP_SIZEX/2, y-FACET_PITCH, .25, WG_WIDTH, MC_TAPER_LENGTH, 180))
     elif coupler == 'taper':
         c_out1 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
-        c_out2 = c.add_ref(make_tapered_fiber(
+        tapered_fiber = make_tapered_fiber(
             CHIP_SIZEX/2 - MC_TAPER_LENGTH,
             y-FACET_PITCH,
             taper_type,
             0,
-        ))
+        )
+        tapered_fiber_inset = tapered_fiber.info["output_inset"]
+        c_out2 = c.add_ref(tapered_fiber)
     c_in1 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
     c_in2 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
+    input_route_x_offset = input_xbump
 
-    cnt_in11 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in1.ports['o1'].dcenter).move((1+FACET_PITCH+input_xbump, 0))
+    cnt_in11 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in1.ports['o1'].dcenter).move((1+FACET_PITCH+input_route_x_offset, 0))
     connect(c_in1.ports['o1'], cnt_in11.ports['o1'], add_to_component=c)
     cnt_in12 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in11.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
     connect(cnt_in11.ports['o2'], cnt_in12.ports['o1'], add_to_component=c)
@@ -355,7 +380,7 @@ def makedev_fiberarray(
     cnt_in14 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in13.ports['o1'].dcenter).move((BENDY_THING, -BENDY_THING))
     connect(cnt_in13.ports['o2'], cnt_in14.ports['o1'], add_to_component=c)
 
-    cnt_in21 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in2.ports['o1'].dcenter).move((1+input_xbump, 0))
+    cnt_in21 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in2.ports['o1'].dcenter).move((1+input_route_x_offset, 0))
     connect(c_in2.ports['o1'], cnt_in21.ports['o1'], add_to_component=c)
     cnt_in22 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in21.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
     connect(cnt_in21.ports['o2'], cnt_in22.ports['o1'], add_to_component=c)
@@ -372,9 +397,12 @@ def makedev_fiberarray(
     out2 = c_out2.ports['o1']
 
     BS_CONNECTOR_OFFSET = 500
+    BS_POSITION_OFFSET = BS_CONNECTOR_OFFSET + (
+        tapered_fiber_inset if coupler == 'taper' else 0
+    )
     bs = c.add_ref(mzi(arrangement='horizontal', unbalance_length=0, coupler_spec=directional_coupler, distance=BS_MZI_LENGTH, heater_width=HEATER_WIDTH, heater_offset=HEATER_GAP))
-    bs.move(c_out1.ports['o1'].dcenter).move((-BS_MZI_LENGTH-500, -FACET_PITCH/2))
-    bs_center = (c_out1.ports['o1'].dcenter[0]-BS_MZI_LENGTH-500, c_out1.ports['o1'].dcenter[1]-FACET_PITCH/2)
+    bs.move(c_out1.ports['o1'].dcenter).move((-BS_MZI_LENGTH-BS_POSITION_OFFSET, -FACET_PITCH/2))
+    bs_center = (c_out1.ports['o1'].dcenter[0]-BS_MZI_LENGTH-BS_POSITION_OFFSET, c_out1.ports['o1'].dcenter[1]-FACET_PITCH/2)
     c.add_ref(make_heater_pad(orient='lu')).move((bs.ports['e1'].dcenter))
     c.add_ref(make_heater_pad(orient='ru')).move((bs.ports['e2'].dcenter))
     c.add_ref(make_heater_pad(orient='ld')).move((bs.ports['e3'].dcenter))
@@ -496,23 +524,41 @@ loss = export.add_ref(gf.import_gds('gds/2608_loss.gds').rotate(90).move((CHIP_S
 dev_y_init = CHIP_SIZEY/2 - INPUT_YOFF - 4200
 DEV_YSTEP_2PORT = 2*FACET_PITCH - 60
 DEV_YSTEP_1PORT = 234
-# Sweep the nonlinear design and three linear taper lengths.
+# Sweep tapered-fiber devices and MC-output controls through one shared loop.
 taper_sweep = [
     "200:NIR:NL",
     "200:NIR:L30",
     "200:NIR:L40",
     "200:NIR:L50",
 ]
+device_sweep = [
+    {
+        "name": f"taper-{taper_type.replace(':', '-')}",
+        "coupler": "taper",
+        "taper_type": taper_type,
+        "ppln_qpm": 1560,
+    }
+    for taper_type in taper_sweep
+]
+device_sweep.extend(
+    {
+        "name": f"mc-2-qpm{qpm}",
+        "coupler": "mc-2",
+        "ppln_qpm": qpm,
+    }
+    for qpm in (1520, 1540, 1560, 1580)
+)
+
 dev_y = dev_y_init
-for i, taper_type in enumerate(taper_sweep):
+for device in device_sweep:
     export.add_ref(makedev_fiberarray(
-        f"dev-taper-{i}-{taper_type.replace(':', '-')}",
+        f"dev-{device['name']}",
         y=dev_y,
         input_xbump=0,
         ppln_l=16e3,
-        ppln_qpm=1560,
-        coupler="taper",
-        taper_type=taper_type,
+        ppln_qpm=device["ppln_qpm"],
+        coupler=device["coupler"],
+        taper_type=device.get("taper_type", "200:NIR:NL"),
     ))
     dev_y -= 600
 

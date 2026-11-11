@@ -225,6 +225,13 @@ def tapered_fiber_coupler(
                     layer=glue_layer,
                 )
             ).move((x, 0))
+    glue_radius = glue_spot_width / 2
+    c.info["glue_spot_bbox"] = (
+        min(X) - glue_radius,
+        max(X) + glue_radius,
+        -glue_radius,
+        glue_radius,
+    )
 
     # Place the suspension-window start relative to the alignment mark.
     suspension_window_start = alignment_mark_x - suspension_window_offset
