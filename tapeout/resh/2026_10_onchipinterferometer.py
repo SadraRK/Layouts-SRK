@@ -236,12 +236,6 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
             "tf_1550nm_f384_TE_fabtol",
         ),
         # Hand-drawn linear tapers; each tapers over its full length.
-        "200:NIR:L30": partial(
-            tapered_fiber_linear,
-            width1=0.85,
-            width2=0.2,
-            length=30,
-        ),
         "200:NIR:L40": partial(
             tapered_fiber_linear,
             width1=0.85,
@@ -253,6 +247,12 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
             width1=0.85,
             width2=0.2,
             length=50,
+        ),
+        "200:NIR:L60": partial(
+            tapered_fiber_linear,
+            width1=0.85,
+            width2=0.2,
+            length=60,
         ),
     }
     if taper_type not in tapers:
@@ -487,9 +487,9 @@ DEV_YSTEP_1PORT = 234
 # Sweep the nonlinear design and three linear taper lengths.
 taper_sweep = [
     "200:NIR:NL",
-    "200:NIR:L30",
     "200:NIR:L40",
     "200:NIR:L50",
+    "200:NIR:L60",
 ]
 dev_y = dev_y_init
 for i, taper_type in enumerate(taper_sweep):
