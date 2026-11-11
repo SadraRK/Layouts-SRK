@@ -1,0 +1,477 @@
+from pathlib import Path
+import os
+import numpy as np
+import gdsfactory as gf
+from functools import partial
+from layout.coupling.tapered import tapered_fiber_3d, tapered_fiber_coupler, tapered_fiber_linear
+from layout.pdk import load_component
+from layout.core.layers import Layers
+from layout.devices.couplers import directional_coupler, crossing
+from layout.nonlinear.ppln import ppln_electrode
+from layout.core.routing import connect, connect_circular
+from layout.core.markers import marker_cross, marker_ebl, marker_ebl2
+from layout.core.text import text
+from layout.devices.interferometers import mzi
+#from layout.components.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
+
+# ==========================================================================================================================
+# Setup
+# ==========================================================================================================================
+FNAME = os.path.splitext(os.path.basename(__file__))[0]
+PRECISION = 1e-10
+
+gf.gpdk.PDK.activate()
+
+export = gf.Component(FNAME)
+
+param_list = [
+    [16, 1530, 'mc-2'],
+    [16, 1550, 'mc-2'],
+    [16, 1580, 'mc-2'],
+    [16, 1530, 'mc-2.5'],
+    [16, 1550, 'mc-2.5'],
+    [16, 1580, 'mc-2.5'],
+    [20, 1530, 'mc-2'],
+    [20, 1550, 'mc-2'],
+    [20, 1580, 'mc-2'],
+    [20, 1530, 'mc-2.5'],
+    [20, 1550, 'mc-2.5'],
+    [20, 1580, 'mc-2.5'],
+    [16, 1530, 'taper'],
+    [16, 1550, 'taper'],
+    [16, 1580, 'taper'],
+]
+
+# ==========================================================================================================================
+# Parameters
+# ==========================================================================================================================
+CHIP_SIZEX = 2.8850e4 # e4 is cm (3 cm max)
+CHIP_SIZEY = 2e4 # e4 is cm (2 cm max, previously used 1.3e4)
+MARKER_OFFSET = 150
+
+WG_WIDTH = 0.8
+DEFAULT_BEND = 250
+
+FACET_PITCH = 250
+FACET_WIDTH = 3
+FACET_HANG = 500
+FACET_TAPER = 100
+TETHER_SIDE = 1  # -1 routes above the fiber; +1 routes below it.
+TETHER_GLUE_CLEARANCE = 160  # Gap from the 3 um tether edge to the glue circles.
+TETHER_RETURN_BEND_RADIUS = 400  # Return bend radius, in microns.
+INPUT_YOFF = 1000
+INPUT_BEND_GAP = 100
+
+MC_TAPER_LENGTH = 200
+MC_BOX_REGION_OFFSET = 50
+MC_BOX_REGION_WIDTH = 31
+
+BS_MZI_LENGTH = 1000
+
+PPLN_WIDTH = 2
+PPLN_MIN_TAPER = 200
+PPLN_LENGTH = 16000 # 16 mm from Tushar's paper
+
+HEATER_WIDTH = 7
+HEATER_GAP = 3
+HEATER_PAD_BOX = 50
+
+TEXT_XOFFSET = 20
+TEXT_YOFFSET = 25
+
+# ==========================================================================================================================
+# Utility components
+# ==========================================================================================================================
+def make_heater_pad(name=None, orient='lu'):
+    cs = gf.CrossSection(sections=[gf.Section(width=HEATER_WIDTH, offset=0, layer=Layers.heater, port_names=('o1', 'o2'))])
+    HEATER_BUMP = 50
+    HEATER_RADIUS = 10
+
+    c = gf.Component()
+
+    points = []
+    if orient == 'ru':
+        points = [
+            (0, -HEATER_WIDTH/2),
+            (HEATER_PAD_BOX + HEATER_BUMP, -HEATER_WIDTH/2),
+            (HEATER_PAD_BOX + HEATER_BUMP, HEATER_PAD_BOX -HEATER_WIDTH/2),
+            (HEATER_BUMP, HEATER_PAD_BOX -HEATER_WIDTH/2),
+            (HEATER_BUMP/4, HEATER_WIDTH -HEATER_WIDTH/2)
+        ]
+    elif orient == 'lu':
+        points = [
+            (0, -HEATER_WIDTH/2),
+            (-(HEATER_PAD_BOX + HEATER_BUMP), -HEATER_WIDTH/2),
+            (-(HEATER_PAD_BOX + HEATER_BUMP), HEATER_PAD_BOX -HEATER_WIDTH/2),
+            (-(HEATER_BUMP), HEATER_PAD_BOX -HEATER_WIDTH/2),
+            (-(HEATER_BUMP/4), HEATER_WIDTH -HEATER_WIDTH/2)
+        ]
+    elif orient == 'rd':
+            points = [
+                (0, +HEATER_WIDTH/2),
+                (HEATER_PAD_BOX + HEATER_BUMP, +HEATER_WIDTH/2),
+                (HEATER_PAD_BOX + HEATER_BUMP, -HEATER_PAD_BOX +HEATER_WIDTH/2),
+                (HEATER_BUMP, -HEATER_PAD_BOX +HEATER_WIDTH/2),
+                (HEATER_BUMP/4, -HEATER_WIDTH +HEATER_WIDTH/2)
+            ]
+    elif orient == 'ld':
+        points = [
+            (0, +HEATER_WIDTH/2),
+            (-(HEATER_PAD_BOX + HEATER_BUMP), +HEATER_WIDTH/2),
+            (-(HEATER_PAD_BOX + HEATER_BUMP), -HEATER_PAD_BOX +HEATER_WIDTH/2),
+            (-(HEATER_BUMP), -HEATER_PAD_BOX +HEATER_WIDTH/2),
+            (-(HEATER_BUMP/4), -HEATER_WIDTH +HEATER_WIDTH/2)
+        ]
+
+    pad = gf.Component()
+    cnt = gf.Component()
+    # tmp.add_polygon(points, layer=Layers.heater)
+
+    # for p in tmp.get_polygons()[Layers.heater]:
+    #     p_round = p.to_simple_polygon().round_corners(rinner=0, router=0, n=64,)
+    #     c.add_polygon(list(p_round.each_point()), layer=Layers.heater)
+
+    p = gf.kdb.DPolygon(points)
+    p_round = p.round_corners(rinner=HEATER_RADIUS, router=HEATER_RADIUS, n=64)
+    rounded_points = [(pt.x, pt.y) for pt in p_round.each_point_hull()]
+
+    pad.add_polygon(rounded_points, layer=Layers.heater)
+    ref = None
+    if orient[0] == 'r':
+        ref = cnt.add_ref(gf.components.straight(length=HEATER_BUMP, cross_section=cs)).move((0, HEATER_WIDTH/2 -HEATER_WIDTH/2))
+    else:
+        ref = cnt.add_ref(gf.components.straight(length=HEATER_BUMP, cross_section=cs)).rotate(180).move((0, HEATER_WIDTH/2 -HEATER_WIDTH/2))
+
+    c.add_ref(gf.boolean(A=pad, B=cnt, operation="or", layer=Layers.heater, layer1=Layers.heater, layer2=Layers.heater))
+    c.add_port('o1', port=ref.ports['o1'])
+
+    return c
+
+def make_heater(x1, x2, y):
+    cs = gf.CrossSection(sections=[gf.Section(width=HEATER_WIDTH, offset=0, layer=Layers.heater, port_names=('o1', 'o2'))])
+    
+    c = gf.Component()
+    
+    heater = c.add_ref(gf.components.straight(length=x2-x1, cross_section=cs)).move((x1, y))
+
+    c.add_port('o1', port=heater.ports['o1'])
+    c.add_port('o2', port=heater.ports['o2'])
+
+    c.add_ref(make_heater_pad(orient='lu')).move((heater.ports['o1'].dcenter))
+    c.add_ref(make_heater_pad(orient='ru')).move((heater.ports['o2'].dcenter))
+
+    return c
+
+def make_wg_ppln(name=None, l=1e4, qpm=1560):
+    cs = gf.CrossSection(sections=[gf.Section(width=PPLN_WIDTH, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+
+    c = gf.Component(name)
+
+    ppln_meta = dict(
+        width=PPLN_WIDTH,
+        cladding="SiO2",
+        thicknness=0.4,
+        etch=0.2,
+        lambda1=qpm,
+        lambda2=qpm,
+        order=1
+    )
+
+    wg = c.add_ref(gf.components.straight(length=l, cross_section=cs))
+    electrodes = c.add_ref(ppln_electrode(range_x=(0, l), name=name, label_text=ppln_meta))
+    heater = c.add_ref(make_heater(wg.ports['o1'].dcenter[0], wg.ports['o2'].dcenter[0], PPLN_WIDTH/2+HEATER_WIDTH/2+HEATER_GAP))
+
+    c.add_port('o1', port=wg.ports['o1'])
+    c.add_port('o2', port=wg.ports['o2'])
+    
+
+    return c
+
+# ==========================================================================================================================
+# Couplers
+# ==========================================================================================================================
+def make_taper_facet(x, y, edge_width, inner_width, taper_length, orientation):
+    cs = gf.CrossSection(sections=[gf.Section(width=FACET_WIDTH, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+    
+    dev = gf.Component()
+    facet = dev.add_ref(gf.components.taper(length=taper_length, width1=edge_width, width2=inner_width, port=None, layer=Layers.wg)).rotate(orientation).move((x, y))
+    hang = dev.add_ref(gf.components.straight(length=FACET_HANG, cross_section=cs)).rotate(orientation).move((x-FACET_HANG*np.cos(orientation*np.pi/180),y-FACET_HANG*np.sin(orientation*np.pi/180)))
+
+    dev.add_port('o1', port=facet.ports['o2'])
+
+    return dev
+
+def make_mc(x, y, edge_width, inner_width, taper_length, orientation):
+    cs = gf.CrossSection(sections=[gf.Section(width=edge_width, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+        
+    dev = gf.Component()
+    facet = dev.add_ref(gf.components.taper(length=taper_length, width1=edge_width, width2=inner_width, port=None, layer=Layers.wg)).rotate(orientation).move((x, y))
+    hang = dev.add_ref(gf.components.straight(length=FACET_HANG, cross_section=cs)).rotate(orientation).move((x-FACET_HANG*np.cos(orientation*np.pi/180),y-FACET_HANG*np.sin(orientation*np.pi/180)))
+    box_region = dev.add_ref(gf.components.rectangle((MC_TAPER_LENGTH + FACET_HANG + MC_BOX_REGION_OFFSET, MC_BOX_REGION_WIDTH), layer=Layers.mc2)).rotate(orientation).move(facet.ports['o2'].dcenter).move((MC_TAPER_LENGTH + FACET_HANG, MC_BOX_REGION_WIDTH / 2))
+
+    dev.add_port('o1', port=facet.ports['o2'])
+
+    return dev
+
+def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
+    """Place a 200 nm tapered-fiber coupler and return its tether parallel to the fiber."""
+    tapers = {
+        "200:NIR:NL": partial(
+            load_component,
+            "taperedfiber/ln200",
+            "tf_1550nm_f384_TE_fabtol",
+        ),
+        # Hand-drawn linear tapers; each tapers over its full length.
+        "200:NIR:L30": partial(
+            tapered_fiber_linear,
+            width1=0.85,
+            width2=0.2,
+            length=30,
+        ),
+        "200:NIR:L40": partial(
+            tapered_fiber_linear,
+            width1=0.85,
+            width2=0.2,
+            length=40,
+        ),
+        "200:NIR:L50": partial(
+            tapered_fiber_linear,
+            width1=0.85,
+            width2=0.2,
+            length=50,
+        ),
+    }
+    if taper_type not in tapers:
+        raise ValueError(f"Unknown tapered-fiber recipe {taper_type!r}; choose from {tuple(tapers)}")
+
+    coupler = partial(
+        tapered_fiber_coupler,
+        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=tapers[taper_type]),
+        bend_side=TETHER_SIDE,
+        draw_logos=False,
+        label=taper_type,
+        suspension_window_offset=0 if taper_type.endswith(":NL") else 10,
+    )
+    c = gf.Component()
+    ref = c.add_ref(coupler()).rotate(orientation)
+    dx = x - ref.ports["o1"].center[0]
+    dy = y - ref.ports["o1"].center[1]
+    ref.move((dx, dy))
+    # Carry the angled tether just far enough to pass the 200 um glue circles,
+    # then return parallel to the fiber. The taper starts after the bend.
+    tether = ref.ports["o2"]
+    required_clearance = 10 + TETHER_GLUE_CLEARANCE + FACET_WIDTH / 2
+    return_bend_drop = TETHER_RETURN_BEND_RADIUS * (1 - np.cos(np.radians(30)))
+    lead_length = max(
+        0,
+        2 * (
+            required_clearance
+            + TETHER_SIDE * (tether.center[1] - y)
+            - return_bend_drop
+        ),
+    )
+    tether = tether.extend(lead_length, add_to_component=c)
+    tether = tether.bend_by(
+        30 * TETHER_SIDE,
+        radius=TETHER_RETURN_BEND_RADIUS,
+        add_to_component=c,
+    )
+    tether = tether.extend(FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
+    tether.extend(FACET_HANG - FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
+    c.add_port("o1", port=ref.ports["o1"])
+    return c
+
+# ==========================================================================================================================
+# Device definition
+# ==========================================================================================================================
+def makedev_fiberarray(name=None, y=0, input_xbump=0, ppln_l=PPLN_LENGTH, ppln_qpm=1560, coupler='horn'):
+    cs = gf.CrossSection(sections=[gf.Section(width=WG_WIDTH, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+    BENDY_THING = FACET_PITCH
+
+    c = gf.Component(name)
+
+    # Setup inputs and outputs
+    c_out1 = None
+    c_out2 = None
+    if coupler == 'horn':
+        c_out1 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
+        c_out2 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
+    elif coupler == 'mc-2':
+        c_out1 = c.add_ref(make_mc(CHIP_SIZEX/2, y, .2, WG_WIDTH, MC_TAPER_LENGTH, 180))
+        c_out2 = c.add_ref(make_mc(CHIP_SIZEX/2, y-FACET_PITCH, .2, WG_WIDTH, MC_TAPER_LENGTH, 180))
+    elif coupler == 'mc-2.5':
+        c_out1 = c.add_ref(make_mc(CHIP_SIZEX/2, y, .25, WG_WIDTH, MC_TAPER_LENGTH, 180))
+        c_out2 = c.add_ref(make_mc(CHIP_SIZEX/2, y-FACET_PITCH, .25, WG_WIDTH, MC_TAPER_LENGTH, 180))
+    elif coupler == 'taper': # This might not be possible for the interferometer due to setup difficulties
+        c_out1 = c.add_ref(make_tapered_fiber(CHIP_SIZEX/2, y, orientation=0))
+        c_out2 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
+    c_in1 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
+    c_in2 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
+
+    cnt_in11 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in1.ports['o1'].dcenter).move((1+INPUT_BEND_GAP+input_xbump, 0))
+    connect(c_in1.ports['o1'], cnt_in11.ports['o1'], add_to_component=c)
+    cnt_in12 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in11.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in11.ports['o2'], cnt_in12.ports['o1'], add_to_component=c)
+    cnt_in13 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move((cnt_in12.ports['o1'].dcenter[0], y+BENDY_THING))
+    connect(cnt_in12.ports['o2'], cnt_in13.ports['o1'], add_to_component=c)
+    cnt_in14 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in13.ports['o1'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in13.ports['o2'], cnt_in14.ports['o1'], add_to_component=c)
+
+    cnt_in21 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in2.ports['o1'].dcenter).move((1+input_xbump, 0))
+    connect(c_in2.ports['o1'], cnt_in21.ports['o1'], add_to_component=c)
+    cnt_in22 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in21.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in21.ports['o2'], cnt_in22.ports['o1'], add_to_component=c)
+    cnt_in23 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move((cnt_in22.ports['o1'].dcenter[0], y-FACET_PITCH+BENDY_THING))
+    connect(cnt_in22.ports['o2'], cnt_in23.ports['o1'], add_to_component=c)
+    cnt_in24 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in23.ports['o1'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in23.ports['o2'], cnt_in24.ports['o1'], add_to_component=c)
+    cnt_in25 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in24.ports['o1'].dcenter).move((FACET_PITCH, 0))
+    connect(cnt_in24.ports['o2'], cnt_in25.ports['o1'], add_to_component=c)
+
+    in1 = cnt_in14.ports['o2']
+    in2 = cnt_in25.ports['o2']
+    out1 = c_out1.ports['o1']
+    out2 = c_out2.ports['o1']
+
+    BS_CONNECTOR_OFFSET = 500
+    bs = c.add_ref(mzi(arrangement='horizontal', unbalance_length=0, coupler_spec=directional_coupler, distance=BS_MZI_LENGTH, heater_width=HEATER_WIDTH, heater_offset=HEATER_GAP))
+    bs.move(c_out1.ports['o1'].dcenter).move((-BS_MZI_LENGTH-500, -FACET_PITCH/2))
+    bs_center = (c_out1.ports['o1'].dcenter[0]-BS_MZI_LENGTH-500, c_out1.ports['o1'].dcenter[1]-FACET_PITCH/2)
+    c.add_ref(make_heater_pad(orient='lu')).move((bs.ports['e1'].dcenter))
+    c.add_ref(make_heater_pad(orient='ru')).move((bs.ports['e2'].dcenter))
+    c.add_ref(make_heater_pad(orient='ld')).move((bs.ports['e3'].dcenter))
+    c.add_ref(make_heater_pad(orient='rd')).move((bs.ports['e4'].dcenter))
+    
+    c.add_ref(connect_circular(bs.ports['o3'], out1))
+    c.add_ref(connect_circular(bs.ports['o4'], out2))
+    cnt_bsin1 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move((bs.ports['o2'].dcenter[0] - BS_CONNECTOR_OFFSET, y))
+    c.add_ref(connect_circular(cnt_bsin1.ports['o2'], bs.ports['o2']))
+    cnt_bsin2 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move((bs.ports['o1'].dcenter[0] - BS_CONNECTOR_OFFSET, y-FACET_PITCH))
+    c.add_ref(connect_circular(cnt_bsin2.ports['o2'], bs.ports['o1']))
+
+    bs_in1 = cnt_bsin1.ports['o1']
+    bs_in2 = cnt_bsin2.ports['o1']
+
+    # PPLN
+    # ppln = c.add_ref(make_wg_ppln(name+'_ppln1', l=ppln_l)).move(in1.dcenter).move((PPLN_MIN_TAPER,0))
+    # connect(in1, ppln.ports['o1'], add_to_component=c)
+    # connect(ppln.ports['o2'], bs_in1, add_to_component=c)
+
+    ppln = c.add_ref(make_wg_ppln(name+'_ppln1', l=ppln_l, qpm=ppln_qpm)).move(bs_in2.dcenter).move((-PPLN_MIN_TAPER-ppln_l-1,0))
+    connect(in2, ppln.ports['o1'], add_to_component=c, taper_length=PPLN_MIN_TAPER)
+    connect(ppln.ports['o2'], bs_in2, add_to_component=c, taper_length=PPLN_MIN_TAPER)
+
+    # LO
+    connect(in1, bs_in1, add_to_component=c)
+
+    # Labels
+    c.add_ref(text(name + ' PPLN IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF+TEXT_YOFFSET))
+    c.add_ref(text(name + ' LO IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF-FACET_PITCH+TEXT_YOFFSET))
+    c.add_ref(text(name + ' OUT BOTTOM %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET-FACET_PITCH))
+    c.add_ref(text(name + ' OUT TOP %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET))
+
+    return c
+
+def makedev_pplntaper(name=None, y=0, input_xbump=0, ppln_l=PPLN_LENGTH, ppln_qpm=1560):
+    cs = gf.CrossSection(sections=[gf.Section(width=WG_WIDTH, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+    BENDY_THING = FACET_PITCH
+
+    c = gf.Component(name)
+
+    # Setup inputs and outputs
+    c_out2 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
+    c_in2 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
+
+    cnt_in21 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in2.ports['o1'].dcenter).move((1+input_xbump, 0))
+    connect(c_in2.ports['o1'], cnt_in21.ports['o1'], add_to_component=c)
+    cnt_in22 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in21.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in21.ports['o2'], cnt_in22.ports['o1'], add_to_component=c)
+    cnt_in23 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move((cnt_in22.ports['o1'].dcenter[0], y-FACET_PITCH+BENDY_THING))
+    connect(cnt_in22.ports['o2'], cnt_in23.ports['o1'], add_to_component=c)
+    cnt_in24 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in23.ports['o1'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in23.ports['o2'], cnt_in24.ports['o1'], add_to_component=c)
+    cnt_in25 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in24.ports['o1'].dcenter).move((FACET_PITCH, 0))
+    connect(cnt_in24.ports['o2'], cnt_in25.ports['o1'], add_to_component=c)
+
+    in2 = cnt_in25.ports['o2']
+    out2 = c_out2.ports['o1']
+
+    # PPLN
+    ppln = c.add_ref(make_wg_ppln(name+'_ppln1', l=ppln_l, qpm=ppln_qpm)).move(out2.dcenter).move((-PPLN_MIN_TAPER-ppln_l-1,0))
+    connect(in2, ppln.ports['o1'], add_to_component=c, taper_length=PPLN_MIN_TAPER)
+    connect(ppln.ports['o2'], out2, add_to_component=c, taper_length=PPLN_MIN_TAPER)
+
+    # Labels
+    c.add_ref(text(name + ' IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF-FACET_PITCH+TEXT_YOFFSET))
+    c.add_ref(text(name + ' OUT %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET-FACET_PITCH))
+
+    return c
+
+def makedev_testppln(name=None, y=0, input_xbump=0, ppln_l=PPLN_LENGTH, ppln_qpm=1560):
+    cs = gf.CrossSection(sections=[gf.Section(width=WG_WIDTH, offset=0, layer=Layers.wg, port_names=('o1', 'o2'))])
+    BENDY_THING = FACET_PITCH
+
+    c = gf.Component(name)
+
+    # Setup inputs and outputs
+    c_out2 = c.add_ref(make_taper_facet(CHIP_SIZEX/2, y-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 180))
+    c_in2 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
+
+    cnt_in21 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).move(c_in2.ports['o1'].dcenter).move((1+input_xbump, 0))
+    connect(c_in2.ports['o1'], cnt_in21.ports['o1'], add_to_component=c)
+    cnt_in22 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move(cnt_in21.ports['o2'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in21.ports['o2'], cnt_in22.ports['o1'], add_to_component=c)
+    cnt_in23 = c.add_ref(gf.components.straight(length=WG_WIDTH, cross_section=cs)).rotate(-90).move((cnt_in22.ports['o1'].dcenter[0], y-FACET_PITCH+BENDY_THING))
+    connect(cnt_in22.ports['o2'], cnt_in23.ports['o1'], add_to_component=c)
+    cnt_in24 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in23.ports['o1'].dcenter).move((BENDY_THING, -BENDY_THING))
+    connect(cnt_in23.ports['o2'], cnt_in24.ports['o1'], add_to_component=c)
+    cnt_in25 = c.add_ref(gf.components.straight(length=1, cross_section=cs)).move(cnt_in24.ports['o1'].dcenter).move((FACET_PITCH, 0))
+    connect(cnt_in24.ports['o2'], cnt_in25.ports['o1'], add_to_component=c)
+
+    in2 = cnt_in25.ports['o2']
+    out2 = c_out2.ports['o1']
+
+    # PPLN
+    ppln = c.add_ref(make_wg_ppln(name+'_ppln1', l=ppln_l, qpm=ppln_qpm)).move(out2.dcenter).move((-PPLN_MIN_TAPER-ppln_l-1,0))
+    connect(in2, ppln.ports['o1'], add_to_component=c, taper_length=PPLN_MIN_TAPER)
+    connect(ppln.ports['o2'], out2, add_to_component=c, taper_length=PPLN_MIN_TAPER)
+
+    # Labels
+    c.add_ref(text(name + ' IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF-FACET_PITCH+TEXT_YOFFSET))
+    c.add_ref(text(name + ' OUT %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET-FACET_PITCH))
+
+    return c
+
+# ==========================================================================================================================
+# Chip, markers, grating tests, etc.
+# ==========================================================================================================================
+chip = export.add_ref(gf.c.rectangle(size=(CHIP_SIZEX, CHIP_SIZEY), centered=True, layer=(0,0)))
+
+dice_markers = export.add_ref(marker_ebl(chip_shape=(CHIP_SIZEX, CHIP_SIZEY), facet_length1=FACET_HANG))
+ebl_markers = export.add_ref(marker_ebl2(chip_shape=(CHIP_SIZEX, CHIP_SIZEY)))
+
+loss = export.add_ref(gf.import_gds('tapeout/ichr/2608_loss.gds').rotate(90).move((CHIP_SIZEX/2 - 1850, CHIP_SIZEY/2 - 1250)))
+
+# ==========================================================================================================================
+# Build devices
+# ==========================================================================================================================
+dev_y_init = CHIP_SIZEY/2 - INPUT_YOFF - 4200
+# Sweep main devices
+dev_y = dev_y_init
+for i in range(len(param_list)):
+    test = export.add_ref(makedev_testppln(f'test-{i}', y=dev_y, input_xbump=(len(param_list)-1-i)*(3*INPUT_BEND_GAP)+2*INPUT_BEND_GAP, ppln_l=param_list[i][0]*1e3, ppln_qpm=param_list[i][1]))
+    dev_y -= 2*FACET_PITCH - 150
+    dev = export.add_ref(makedev_fiberarray(f'dev-{i}', y=dev_y, input_xbump=(len(param_list)-1-i)*3*INPUT_BEND_GAP, ppln_l=param_list[i][0]*1e3, ppln_qpm=param_list[i][1], coupler=param_list[i][2]))
+    dev_y -= 2*FACET_PITCH - 326
+
+# ==========================================================================================================================
+# Export gds
+# ==========================================================================================================================
+out_dir = Path("out")
+out_dir.mkdir(exist_ok=True)  # Create directory if it doesn't exist
+
+out_path = out_dir / f"{FNAME}.gds"
+
+export.write_gds(out_path)
+
+print(f"Created GDS at {out_path.resolve()}")
