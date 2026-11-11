@@ -72,7 +72,7 @@ FACET_WIDTH = 3
 FACET_HANG = 1000
 FACET_TAPER = 100
 TETHER_SIDE = -1  # -1 routes above the fiber; +1 routes below it.
-TETHER_GLUE_CLEARANCE = 110  # Gap from the 3 um tether edge to the glue circles.
+TETHER_GLUE_CLEARANCE = 160  # Gap from the 3 um tether edge to the glue circles.
 TETHER_RETURN_BEND_RADIUS = 400  # Return bend radius, in microns.
 INPUT_YOFF = 1000
 
@@ -236,6 +236,12 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
             "tf_1550nm_f384_TE_fabtol",
         ),
         # Hand-drawn linear tapers; each tapers over its full length.
+        "200:NIR:L30": partial(
+            tapered_fiber_linear,
+            width1=0.85,
+            width2=0.2,
+            length=30,
+        ),
         "200:NIR:L40": partial(
             tapered_fiber_linear,
             width1=0.85,
@@ -248,12 +254,6 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
             width2=0.2,
             length=50,
         ),
-        "200:NIR:L60": partial(
-            tapered_fiber_linear,
-            width1=0.85,
-            width2=0.2,
-            length=60,
-        ),
     }
     if taper_type not in tapers:
         raise ValueError(f"Unknown tapered-fiber recipe {taper_type!r}; choose from {tuple(tapers)}")
@@ -264,6 +264,7 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         bend_side=TETHER_SIDE,
         draw_logos=False,
         label=taper_type,
+        suspension_window_offset=0 if taper_type.endswith(":NL") else 10,
     )
     c = gf.Component()
     ref = c.add_ref(coupler()).rotate(orientation)
@@ -487,9 +488,9 @@ DEV_YSTEP_1PORT = 234
 # Sweep the nonlinear design and three linear taper lengths.
 taper_sweep = [
     "200:NIR:NL",
+    "200:NIR:L30",
     "200:NIR:L40",
     "200:NIR:L50",
-    "200:NIR:L60",
 ]
 dev_y = dev_y_init
 for i, taper_type in enumerate(taper_sweep):

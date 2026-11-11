@@ -105,8 +105,8 @@ def tapered_fiber_3d(
     p2 = taper.ports["o2"]
 
     x1 = p1.center[0]
-    x2 = p2.center[0] + 50
-    w = 6.0
+    x2 = p2.center[0] + 120
+    w = 15.0
 
     c.add_polygon(
         [
@@ -132,7 +132,8 @@ def tapered_fiber_coupler(
     bend_side=1,
     draw_logos=True,
     label="1550",
-    label2="test",
+    label2="",
+    suspension_window_offset=10,
 ):
     """Tapered fiber coupler plus mode converter, with glue spots, alignment ticks and logos.
 
@@ -194,8 +195,9 @@ def tapered_fiber_coupler(
     )
 
     # Ticks for aligning the tip of the fiber.
+    alignment_mark_x = 0
     for i in [-1, 1]:
-        x1 = 0
+        x1 = alignment_mark_x
         w = 15
         d1 = 0.25
         d2 = 5
@@ -210,7 +212,7 @@ def tapered_fiber_coupler(
         )
 
     # Glue spots
-    glue_spot_width = 200
+    glue_spot_width = 300
     glue_spot_offset = 450 + taper.ports["o2"].center[0]
 
     X = [glue_spot_offset, glue_spot_offset + 500]
@@ -224,16 +226,16 @@ def tapered_fiber_coupler(
                 )
             ).move((x, 0))
 
-    # Open oxide
-    x0 = q.center[0]
+    # Place the suspension-window start relative to the alignment mark.
+    suspension_window_start = alignment_mark_x - suspension_window_offset
     open_length = 2e3
-    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * 3))
+    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * 1.2))
     c.add_polygon(
         [
-            (x0 + open_length, -3 - open_width / 2),
-            (x0, -3),
-            (x0, 3),
-            (x0 + open_length, 3 + open_width / 2),
+            (suspension_window_start + open_length, -3 - open_width / 2),
+            (suspension_window_start, -3),
+            (suspension_window_start, 3),
+            (suspension_window_start + open_length, 3 + open_width / 2),
         ],
         layer=Layers.via,
     )
@@ -251,6 +253,8 @@ def tapered_fiber_coupler(
         [5, 20],
     ):
         for s, label_ in zip([1, -1], [label, label2]):
+            if not label_:
+                continue
             c.add_ref(
                 text(
                     text=label_,
@@ -258,7 +262,11 @@ def tapered_fiber_coupler(
                     size=size,
                     justify="center",
                 )
-            ).move((x, (1 * s - 0.5) * size + s * 15))
+            ).move((
+                x,
+                (1 * s - 0.5) * size + s * 15
+                + (30 if layer == Layers.wg_doubleetch else 0),
+            ))
 
     return c
 
