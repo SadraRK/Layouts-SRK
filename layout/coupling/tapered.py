@@ -293,8 +293,8 @@ def tapered_fiber_coupler(
     c.add_polygon(
         [
             (suspension_window_start + open_length, -3 - open_width / 2),
-            (suspension_window_start, -3),
-            (suspension_window_start, 3),
+            (suspension_window_start, -6),
+            (suspension_window_start, 6),
             (suspension_window_start + open_length, 3 + open_width / 2),
         ],
         layer=Layers.via,
