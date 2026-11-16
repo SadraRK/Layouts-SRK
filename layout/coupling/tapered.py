@@ -266,7 +266,7 @@ def tapered_fiber_coupler(
         )
 
     # Glue spots
-    glue_spot_width = 300
+    glue_spot_width = 200
     glue_spot_offset = 450 + taper.ports["o2"].center[0]
 
     X = [glue_spot_offset, glue_spot_offset + 500]

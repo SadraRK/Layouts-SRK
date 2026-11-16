@@ -300,7 +300,7 @@ def make_tapered_fiber(
         else {}
     )
 
-    suspension_window_offset = 0 if taper_type.endswith(":NL") else 10
+    suspension_window_offset = 0
     coupler = partial(
         tapered_fiber_coupler,
         tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=tapers[taper_type]),
