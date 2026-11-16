@@ -66,6 +66,7 @@ WG_WIDTH = 0.8
 DEFAULT_BEND = 250
 
 FACET_PITCH = 250
+TAPERED_FIBER_FACET_PITCH = 210  # Output port spacing for tapered-fiber devices only.
 FACET_WIDTH = 3
 FACET_HANG = 1000
 # Increase this (in microns) to move tapered-fiber devices farther inboard
@@ -73,7 +74,7 @@ FACET_HANG = 1000
 TAPER_FIBER_EXTRA_INSET = 1000
 FACET_TAPER = 200
 TETHER_SIDE = 1  # -1 routes above the fiber; +1 routes below it.
-TETHER_GLUE_CLEARANCE = 160  # Gap from the 3 um tether edge to the glue circles.
+TETHER_GLUE_CLEARANCE = 100  # Gap from the 3 um tether edge to the glue circles.
 TETHER_RETURN_BEND_RADIUS = 400  # Return bend radius, in microns.
 LINEAR_TETHER_BEND_END_WIDTH = 0.6
 INPUT_YOFF = 1000
@@ -258,8 +259,12 @@ def make_mc(x, y, edge_width, inner_width, taper_length, orientation):
 
     return dev
 
-def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
+def make_tapered_fiber(
+    x, y, taper_type="200:NIR:NL", orientation=0, tether_side=None
+):
     """Place a 200 nm tapered-fiber coupler and return its tether parallel to the fiber."""
+    if tether_side is None:
+        tether_side = TETHER_SIDE
     tapers = {
         "200:NIR:NL": partial(
             load_component,
@@ -295,14 +300,15 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         else {}
     )
 
+    suspension_window_offset = 0 if taper_type.endswith(":NL") else 10
     coupler = partial(
         tapered_fiber_coupler,
         tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=tapers[taper_type]),
-        bend_side=TETHER_SIDE,
+        bend_side=tether_side,
         **linear_bend_kwargs,
-        draw_logos=False,
+        draw_logos=True,
         label=taper_type,
-        suspension_window_offset=0,
+        suspension_window_offset=suspension_window_offset,
     )
     c = gf.Component()
     coupler_component = coupler()
@@ -328,6 +334,21 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
     output_inset += TAPER_FIBER_EXTRA_INSET
 
     target_x = x - np.sign(np.cos(theta)) * output_inset
+    # Extend the layer-14 suspension window to the same longitudinal endpoint
+    # as the output waveguide facet. The alignment mark is the window's origin.
+    facet_direction = np.radians(orientation)
+    facet_axis = np.array([np.cos(facet_direction), np.sin(facet_direction)])
+    facet_edge_x = np.sign(facet_axis[0]) * CHIP_SIZEX / 2
+    facet_end = np.array([facet_edge_x, y]) + FACET_HANG * facet_axis
+    window_start_local = np.array([-suspension_window_offset, 0.0])
+    window_start_world = (
+        np.array([target_x, y])
+        + rotation @ (window_start_local - local_o1)
+    )
+    suspension_window_length = max(
+        0.0, float(np.dot(facet_end - window_start_world, facet_axis))
+    )
+    coupler_component = coupler(suspension_window_length=suspension_window_length)
     ref = c.add_ref(coupler_component).rotate(orientation)
     dx = target_x - ref.ports["o1"].center[0]
     dy = y - ref.ports["o1"].center[1]
@@ -341,29 +362,28 @@ def make_tapered_fiber(x, y, taper_type="200:NIR:NL", orientation=0):
         0,
         2 * (
             required_clearance
-            + TETHER_SIDE * (tether.center[1] - y)
+            + tether_side * (tether.center[1] - y)
             - return_bend_drop
         ),
     )
     tether = tether.extend(lead_length, add_to_component=c)
     tether = tether.bend_by(
-        30 * TETHER_SIDE,
+        30 * tether_side,
         radius=TETHER_RETURN_BEND_RADIUS,
         add_to_component=c,
     )
     tether = tether.extend(FACET_TAPER, new_width=FACET_WIDTH, add_to_component=c)
     # Match the outer end of the horn/MC overhang, even when the tapered-fiber
     # assembly is moved farther into the chip to keep its glue circles inboard.
-    facet_direction = np.radians(orientation)
-    facet_axis = np.array([np.cos(facet_direction), np.sin(facet_direction)])
-    facet_edge_x = np.sign(facet_axis[0]) * CHIP_SIZEX / 2
-    facet_end = np.array([facet_edge_x, y]) + FACET_HANG * facet_axis
     remaining_facet_length = np.dot(
         facet_end - np.asarray(tether.center),
         [np.cos(facet_direction), np.sin(facet_direction)],
     )
-    tether.extend(remaining_facet_length, new_width=FACET_WIDTH, add_to_component=c)
+    facet = tether.extend(
+        remaining_facet_length, new_width=FACET_WIDTH, add_to_component=c
+    )
     c.add_port("o1", port=ref.ports["o1"])
+    c.add_port("facet", port=facet)
     c.info["output_inset"] = output_inset
     return c
 
@@ -400,18 +420,27 @@ def makedev_fiberarray(name=None, y=0, input_xbump=0, ppln_l=PPLN_LENGTH, ppln_q
             taper_type = '200:NIR:L40'
         if coupler == 'taper-l50':
             taper_type = '200:NIR:L50'
-        tapered_fiber = make_tapered_fiber(CHIP_SIZEX/2 - MC_TAPER_LENGTH, y, taper_type=taper_type, orientation=0)
-        tapered_fiber_inset = tapered_fiber.info['output_inset']
-        c_out1 = c.add_ref(tapered_fiber)
-        c_out2 = c.add_ref(make_taper_facet(
-            CHIP_SIZEX/2 - tapered_fiber_inset,
-            y-FACET_PITCH,
-            FACET_WIDTH,
-            WG_WIDTH,
-            FACET_TAPER,
-            180,
-            facet_hang=FACET_HANG + tapered_fiber_inset,
-        ))
+        tapered_fiber_facet_pitch = TAPERED_FIBER_FACET_PITCH
+        tapered_fiber_top = make_tapered_fiber(
+            CHIP_SIZEX/2 - MC_TAPER_LENGTH,
+            y,
+            taper_type=taper_type,
+            orientation=0,
+            tether_side=-TETHER_SIDE,
+        )
+        tapered_fiber_bottom = make_tapered_fiber(
+            CHIP_SIZEX/2 - MC_TAPER_LENGTH,
+            y-tapered_fiber_facet_pitch,
+            taper_type=taper_type,
+            orientation=0,
+            tether_side=TETHER_SIDE,
+        )
+        tapered_fiber_inset = max(
+            tapered_fiber_top.info['output_inset'],
+            tapered_fiber_bottom.info['output_inset'],
+        )
+        c_out1 = c.add_ref(tapered_fiber_top)
+        c_out2 = c.add_ref(tapered_fiber_bottom)
     c_in1 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
     c_in2 = c.add_ref(make_taper_facet(-CHIP_SIZEX/2, y+INPUT_YOFF-FACET_PITCH, FACET_WIDTH, WG_WIDTH, FACET_TAPER, 0))
 
@@ -481,8 +510,14 @@ def makedev_fiberarray(name=None, y=0, input_xbump=0, ppln_l=PPLN_LENGTH, ppln_q
     # Labels
     c.add_ref(text(name + ' PPLN IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF+TEXT_YOFFSET))
     c.add_ref(text(name + ' LO IN %')).move((-CHIP_SIZEX/2+TEXT_XOFFSET, y+INPUT_YOFF-FACET_PITCH+TEXT_YOFFSET))
-    c.add_ref(text(name + ' OUT BOTTOM %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET-FACET_PITCH))
-    c.add_ref(text(name + ' OUT TOP %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, y-TEXT_YOFFSET))
+    if 'taper' in coupler:
+        bottom_output_label_y = c_out2.ports['facet'].dcenter[1] - TEXT_YOFFSET
+        top_output_label_y = c_out1.ports['facet'].dcenter[1] - TEXT_YOFFSET
+    else:
+        bottom_output_label_y = y - TEXT_YOFFSET - FACET_PITCH
+        top_output_label_y = y - TEXT_YOFFSET
+    c.add_ref(text(name + ' OUT BOTTOM %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, bottom_output_label_y))
+    c.add_ref(text(name + ' OUT TOP %')).rotate(180).move((CHIP_SIZEX/2-TEXT_XOFFSET, top_output_label_y))
 
     return c
 

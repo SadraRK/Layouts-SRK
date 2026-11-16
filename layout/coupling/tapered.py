@@ -106,7 +106,7 @@ def tapered_fiber_3d(
 
     x1 = p1.center[0]
     x2 = p2.center[0] + 120
-    w = 15.0
+    w = 31.0
 
     c.add_polygon(
         [
@@ -173,7 +173,8 @@ def tapered_fiber_coupler(
     draw_logos=True,
     label="1550",
     label2="",
-    suspension_window_offset=10,
+    suspension_window_offset=0,
+    suspension_window_length=2e3,
     output_bend_end_width=None,
 ):
     """Tapered fiber coupler plus mode converter, with glue spots, alignment ticks and logos.
@@ -288,8 +289,8 @@ def tapered_fiber_coupler(
 
     # Place the suspension-window start relative to the alignment mark.
     suspension_window_start = alignment_mark_x - suspension_window_offset
-    open_length = 2e3
-    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * 1.2))
+    open_length = suspension_window_length
+    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * 2))
     c.add_polygon(
         [
             (suspension_window_start + open_length, -3 - open_width / 2),
@@ -303,8 +304,8 @@ def tapered_fiber_coupler(
     # Optional process logos.
     if draw_logos:
         x = taper.ports["o2"].center[0] / 2
-        c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
-        c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
+        c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 27))
+        c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -27))
 
     # Text
     for x, layer, size in zip(
