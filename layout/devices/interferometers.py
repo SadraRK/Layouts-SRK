@@ -156,7 +156,7 @@ def mzi(
                 gf.Section(
                     width=heater_width,
                     offset=heater_offset + heater_width / 2,
-                    layer=Layers.metal2,
+                    layer=Layers.heater,
                     port_names=("o1", "o2"),
                 ),
             )

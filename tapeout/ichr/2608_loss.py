@@ -22,7 +22,7 @@ from layout.resonators.rings import ring_point
 name = __file__.split(os.sep)[-1].split(".")[0]
 print(name)
 
-gf.gpdk.PDK.activate()
+#gf.gpdk.PDK.activate()
 
 for polarity in ["neg", "pos"]:
     name_ = name

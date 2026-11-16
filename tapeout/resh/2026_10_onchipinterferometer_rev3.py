@@ -96,7 +96,7 @@ PPLN_LENGTH = 16000 # 16 mm from Tushar's paper
 
 HEATER_WIDTH = 7
 HEATER_GAP = 3
-HEATER_PAD_BOX = 50
+HEATER_PAD_BOX = 125
 
 TEXT_XOFFSET = 20
 TEXT_YOFFSET = 25
@@ -607,7 +607,7 @@ ebl_markers = export.add_ref(marker_ebl2(chip_shape=(CHIP_SIZEX+150*2, CHIP_SIZE
 inner_dice_marker1 = export.add_ref(marker_cross(center=(-CHIP_SIZEX/2, -100), label='d2', layer=Layers.wg))
 inner_dice_marker2 = export.add_ref(marker_cross(center=(CHIP_SIZEX/2, -100), label='d2', layer=Layers.wg))
 
-#loss = export.add_ref(gf.import_gds('gds/2610_loss.gds').rotate(90).move((0, CHIP_SIZEY/2 - 1250)))
+loss = export.add_ref(gf.import_gds('gds/2610_loss.gds').rotate(90).move((0, CHIP_SIZEY/2 - 1250)))
 
 # ==========================================================================================================================
 # Build devices

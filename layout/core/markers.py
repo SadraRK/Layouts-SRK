@@ -418,7 +418,7 @@ def marker_ebl(chip_shape=(40000, 8000), facet_length1=1000):
 
     c.add_ref(
         marker_cross_array(
-            marker_x=chip_shape[0] / 2 + 25,
+            marker_x=chip_shape[0] / 2,
             marker_y=chip_shape[1] / 2,
             layer=Layers.wg,
             label="dice",
