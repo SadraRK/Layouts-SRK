@@ -5,7 +5,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.asml import Reticle, Wafer
 from layout.core.markers import marker_square_array
 from layout.core.layers import Layers
@@ -14,9 +14,7 @@ from layout.nonlinear.ppln import ppln_electrode
 
 # Steps the 2608_harq reticle over a wafer, one patch per site. Run 2608_harq_duv.py first.
 
-gf.gpdk.PDK.activate()
-
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 
 try:
     raise

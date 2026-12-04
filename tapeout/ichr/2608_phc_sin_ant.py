@@ -23,6 +23,7 @@ import gdsfactory as gf
 # from cavitypipeline.cavity import Cavity, Cavity_Tidy
 # from cavitypipeline.cavities import Cavity, Cavity_Tidy
 # from cavitypipeline.mirrors import construct_mirrors, get_mirror_name, render_mirror
+from layout.core import start_tapeout
 from layout.core.markers import calipermarker_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.text import text
@@ -39,16 +40,13 @@ from layout.resonators.phc import (
     thru_waveguide,
 )
 
-gf.gpdk.PDK.activate()
-
-
 invdes_dir = "sin150/cladAir/"
 invdes_file = "gc_780nm_invdes_f120"
 invdes = partial(load_component, invdes_dir, invdes_file)
 
 
 # Setup
-name = __file__.split("/")[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 fname = os.path.join(os.path.dirname(__file__), "..", "..", "gds", f"{name}.gds")

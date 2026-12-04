@@ -356,13 +356,14 @@ def coplanar(
     pad_spec=coplanar_pads,
     sides=(-1, 1),
     waveguide_width=2,
+    segment_spec=coplanar_segmented_electrode,
 ):
     """Coplanar electrode: a :func:`coplanar_waveguide` with :func:`coplanar_pads` landed on it.
 
     Parameters
     ----------
-    length, cross_section, waveguide_width
-        As in :func:`coplanar_waveguide`.
+    length, cross_section, waveguide_width, segment_spec
+        As in :func:`coplanar_waveguide`; ``segment_spec=None`` draws a bare trace.
     pad_spec : callable
         Pad factory, called with ``cross_section``.
     sides : tuple of int
@@ -375,7 +376,10 @@ def coplanar(
         The waveguide's ports, re-exported.
     """
     waveguide = coplanar_waveguide(
-        length=length, cross_section=cross_section, waveguide_width=waveguide_width
+        length=length,
+        cross_section=cross_section,
+        segment_spec=segment_spec,
+        waveguide_width=waveguide_width,
     )
     pads = gf.get_component(partial(pad_spec, cross_section=cross_section))
 

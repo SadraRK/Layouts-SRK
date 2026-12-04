@@ -5,18 +5,16 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
 from layout.core.diagnostics import feature_size_test
 from layout.core.text import text
-
-gf.gpdk.PDK.activate()
 
 # Allow duplicate names since we have a lot of repeated structures for testing
 gf.config.allow_duplicate_cell_names = True
 
 version = 1
-name = __file__.split(os.sep)[-1].split(".")[0] + f".v{version}"
+name = start_tapeout(__file__) + f".v{version}"
 print(name)
 fin = gf.Component("TOP")
 fname = name

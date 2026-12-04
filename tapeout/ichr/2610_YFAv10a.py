@@ -8,7 +8,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
 from layout.core.markers import marker_cross_array, marker_ebl, marker_square_array
@@ -16,7 +16,7 @@ from layout.core.ports import Port  # factory: Port(center, orientation, ...), r
 from layout.core.routing import connect, route0  # extend/bend_*/flipped are gf.Port methods
 from layout.core.text import text
 from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
-from layout.devices.coiled import coiled, width_profile
+from layout.devices.coils import coiled, width_profile
 from layout.devices.couplers import (
     crossing_tapered,
 )
@@ -24,9 +24,7 @@ from layout.devices.interferometers import unbalance_fsr
 from layout.electrooptics.modulators import am_bent, am_pm_pm, recycler
 from layout.electrooptics.rf import coplanar, coplanar_pads, get_rf_crosssection
 
-gf.gpdk.PDK.activate()
-
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 if True:
@@ -688,37 +686,33 @@ fin.add_ref(
 )
 
 
-try:
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
-except RuntimeError:
-    print("Could not find grating gdses. Continuing without it.")
-else:
-    y = 0
-    x = 0
-    # loss2 = loss.copy()
-    # loss2.flatten()
-    # loss2.remap_layers({Layers.wg: Layers.label})
-    Y = np.arange(2) * 5e3
-    Y -= np.mean(Y)
-    for i, y in enumerate(Y):
-        s = -1 if i % 2 == 0 else 1
-        fin.add_ref(loss).move((-17e3 * s, y))
+loss = load_tapeout("2608_loss", shape=(2e3, 3e3))
+y = 0
+x = 0
+# loss2 = loss.copy()
+# loss2.flatten()
+# loss2.remap_layers({Layers.wg: Layers.label})
+Y = np.arange(2) * 5e3
+Y -= np.mean(Y)
+for i, y in enumerate(Y):
+    s = -1 if i % 2 == 0 else 1
+    fin.add_ref(loss).move((-17e3 * s, y))
 
-        ref = fin.add_ref(loss).move((17e3 * s, y))
-        for etch_layer, pad in ((Layers.wg_doubleetch, 80), (Layers.via, 60)):
-            fin.add_ref(
-                gf.components.rectangle(
-                    size=(ref.xsize + pad, ref.ysize + pad),
-                    centered=True,
-                    layer=etch_layer,
-                )
-            ).move((ref.x, ref.y))
-    # fin.add_ref(loss).move((x-4e3, y))
-    # fin.add_ref(loss2).move((x-1e3, y))
+    ref = fin.add_ref(loss).move((17e3 * s, y))
+    for etch_layer, pad in ((Layers.wg_doubleetch, 80), (Layers.via, 60)):
+        fin.add_ref(
+            gf.components.rectangle(
+                size=(ref.xsize + pad, ref.ysize + pad),
+                centered=True,
+                layer=etch_layer,
+            )
+        ).move((ref.x, ref.y))
+# fin.add_ref(loss).move((x-4e3, y))
+# fin.add_ref(loss2).move((x-1e3, y))
 
-    # # y = 8e3
-    # # fin.add_ref(loss).move((x+1e3, y))
-    # # fin.add_ref(loss2).move((x-1e3, y))
+# # y = 8e3
+# # fin.add_ref(loss).move((x+1e3, y))
+# # fin.add_ref(loss2).move((x-1e3, y))
 
 
 fin.show()

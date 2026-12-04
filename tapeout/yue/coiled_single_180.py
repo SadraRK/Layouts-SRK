@@ -1,6 +1,6 @@
 """Compatibility wrapper for the shared coil factory.
 
-New pattern code should import :func:`layout.devices.coiled.coiled` directly. This wrapper
+New pattern code should import :func:`layout.devices.coils.coiled` directly. This wrapper
 preserves the positional API of the former local implementation for older Yue scripts.
 """
 
@@ -16,8 +16,8 @@ import gdsfactory as gf
 
 from layout.core.layers import Layers
 from layout.core.routing import bend_euler
-from layout.devices.coiled import coiled as _shared_coiled
-from layout.devices.coiled import width_profile
+from layout.devices.coils import coiled as _shared_coiled
+from layout.devices.coils import width_profile
 
 
 def coiled(
@@ -31,7 +31,7 @@ def coiled(
     bend=bend_euler,
     layer=Layers.wg,
 ) -> gf.Component:
-    """Exact-length coil; see :func:`layout.devices.coiled.coiled`."""
+    """Exact-length coil; see :func:`layout.devices.coils.coiled`."""
     return _shared_coiled(
         width=width,
         length=length,

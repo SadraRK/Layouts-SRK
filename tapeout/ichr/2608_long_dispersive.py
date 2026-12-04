@@ -7,14 +7,12 @@ from functools import partial
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 fin = gf.Component(name)
 

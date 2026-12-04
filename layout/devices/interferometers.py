@@ -1,5 +1,8 @@
 """
 Mach-Zehnder interferometers built from a pair of couplers.
+
+:func:`mzi` joins the couplers by two arms; :func:`homodyne` stacks them as a vertical mzi
+whose outer arm runs through a two-port reflector.
 """
 
 import warnings
@@ -16,7 +19,7 @@ from layout.devices.couplers import directional_coupler_straight
 
 def unbalance_fsr(
     fsr: float,
-    wavelength: "float | None" = None,
+    wavelength: float | None = None,
     group_index: float = n_group_ln,
     is_thz: bool = False,
 ) -> float:
@@ -51,6 +54,56 @@ def unbalance_fsr(
         fsr_hz = c0 / ((1.55 if wavelength is None else wavelength) * 1e-6) ** 2 * fsr * 1e-6
     unbalance_length_m = c0 / (fsr_hz * group_index)
     return unbalance_length_m * 1e6
+
+
+def _sides(ref, output):
+    """A coupler's arm-side port names (upper, lower) and its outer ones."""
+    if "o4" in {p.name for p in ref.ports}:
+        return (("o2", "o1"), ("o3", "o4")) if output else (("o3", "o4"), ("o1", "o2"))
+    if output:
+        ref.mirror_x()  # branches face the arms, the stem leaves east
+    return ("o2", "o3"), ("o1",)
+
+
+def _arm_bends(bend_kwargs):
+    """Arm routing: ``bend_kwargs`` with ``method`` and ``radius`` filled in, and the turns.
+
+    ``method`` defaults to ``"ata"`` and ``radius`` to the bend's own, else 100; the turns out
+    of the couplers take that radius, so they match the routes ``connect`` draws.
+    """
+    bend_kwargs = {"method": "ata", **(bend_kwargs or {})}
+    radius = bend_kwargs["radius"] = (
+        bend_kwargs.get("radius") or _baked_radius(bend_kwargs.get("bend")) or 100
+    )
+    turn = dict(bend_kwargs, bend=bend_kwargs.get("bend") or radius, radius=radius)
+    return (
+        bend_kwargs,
+        radius,
+        {k: turn[k] for k in ("bend", "radius", "cross_section") if k in turn},
+    )
+
+
+def _stack(c, refs, arms, distance, half, turn):
+    """Stack the input coupler over the output one and bend their arms east to one x.
+
+    The output coupler turns to face the input one, ``distance`` below it center to center;
+    ``None`` leaves ``half`` of room either side of the axis between the inner arms. Returns
+    the arm port pairs, outer arm first, and their pathlengths before the bends.
+    """
+    c1, c2 = refs
+    c2.rotate(180)
+    if distance is None:
+        top, bottom = (r.ports[a[1]].bend_east(**turn) for r, a in zip(refs, arms))
+        distance = 2 * half + 10 - (top.center[1] - bottom.center[1])
+    c1.move((0, distance / 2))
+    c2.move((0, -distance / 2))
+
+    pairs = [[c1.ports[a], c2.ports[b]] for a, b in zip(*arms)]
+    base = [[get_pathlength(p) for p in pair] for pair in pairs]
+    # Every arm leaves east from one x, so the bends cancel off tilted or unlike couplers.
+    pairs = [[p.bend_east(**turn, add_to_component=c) for p in pair] for pair in pairs]
+    x = max(p.center[0] for pair in pairs for p in pair)
+    return [[p.extend_to(x=x, add_to_component=c) for p in pair] for pair in pairs], base
 
 
 @gf.cell
@@ -182,22 +235,13 @@ def mzi(
 
     risers = [(u or 0) / 2 for u in unbalance_length]
 
-    bend_kwargs = dict(bend_kwargs or {})
-    bend_kwargs.setdefault("method", "ata")
+    bend_kwargs, radius, turn = _arm_bends(bend_kwargs)
 
     c1 = c.add_ref(coupler_spec(**kwargs))
     c2 = c.add_ref(coupler_spec2(**kwargs))
 
-    def sides(ref, output):
-        """A coupler's arm-side port names (upper, lower) and its outer ones."""
-        if "o4" in {p.name for p in ref.ports}:
-            return (("o2", "o1"), ("o3", "o4")) if output else (("o3", "o4"), ("o1", "o2"))
-        if output:
-            ref.mirror_x()  # branches face the arms, the stem leaves east
-        return ("o2", "o3"), ("o1",)
-
-    arms1, outer1 = sides(c1, False)
-    arms2, outer2 = sides(c2, True)
+    arms1, outer1 = _sides(c1, False)
+    arms2, outer2 = _sides(c2, True)
 
     coupler_width = c1.ports[arms1[0]].width
 
@@ -206,13 +250,6 @@ def mzi(
 
     arm_widths = [c1.ports[n].width for n in arms1] + [c2.ports[n].width for n in arms2]
     unbalance_taper = 10 if any(bent) and any(w != unbalance_width for w in arm_widths) else 0
-
-    # The arms turn out of their couplers at the radius `connect` routes them at.
-    radius = bend_kwargs["radius"] = (
-        bend_kwargs.get("radius") or _baked_radius(bend_kwargs.get("bend")) or 100
-    )
-    turn = dict(bend_kwargs, bend=bend_kwargs.get("bend") or radius, radius=radius)
-    turn = {k: turn[k] for k in ("bend", "radius", "cross_section") if k in turn}
 
     if arrangement in ("horizontal", "horizontal-1arm"):
 
@@ -287,24 +324,11 @@ def mzi(
                     risers[i] = 0
             pairs[i], heat[i] = excursion(i, angle, risers[i], component=c)
     elif arrangement == "vertical":
-        c2 = c2.rotate(180)
-        if distance is None:
-            # Room for the inner U-turn at the route's own radius, or for inner heater contacts.
-            half = radius
-            if heater_cs is not None:
-                half = max(half, heater_offset + heater_width / 2 + contact_radius)
-            top, bottom = (p.bend_east(**turn) for p in (c1.ports[arms1[1]], c2.ports[arms2[1]]))
-            distance = 2 * half + 10 - (top.center[1] - bottom.center[1])
-
-        c1 = c1.move((0, distance / 2))
-        c2 = c2.move((0, -distance / 2))
-
-        pairs = [[c1.ports[a], c2.ports[b]] for a, b in zip(arms1, arms2)]
-        base = [[get_pathlength(p) for p in pair] for pair in pairs]
-        # Every arm leaves east from one x, so the bends cancel off tilted or unlike couplers.
-        pairs = [[p.bend_east(**turn, add_to_component=c) for p in pair] for pair in pairs]
-        x = max(p.center[0] for pair in pairs for p in pair)
-        pairs = [[p.extend_to(x=x, add_to_component=c) for p in pair] for pair in pairs]
+        # Room for the inner U-turn at the route's own radius, or for inner heater contacts.
+        half = radius
+        if heater_cs is not None:
+            half = max(half, heater_offset + heater_width / 2 + contact_radius)
+        pairs, base = _stack(c, (c1, c2), (arms1, arms2), distance, half, turn)
         heat = [list(pair) for pair in pairs]  # a heater rides the arm from here on
 
         dy = [p[0].center[1] - p[1].center[1] for p in pairs]
@@ -400,4 +424,63 @@ def mzi(
     for alias, k in aliases:
         c.add_port(alias, port=outer[k])
 
+    return c
+
+
+@gf.cell
+def homodyne(
+    device_spec,
+    coupler_spec=directional_coupler_straight,
+    unbalance_length=0,
+    distance=None,
+    bend_kwargs=None,
+    **kwargs,
+):
+    """Homodyne interferometer: a vertical :func:`mzi` whose outer arm runs through a device.
+
+    The inner arm loops back as a reference; the outer arm runs out past it and on by
+    ``unbalance_length / 2``, in at the device's ``o2`` and back from its ``o1``, so a two-port reflector -- a
+    :func:`~layout.devices.couplers.sagnac`, a :func:`~layout.devices.bragg.dispersive_element`
+    with ``outcoupling="left"`` -- returns the light to the output coupler.
+
+    Parameters
+    ----------
+    device_spec : ComponentFactory
+        Called with no arguments; publishes west-facing ``o1`` and ``o2`` above it.
+    coupler_spec : ComponentSpec
+        Both couplers, 2x2 or 1x2, as in :func:`mzi`.
+    unbalance_length : float
+        Straight added to the device arm, in microns.
+    distance : float, optional
+        Center-to-center coupler separation, in microns; ``None`` leaves the reference loop
+        just room for its U-turn.
+    bend_kwargs : dict, optional
+        Forwarded to :func:`~layout.core.routing.connect` for every route, as in :func:`mzi`.
+    **kwargs
+        Forwarded to both couplers.
+
+    Returns
+    -------
+    gf.Component
+        West-facing ports numbered as a vertical :func:`mzi`'s.
+    """
+    c = gf.Component()
+    c1, c2 = c.add_ref(coupler_spec(**kwargs)), c.add_ref(coupler_spec(**kwargs))
+    (arms1, outer1), (arms2, outer2) = _sides(c1, False), _sides(c2, True)
+    bend_kwargs, radius, turn = _arm_bends(bend_kwargs)
+    (top, bottom), inner = _stack(c, (c1, c2), (arms1, arms2), distance, radius, turn)[0]
+    connect(*inner, add_to_component=c, **bend_kwargs)
+
+    # The outer arm clears the reference loop's turn before heading for the device.
+    x = inner[0].center[0] + radius + 10 + unbalance_length / 2
+    top, bottom = (p.extend_to(x=x, add_to_component=c) for p in (top, bottom))
+    d = c.add_ref(device_spec())
+    mid = (np.array(d.ports["o1"].center) + np.array(d.ports["o2"].center)) / 2
+    d.move(tuple((x + 2 * radius, (top.center[1] + bottom.center[1]) / 2) - mid))
+    connect(top, d.ports["o2"], add_to_component=c, **bend_kwargs)
+    connect(d.ports["o1"], bottom, add_to_component=c, **bend_kwargs)
+
+    outer = [c1.ports[n] for n in outer1] + [c2.ports[n] for n in outer2]
+    for k, p in enumerate(outer):
+        c.add_port(f"o{k + 1}", port=p)
     return c

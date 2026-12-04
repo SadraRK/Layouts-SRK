@@ -17,6 +17,7 @@ from layout.devices.couplers import (
     directional_coupler,
     directional_coupler_rotated,
     directional_coupler_straight,
+    sagnac,
     y_junction,
 )
 from tests.helpers import (
@@ -25,6 +26,8 @@ from tests.helpers import (
     assert_valid_component,
     drawn_length,
     drawn_region,
+    merged_region,
+    overlap_area,
 )
 
 
@@ -272,3 +275,18 @@ class TestCouplers:
             fanned = directional_coupler_straight(angle_out=10)
             for name in ("lr", "ll", "ur", "ul"):
                 assert abs(fanned.ports[name].center[1]) > abs(straight.ports[name].center[1])
+
+    def test_sagnac(self, subtests):
+        c = sagnac(radius=40)
+        with subtests.test("keeps the coupler's west ports"):
+            assert_has_ports(c, "o1", "o2")
+            assert {p.name for p in c.ports} == {"o1", "o2"}
+            assert_orientations(c, {"o1": 190, "o2": 170})
+
+        with subtests.test("one loop joins o3 to o4, nothing drawn twice"):
+            assert merged_region(c, Layers.wg).count() == 1
+            assert overlap_area(c, Layers.wg) == pytest.approx(0, abs=1e-3)
+
+        with subtests.test("the loop turns at radius"):
+            wide = sagnac(radius=80).dbbox().height()
+            assert wide > c.dbbox().height() + 60

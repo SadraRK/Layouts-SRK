@@ -461,7 +461,7 @@ def resonator(
 
     if str_tether is None:
         tether_pitch = inspect.signature(phononic_shield_spec).parameters["pitch"].default
-        str_tether = f"p={tether_pitch:g}um"
+        str_tether = f"P={tether_pitch:g}um"
 
     str_wg = f"a={1000 * wg_width:.0f}nm"
     str_wire = f"w={1000 * wire_width:.0f}nm"

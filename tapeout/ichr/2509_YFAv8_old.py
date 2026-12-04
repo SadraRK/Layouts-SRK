@@ -3,7 +3,7 @@ import os
 import numpy as np
 from functools import partial
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
 from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
 from layout.devices.couplers import crossing, y_junction, directional_coupler, crossing_tapered
@@ -16,7 +16,7 @@ from layout.core.layers import Layers
 
 import gdsfactory as gf
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 pad_pitch = 1.35e3

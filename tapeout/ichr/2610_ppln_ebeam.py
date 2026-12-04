@@ -6,7 +6,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.asml import Reticle, Wafer
 from layout.core.markers import calipermarker_array, marker_square_array, marker_ebl2
 from layout.core.layers import Layers
@@ -15,9 +15,7 @@ from layout.core.text import text
 
 from layout.nonlinear.ppln import ppln_electrode
 
-gf.gpdk.PDK.activate()
-
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 
 
 def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):

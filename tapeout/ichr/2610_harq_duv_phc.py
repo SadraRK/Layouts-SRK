@@ -9,10 +9,10 @@ import numpy as np
 import tqdm
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, load_tapeout
 from layout.core.markers import calipermarker
 from layout.core.layers import Layers
-from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
+from layout.core.asml import ASML_SHAPE_PATTERN, FIELD_SHAPE, MARGIN, Reticle
 
 gf.gpdk.PDK.activate()
 
@@ -22,21 +22,9 @@ gf.gpdk.PDK.activate()
 # - 2608_yfa_duv.py
 # - 2608_tapered.py
 # - 2608_loss.py
+# - 2610_harq_duv_pnc.py
+# - 2611_waveguide.py
 # - 2608_phc_sin_250.py
-
-
-def import_gds(path, prefix=None):
-    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with."""
-    c = gf.import_gds(path)
-
-    prefix = prefix or Path(path).stem.replace(".", "_")
-    layout = c.kcl.layout
-    for i in c.called_cells():
-        cell = layout.cell(i)
-        if cell.name.startswith("Unnamed_"):
-            cell.name = f"{prefix}_{cell.name}"
-
-    return c
 
 
 # Devices from the microwave solver
@@ -70,6 +58,11 @@ def device_pairs(devices, ground_widths=(1.0, 15.0)):
     ]
 
 
+def metadata(component, name, **kwargs):
+    """:meth:`Reticle.metadata` under the lowercased ``name``, so every cell name is lowercase."""
+    return Reticle.metadata(component, name.lower(), **kwargs)
+
+
 fin = gf.Component("BASE")
 
 real = 1
@@ -88,7 +81,7 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0, 0)):
 
     if real:
         dev = gf.import_gds(gds_path)
-        dev.name = name
+        dev.name = name.lower()
     else:
         dev = (10000, 3500)
         # dev = gf.Component(name)
@@ -106,7 +99,7 @@ def get_harq_gds(name="WG", layer=Layers.wg, real=real, shrink=(0, 0)):
         #     position=(0, 0),
         # )
 
-    dev1 = Reticle.metadata(dev, name, layer=layer, shrink=shrink)
+    dev1 = metadata(dev, name, layer=layer, shrink=shrink)
     # dev1.flatten()
 
     # print(dev1)
@@ -138,66 +131,97 @@ if True:
     #     get_harq_gds(name="WG", layer=Layers.wg)
     # ).move((PAIR_BASE[0] + column*PAIR_PITCH[0]+2000, PAIR_BASE[1] + row*PAIR_PITCH[1]-2000))
 
-    # Get all files starting with "2610_harq_duv_PnC_P"
-    prefix = "2610_harq_duv_PnC_P"
-    files = os.listdir(GDS)
-    files = [f for f in files if f.startswith(prefix)]
-
-    # PnC patterns
-    i = 2
-    for fname in files:
-        if "P1um" in fname:
-            continue
-        
+    # PnC patterns, two per row from the bottom, each declared 0.3 mm shorter than its file;
+    # every pattern on the plate abuts its neighbors, centered on a 100 um grid; the 100 um
+    # margins overlap, showing what each DUV stamp picks up from its neighbors.
+    # Written by 2610_harq_duv_pnc.py: per row one tether, the 2 um pitch left and 20 um right.
+    pnc = [f"P{pitch:02d}um{tether}" for tether in ("S", "SD", "L", "LD") for pitch in (2, 20)]
+    pnc_rows = [1100, 4300, 7500, 10700]
+    for i, key in enumerate(pnc):
         row, column = divmod(i, PAIR_COLUMNS)
-        fin.add_ref(get_harq_gds(name=fname, layer=Layers.wg_doubleetch, shrink=(1000, 0))).move(
-            (PAIR_BASE[0] + column * PAIR_PITCH[0], PAIR_BASE[1] + row * PAIR_PITCH[1])
-        )
-        i += 1
+        fin.add_ref(
+            get_harq_gds(
+                name=f"2610_harq_duv_PnC_{key}.gds", layer=Layers.wg_doubleetch, shrink=(1000, 300)
+            )
+        ).move((PAIR_BASE[0] + column * PAIR_PITCH[0], pnc_rows[row]))
 
 # PnC tests
 if real:
-    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))  # .rotate(90)
+    pnc_tests = load_tapeout("2610_harq_duv_PnC_tests")
 else:
     pnc_tests = (14000, 1000)
-fin.add_ref(Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)).move((0, 13300))
+fin.add_ref(metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)).move((0, 13100))
 
 
 # Loss
 # loss = (2000, 3000)
 # loss_fill = (3000, 4000)
-y1 = -(10000+1000)
+y1 = -11500
 
 loss_devices = [
     # Postion, shape/object, Name
     [(-1500,    y1), (3e3,4e3), "2610_loss_fill.gds"],
-    [(-5500,    y1), (5e3,4e3), "2610_loss_racetrack_fill.gds"],
+    [(-5500,    y1), (5e3,4e3), "2612_loss_racetrack_fill.gds"],
     [(1500,     y1), (3e3,4e3), "2610_loss_solid.gds"],
-    [(5500,     y1), (5e3,4e3), "2610_loss_racetrack_solid.gds"],
-    [(-1e3,     -y1), (3e3,4e3), "2610_loss.gds"],
-    [(0,        -y1-3000), (5e3,4e3), "2610_loss_racetrack.gds"],
+    [(5500,     y1), (5e3,4e3), "2612_loss_racetrack_solid.gds"],
+    [(-1e3,     10800), (3e3,4e3), "2610_loss.gds"],
+    [(0,        7800), (5e3,4e3), "2612_loss_racetrack.gds"],
 ]
 
 if real:
     for i in range(len(loss_devices)):
-        try:
-            loss_devices[i][1] = import_gds(os.path.join(GDS, loss_devices[i][2]))
-        except:
-            pass
+        loss_devices[i][1] = load_tapeout(loss_devices[i][2], shape=loss_devices[i][1])
 
 for i in range(len(loss_devices)):
-    fin.add_ref(Reticle.metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])).move(loss_devices[i][0])
+    fin.add_ref(metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])).move(loss_devices[i][0])
+
+# Reserved in the center region between the PnC columns: six 2 x 1 mm modulator slivers
+# above the trees, and the rest of the region for PhC.
+for i in range(6):
+    row, column = divmod(i, 2)
+    sliver = metadata((2e3, 1e3), f"modulator_{i + 1}")
+    fin.add_ref(sliver).move((2e3 * column - 1e3, 1e3 * row))
+fin.add_ref(metadata((4.2e3, 3.8e3), "PhC")).move((0, 4.4e3))
+
+# Eight 3 x 1 mm modulator slivers, four high in the space either side of the fill row.
+for i in range(8):
+    side, row = divmod(i, 4)
+    sliver = metadata((3e3, 1e3), f"modulator_{i + 7}")
+    fin.add_ref(sliver).move(((2 * side - 1) * 9.5e3, -13e3 + 1e3 * row))
+
+# Nested grating-coupled waveguides and ring tests in the 1 mm gap above the trees.
+waveguides = load_tapeout("2611_waveguide") if real else (22e3, 1e3)
+fin.add_ref(metadata(waveguides, "2611_waveguide", layer=[Layers.wg, Layers.label])).move((0, -1e3))
+
+# Trees, a row per wavelength: the waveguide image against the left edge of the field, the
+# metal1 image against the right; their margins overlap in the middle.
+for wavelength, y in (("1550", -3500), ("1000", -7500)):
+    name = f"2610_tree_{wavelength}"
+    tree = load_tapeout(name) if real else (13e3, 4e3)
+    edge = FIELD_SHAPE[0] / 2
+    for layers, x in (([Layers.wg, Layers.label], -edge), ([Layers.metal1], edge)):
+        # Declare only the extracted layers' box, on the chip's center, in whole 100 um, by
+        # shrinking the chip outline the image is otherwise sized to.
+        shrink = (0, 0)
+        if real:
+            outline = tree.extract(layers=[Layers.outline]).dbbox()
+            part = tree.extract(layers=layers).dbbox()
+            size = [np.ceil(one / 100) * 100 for one in (part.width(), part.height())]
+            shrink = (outline.width() - size[0], outline.height() - size[1])
+        patch = metadata(tree, f"{name}_{layers[0].name}", layer=layers, shrink=shrink)
+        width = patch.dbbox().width() - 2 * MARGIN
+        fin.add_ref(patch).move((x - np.sign(x) * width / 2, y))
 
 # # PhC
 # try:
 #     if real:
-#         phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))#.rotate(90)
-#         phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))#.rotate(90)
+#         phc1 = load_tapeout("2603_phc_sin_250.v4")#.rotate(90)
+#         phc2 = load_tapeout("2608_phc_sin_250")#.rotate(90)
 #     else:
 #         phc1 = (5000, 3000)
 #         phc2 = (5000, 3000)
-#     phc1 = Reticle.metadata(phc1, "PhC_old", layer=(1,0))
-#     phc2 = Reticle.metadata(phc2, "PhC_new", layer=(1,0))
+#     phc1 = metadata(phc1, "PhC_old", layer=(1,0))
+#     phc2 = metadata(phc2, "PhC_new", layer=(1,0))
 #     # y = 13000. - 1750. - 250.
 #     fin.add_ref(phc1).move((3500., -13000+1300))
 #     fin.add_ref(phc2).rotate(-90).move((0., 8300))
@@ -207,39 +231,39 @@ for i in range(len(loss_devices)):
 #
 # # Loss
 # if real:
-#     loss = import_gds(os.path.join(GDS, "2608_loss.gds"))
-#     loss_pos = import_gds(os.path.join(GDS, "2608_loss_pos.gds"))
+#     loss = load_tapeout("2608_loss")
+#     loss_pos = load_tapeout("2608_loss_pos")
 # else:
 #     loss = (2000, 3000)
 #     loss_pos = (2000, 3000)
 
-# loss = Reticle.metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
+# loss = metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
 # fin.add_ref(loss).move((0, -8000+1300))
 
-# loss_pos = Reticle.metadata(loss_pos, "Loss_pos", layer=Layers.wg)
+# loss_pos = metadata(loss_pos, "Loss_pos", layer=Layers.wg)
 # # fin.add_ref(loss).move((0., 7500))
 # # fin.add_ref(loss).move((0, -5000+1300))
 # fin.add_ref(loss_pos).move((7000, -5000+1300-8000))
 
 # # YFA
 # if real:
-#     yfa = import_gds(os.path.join(GDS, "2608_yfa_duv.gds"))
+#     yfa = load_tapeout("2608_yfa_duv")
 # else:
 #     yfa = (2000, 11000)
 
-# yfa = Reticle.metadata(yfa, "YFA", layer=[Layers.wg, Layers.label])
+# yfa = metadata(yfa, "YFA", layer=[Layers.wg, Layers.label])
 # fin.add_ref(yfa).move((0, 300))
 
 # # Tapered
 # if True:
-#     tapered = import_gds(os.path.join(GDS, "2608_tapered.gds"))
-#     tapered2 = import_gds(os.path.join(GDS, "2608_tapered_test.gds"))
+#     tapered = load_tapeout("2608_tapered")
+#     tapered2 = load_tapeout("2608_tapered_test")
 # else:
 #     tapered = (22000, 2000)
 #     tapered2 = (2000, 2000)
-# tapered = Reticle.metadata(tapered, "Tapered", layer=[Layers.wg, Layers.label], shrink=(20e3, 4e3))
+# tapered = metadata(tapered, "Tapered", layer=[Layers.wg, Layers.label], shrink=(20e3, 4e3))
 # fin.add_ref(tapered).move((0, -9500+300))
-# tapered2 = Reticle.metadata(tapered2, "Tapered_Test", layer=Layers.wg, shrink=(40e3, 40e3))
+# tapered2 = metadata(tapered2, "Tapered_Test", layer=Layers.wg, shrink=(40e3, 40e3))
 # fin.add_ref(tapered2).move((9000, -9500+300-2000))
 
 # @gf.cell
@@ -271,9 +295,9 @@ for i in range(len(loss_devices)):
 #     return c
 
 # if True:
-#     marker = Reticle.metadata(single_marker(marker=True), name="2608_harq_marker")
+#     marker = metadata(single_marker(marker=True), name="2608_harq_marker")
 #     fin.add_ref(marker).move((-10e3, -11200))
-#     marker2 = Reticle.metadata(single_marker(marker=False), name="2608_harq_blank")
+#     marker2 = metadata(single_marker(marker=False), name="2608_harq_blank")
 #     fin.add_ref(marker2).move((0, 11800))
 
 # fin.flatten()

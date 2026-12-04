@@ -9,7 +9,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array, marker_ebl
 from layout.core.qrcodes import qrcode_array
@@ -22,11 +22,10 @@ from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 
 # gf.clear_cache()
-gf.gpdk.PDK.activate()
 
 
 version = 1
-name = __file__.split(os.sep)[-1].split(".")[0]  # + f".v{version}"
+name = start_tapeout(__file__)  # + f".v{version}"
 print(name)
 
 shape = (2e4, 2e4 + 4e3)

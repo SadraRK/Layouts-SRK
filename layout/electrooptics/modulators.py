@@ -140,6 +140,7 @@ def am(
     coupler_spec=directional_coupler,
     coupler_spec2=None,
     coplanar_spec=coplanar,
+    angle_out=0,
 ):
     """Amplitude modulator: a balanced :func:`~layout.devices.interferometers.mzi` whose arms run down one electrode.
 
@@ -154,6 +155,10 @@ def am(
         ``coupler_spec2`` defaults to ``coupler_spec``.
     coplanar_spec : ComponentSpec
         Drive electrode.
+    angle_out : float
+        Outward turn, in degrees, of the couplers' ports: the arm ports before the fan-out,
+        and the outer ports, which leave at that angle as ``directional_coupler``'s do. A
+        coupler whose ports are horizontal, such as a PDK coupler, needs one.
 
     Returns
     -------
@@ -168,8 +173,9 @@ def am(
 
     # Fan out the face each coupler turns to the arms; mzi mirrors an output 1x2.
     face2 = -1 if "o4" in gf.get_component(coupler_spec2).ports else 1
-    fan1 = partial(directional_coupler_straight, coupler_spec, dy=dy, sides=(1,))
-    fan2 = partial(directional_coupler_straight, coupler_spec2, dy=dy, sides=(face2,))
+    fan = partial(directional_coupler_straight, dy=dy, angle_out=angle_out)
+    fan1 = partial(fan, coupler_spec, sides=(1,))
+    fan2 = partial(fan, coupler_spec2, sides=(face2,))
     reach1 = fan1().ports["ur"].center[0]
     reach2 = face2 * fan2().ports["ul" if face2 < 0 else "ur"].center[0]
 
@@ -184,7 +190,13 @@ def am(
         )
     )
     pm = c.add_ref(cpw).move(((reach1 - reach2) / 2, 0))
-    c.add_ports(interferometer.ports)
+    bent = {}
+    for p in interferometer.ports:
+        xy = (round(p.center[0], 3), round(p.center[1], 3))
+        if xy not in bent:
+            turn = np.sign(p.center[1]) * np.sign(np.cos(np.deg2rad(p.orientation)))
+            bent[xy] = p.bend_by(turn * angle_out, add_to_component=c) if angle_out else p
+        c.add_port(p.name, port=bent[xy])
     c.add_port("rf1", port=pm.ports["rf1"])
     c.add_port("rf2", port=pm.ports["rf2"])
 

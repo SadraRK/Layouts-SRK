@@ -37,6 +37,16 @@ class TestReticle:
                 assert read[name].layer == lay.name
                 assert read[name].shift == shift
 
+        with subtests.test("each outline label gives size and center on the plate in mm"):
+            for name, _, _ in PATCHES:
+                cell = read[name].cell
+                index = cell.kcl.layout.find_layer(Layers.outline[0], 1)
+                (label,) = cell.kdb_cell.shapes(index).each(gf.kdb.Shapes.STexts)
+                (w, h), (x, y) = read[name].size, read[name].shift
+                assert label.text_string.endswith(
+                    f"\nwidth={w / 1e3:.3f}\nheight={h / 1e3:.3f}\nx={x / 1e3:.3f}\ny={y / 1e3:.3f}"
+                )
+
         with subtests.test("keeps the cell for re-placing"):
             spare = gf.Component("asml_test_replace")
             for patch in read:
@@ -107,8 +117,8 @@ class TestReticle:
                 Reticle(
                     "past", [Patch("PAST", "wg", (2200.0, 2200.0), (edge + 1.0, 0.0), cell=flush)]
                 )
-            with pytest.raises(ValueError, match="FAR"):
-                Reticle("far", [Patch("FAR", "wg", (2000.0, 2000.0), (FIELD_SHAPE[0] / 2, 0.0))])
+            far = Reticle("far", [Patch("FAR", "wg", (2000.0, 2000.0), (FIELD_SHAPE[0] / 2, 0.0))])
+            assert far["FAR"].size == pytest.approx((1000.0, 2000.0))  # nothing drawn: clipped
 
     def test_rejects_wrong_hierarchy(self, mask, tmp_path, subtests):
         with subtests.test("missing top cell raises"):
@@ -228,6 +238,54 @@ class TestReticle:
                     (t.string, t.x, t.y)
                     for t in carried.get_labels(layer=(Layers.wg.layer, purpose))
                 ] == [(f"__qr__\ncarry\nn={purpose}", 567.25, -278.5)]
+
+    def test_outline_sets_the_image(self, subtests):
+        """A pattern with an outline is declared at the outline, and geometry past it warns."""
+
+        def outlined(tag, bar):
+            c = gf.Component(f"asml_outlined_{tag}")
+            c.add_ref(device(f"asml_outlined_box_{tag}", (2000.0, 1000.0), Layers.outline))
+            c.add_ref(device(f"asml_outlined_bar_{tag}", bar, Layers.wg))
+            return c
+
+        with subtests.test("geometry inside the outline: the outline is declared"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                patch = Reticle.metadata(outlined("in", (500.0, 10.0)), "OUTLINED", margin=0.0)
+            assert "__width=2000__height=1000" in patch.name
+
+        with subtests.test("geometry past the outline warns"):
+            with pytest.warns(UserWarning, match="past the 2000 x 1000 um"):
+                Reticle.metadata(outlined("over", (3000.0, 10.0)), "OVERHANG", margin=0.0)
+
+        with subtests.test("a shrink that cuts the geometry warns"):
+            with pytest.warns(UserWarning, match="past the 1000 x 1000 um"):
+                Reticle.metadata(
+                    outlined("shrunk", (1500.0, 10.0)), "SHRUNK", shrink=(1000.0, 0.0), margin=0.0
+                )
+
+    def test_reserved_area_is_clipped_to_the_field(self):
+        """A patch that draws nothing and hangs past the field is trimmed to it, not refused."""
+        x = FIELD_SHAPE[0] / 2 - 1500  # a 3200 um image reaching 100 um past the edge
+        reserved = Patch(name="R", layer="wg", size=(3200.0, 1000.0), shift=(x, 0.0))
+        read = Reticle("asmlreserve", [reserved])
+        assert read["R"].size == pytest.approx((3100.0, 1000.0))
+        assert read["R"].shift == pytest.approx((x - 50, 0.0))
+
+    def test_labels_follow_the_latest_plate(self, tmp_path):
+        """A patch on two plates written in turn carries the second plate's position."""
+        patch = Reticle.metadata(device("asml_twice", (1000.0, 1000.0), Layers.wg), "TWICE")
+        index = patch.kcl.layout.find_layer(Layers.outline[0], 1)
+        for k, at in enumerate([(1000.0, 0.0), (-3000.0, 2000.0)]):
+            plate = gf.Component(f"ASML_TEST_TWICE_{k}")
+            plate.add_ref(patch).move(at)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                Reticle.write_gds(
+                    plate, str(tmp_path / f"twice{k}.gds"), name=f"twice{k}", top=f"ASML_TWICE_{k}"
+                )
+        (label,) = patch.kdb_cell.shapes(index).each(gf.kdb.Shapes.STexts)
+        assert label.text_string.endswith("\nx=-3.000\ny=2.000")
 
     def test_margin_widens_the_declared_image(self, subtests):
         """The declared image stands off the drawn one, so a blade landing short still clears it."""

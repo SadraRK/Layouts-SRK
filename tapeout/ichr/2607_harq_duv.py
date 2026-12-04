@@ -10,7 +10,7 @@ import gdsfactory as gf
 import numpy as np
 
 from layout.acoustics.phononics import phononic_cap, phononic_shield, phononic_test
-from layout.core import GDS
+from layout.core import GDS, load_tapeout
 from layout.core.asml import Reticle
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
@@ -23,26 +23,6 @@ from layout.resonators.rings import ring_point
 from layout.superconducting.resonators import resonator, resonator_coupled, resonator_pair, stub
 
 gf.gpdk.PDK.activate()
-
-
-def import_gds(path, prefix=None):
-    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with.
-
-    gdsfactory names its own anonymous cells ``Unnamed_<cell index>``, and a GDS
-    written by an earlier run brings thousands of those along -- 2603_phc_sin_250
-    alone carries 2207 -- so eventually a cell generated here lands on one of them
-    and klayout refuses to write the layout.
-    """
-    c = gf.import_gds(path)
-
-    prefix = prefix or Path(path).stem.replace(".", "_")
-    layout = c.kcl.layout
-    for i in c.called_cells():
-        cell = layout.cell(i)
-        if cell.name.startswith("Unnamed_"):
-            cell.name = f"{prefix}_{cell.name}"
-
-    return c
 
 
 # Devices from the microwave solver
@@ -430,7 +410,7 @@ fin.add_ref(Reticle.metadata(pnc_tests(), "PnC_Test", layer=Layers.wg_doubleetch
 
 # PhC
 if True:
-    phc = import_gds(os.path.join(GDS, "2603_phc_sin_250.v3.gds")).rotate(90)
+    phc = load_tapeout("2603_phc_sin_250.v3").rotate(90)
     phc = Reticle.metadata(phc, "PhC", layer=(1, 0))
 
     y = 13000.0 - 1750.0 - 250.0
@@ -439,12 +419,12 @@ if True:
 
 # Loss
 if True:
-    loss = import_gds(os.path.join(GDS, "2607_loss.gds"))
+    loss = load_tapeout("2607_loss")
     loss = Reticle.metadata(loss, "Loss_neg", layer=[Layers.wg, Layers.label])
 
     fin.add_ref(loss).move((500.0, 9500))
 
-    loss = import_gds(os.path.join(GDS, "2607_loss_pos.gds"))
+    loss = load_tapeout("2607_loss_pos")
     loss = Reticle.metadata(loss, "Loss_pos", layer=Layers.wg)
 
     # fin.add_ref(loss).move((0., 7500))

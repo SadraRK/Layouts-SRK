@@ -25,19 +25,17 @@ import gdsfactory as gf
 # from cavitypipeline.mirrors import construct_mirrors, get_mirror_name, render_mirror
 from cavitypipeline.TAPEOUT_0326.cavities import Cavity, Cavity_Tidy
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.markers import calipermarker_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import bend_towards, extend, route0
 from layout.core.text import text
 from layout.coupling.grating import grating
 
-gf.gpdk.PDK.activate()
-
 import tidy3d as td
 
 # Setup
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 fname = os.path.join(GDS, f"{name}.gds")

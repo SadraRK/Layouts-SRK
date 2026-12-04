@@ -7,7 +7,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.routing import extend
 
 gf.gpdk.PDK.activate()
@@ -62,7 +62,7 @@ def pad():
 
 
 version = 1
-name = __file__.split(os.sep)[-1].split(".")[0] + f".v{version}"
+name = start_tapeout(__file__) + f".v{version}"
 print(name)
 gds = gf.Component("TOP")
 fin = gf.Component("TOP2")

@@ -8,7 +8,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
 from layout.core.markers import marker_ebl
@@ -34,7 +34,7 @@ from layout.electrooptics.weaving import am_bent_qswitch_test, pm_pm_trap, q_swi
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 if True:

@@ -51,7 +51,7 @@ class Layers(LayerMap):
     metal1: Layer = (20, 0)
     metal2: Layer = (21, 0)
     heater: Layer = (22, 0)
-    metal_remove: Layer = (23, 0)
+    metaletch: Layer = (23, 0)
 
     # Poling related.
     polemarker: Layer = (31, 0)
@@ -137,7 +137,7 @@ _LAYER_VIEWS = {
     "metal1": ("gold", "Gold electrode"),
     "metal2": ("goldenrod", "2nd Gold electrode"),
     "heater": ("#667FCC", "heater"),
-    "metal_remove": ("khaki", "Gold removal"),
+    "metaletch": ("khaki", "Gold removal"),
     "polemarker": ("Cornsilk", "polemarker"),
     "poleelectrode": ("BlanchedAlmond", "Poling electrode"),
     "polewindow": ("Bisque", "Windows for Poling electrode"),

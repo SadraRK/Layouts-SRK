@@ -7,7 +7,7 @@ from pathlib import Path
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, load_tapeout
 from layout.core.asml import Reticle
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker
@@ -21,20 +21,6 @@ gf.gpdk.PDK.activate()
 # - 2608_tapered.py
 # - 2608_loss.py
 # - 2608_phc_sin_250.py
-
-
-def import_gds(path, prefix=None):
-    """Import a GDS, prefixing the ``Unnamed_N`` cell names it arrives with."""
-    c = gf.import_gds(path)
-
-    prefix = prefix or Path(path).stem.replace(".", "_")
-    layout = c.kcl.layout
-    for i in c.called_cells():
-        cell = layout.cell(i)
-        if cell.name.startswith("Unnamed_"):
-            cell.name = f"{prefix}_{cell.name}"
-
-    return c
 
 
 # Devices from the microwave solver
@@ -139,34 +125,30 @@ if True:
 
 # PnC tests
 if real:
-    pnc_tests = import_gds(os.path.join(GDS, "2608_harq_duv_PnC_tests.gds"))  # .rotate(90)
+    pnc_tests = load_tapeout("2608_harq_duv_PnC_tests")  # .rotate(90)
 else:
     pnc_tests = (14000, 1000)
 fin.add_ref(Reticle.metadata(pnc_tests, "PnC_Test", layer=Layers.wg_doubleetch)).move((0, 13300))
 
 
 # PhC
-try:
-    if real:
-        phc1 = import_gds(os.path.join(GDS, "2603_phc_sin_250.v4.gds"))  # .rotate(90)
-        phc2 = import_gds(os.path.join(GDS, "2608_phc_sin_250.gds"))  # .rotate(90)
-    else:
-        phc1 = (5000, 3000)
-        phc2 = (5000, 3000)
-except RuntimeError:
-    pass
+if real:
+    phc1 = load_tapeout("2603_phc_sin_250.v4")  # .rotate(90)
+    phc2 = load_tapeout("2608_phc_sin_250")  # .rotate(90)
 else:
-    phc1 = Reticle.metadata(phc1, "PhC_old", layer=(1, 0))
-    phc2 = Reticle.metadata(phc2, "PhC_new", layer=(1, 0))
-    # y = 13000. - 1750. - 250.
-    fin.add_ref(phc1).move((3500.0, -13000 + 1300))
-    fin.add_ref(phc2).rotate(-90).move((0.0, 8300))
+    phc1 = (5000, 3000)
+    phc2 = (5000, 3000)
+phc1 = Reticle.metadata(phc1, "PhC_old", layer=(1, 0))
+phc2 = Reticle.metadata(phc2, "PhC_new", layer=(1, 0))
+# y = 13000. - 1750. - 250.
+fin.add_ref(phc1).move((3500.0, -13000 + 1300))
+fin.add_ref(phc2).rotate(-90).move((0.0, 8300))
 
 
 # Loss
 if real:
-    loss = import_gds(os.path.join(GDS, "2608_loss.gds"))
-    loss_pos = import_gds(os.path.join(GDS, "2608_loss_pos.gds"))
+    loss = load_tapeout("2608_loss")
+    loss_pos = load_tapeout("2608_loss_pos")
 else:
     loss = (2000, 3000)
     loss_pos = (2000, 3000)
@@ -181,7 +163,7 @@ fin.add_ref(loss_pos).move((7000, -5000 + 1300 - 8000))
 
 # YFA
 if real:
-    yfa = import_gds(os.path.join(GDS, "2608_yfa_duv.gds"))
+    yfa = load_tapeout("2608_yfa_duv")
 else:
     yfa = (2000, 11000)
 
@@ -190,8 +172,8 @@ fin.add_ref(yfa).move((0, 300))
 
 # Tapered
 if True:
-    tapered = import_gds(os.path.join(GDS, "2608_tapered.gds"))
-    tapered2 = import_gds(os.path.join(GDS, "2608_tapered_test.gds"))
+    tapered = load_tapeout("2608_tapered")
+    tapered2 = load_tapeout("2608_tapered_test")
 else:
     tapered = (22000, 2000)
     tapered2 = (2000, 2000)

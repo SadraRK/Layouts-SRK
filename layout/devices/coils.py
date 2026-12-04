@@ -181,7 +181,7 @@ def _coiled(
 
 
 def coiled(
-    width: "float | Callable",
+    width: float | Callable,
     length: float,
     arm_length: float = 16e3,  # Target
     arm_gap: float = 300,

@@ -7,7 +7,7 @@ from functools import partial
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
 from layout.core.markers import calipermarker_array
@@ -16,10 +16,8 @@ from layout.core.sweep import sweep
 from layout.coupling.testing import connect_grating_couplers
 from layout.resonators.rings import ring_point
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 for polarity in ["pos", "neg"]:
     name_ = name

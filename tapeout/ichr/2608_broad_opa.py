@@ -7,7 +7,7 @@ from functools import partial
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
 from layout.core.ports import Port
@@ -25,10 +25,8 @@ from layout.pdk import load_component
 
 ### Setup and fiducials
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 fin = gf.Component(name)
 
@@ -249,7 +247,7 @@ couplers = {
     key: partial(
         tapered_fiber_coupler,
         tapered_fiber_spec=partial(
-            tapered_fiber_3d,
+            partial(tapered_fiber_3d, overshoot=(-15, 3), extra=True),
             taper_spec=spec,
         ),
         label=key,
@@ -297,26 +295,22 @@ for j in range(3):
         make_text(f"sqz_{j}_{k}\nwl={lambdas[k]}\nw={2}umnm\nl={int(L // 1e3)}mm", y)
 
 
-try:
-    horz = gf.import_gds(os.path.join(GDS, "2608_yfa_duv_horz.gds"))
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
-except RuntimeError:
-    print("Could not find grating gdses. Continuing without it.")
-else:
-    y = -12e3
-    x = 1000
-    loss2 = loss.copy()
-    loss2.flatten()
-    # loss2.remap_layers({Layers.label: Layers.wg})
-    loss2.remap_layers({Layers.wg: Layers.label})
-    fin.add_ref(horz).move((x + 1e3, y))
-    fin.add_ref(loss).move((x - 4e3, y))
-    fin.add_ref(loss2).move((x - 6e3, y))
+# horz = load_tapeout("2608_yfa_duv_horz", shape=(8e3, 3e3))
+# loss = load_tapeout("2608_loss", shape=(2e3, 3e3))
+# y = -12e3
+# x = 1000
+# loss2 = loss.copy()
+# loss2.flatten()
+# # loss2.remap_layers({Layers.label: Layers.wg})
+# loss2.remap_layers({Layers.wg: Layers.label})
+# fin.add_ref(horz).move((x + 1e3, y))
+# fin.add_ref(loss).move((x - 4e3, y))
+# fin.add_ref(loss2).move((x - 6e3, y))
 
-    y = 10e3 - 500
-    fin.add_ref(horz).move((x + 1e3, y))
-    fin.add_ref(loss).move((x - 4e3, y))
-    fin.add_ref(loss2).move((x - 6e3, y))
+# y = 10e3 - 500
+# fin.add_ref(horz).move((x + 1e3, y))
+# fin.add_ref(loss).move((x - 4e3, y))
+# fin.add_ref(loss2).move((x - 6e3, y))
 
 
 # OPOs
@@ -477,12 +471,8 @@ for i in range(3):
 print(unbalance_fsr(0.01, 1.3))
 
 
-try:
-    footprint = gf.import_gds(os.path.join(GDS, "20260809_broadband_SHG.gds"))
-except RuntimeError:
-    print("Could not find footprint gds/20260809_broadband_SHG.gds. Continuing without it.")
-else:
-    fin.add_ref(footprint)
+# footprint = load_tapeout("20260809_broadband_SHG")
+# fin.add_ref(footprint)
 
 
-fin.write_gds(os.path.join(GDS, f"{name}.gds"))
+fin.write_gds(os.path.join(GDS, f"{name}.gds"), with_metadata=False)

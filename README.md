@@ -4,33 +4,40 @@ Group layout library using `gdsfactory`.
 
 Wouldn't it be dumb if everyone wrote their own layout code independently? Let's not do that anymore.
 
-- The main installable package `layout` contains shared elements.
-  * `layout.devices` contains the basic building blocks: couplers, Bragg gratings, interferometers, and coiled delay lines.
-  * `layout.resonators` contains rings, racetracks, spirals, photonic crystal cavities, and OPOs.
-  * `layout.coupling` contains the ways light gets on and off the chip: tapered fibers, edge couplers, gratings, and the test structures built from them.
-  * `layout.electrooptics` contains RF electrodes, modulators, and the woven assemblies built on them.
-  * `layout.nonlinear` contains the poling electrodes for periodically poled devices.
-  * `layout.superconducting` contains microwave tapers, resonators, and transducers.
-  * `layout.acoustics` contains phononic crystal shielding and piezoelectric transducers.
-  * `layout.meanders` contains exact-length Euler meanders and compact nested sweeps.
-  * `layout.pdk` stores `.json` files with inverse-designed components, importable via `load_component`.
-  * `layout.core` contains elements that are not exactly photonic components but are used to build layouts, such as waveguide `routing`, `markers`, `logos`, etc.
-- The `tapeout` folder contains the tapeout scripts for various projects for reference.
-Some of the older ones might not be compatible with the current version of `gdsfactory` or `layout`, but they can be used as a reference.
+The `tapeout` folder holds each project's tapeout scripts, for reference. Some of the older
+ones may not run against the current `gdsfactory` or `layout`, but they still show how a mask
+was built.
+
+The installable package `layout` holds the shared elements:
+
+| Module | |
+|---|---|
+| `layout.acoustics` | Phononic crystal shielding and piezoelectric transducers. |
+| `layout.core` | What builds layouts without being a photonic component: waveguide `routing`, `markers`, `logos`, ASML reticles, etc. |
+| `layout.coupling` | The ways light gets on and off the chip: tapered fibers, edge couplers, gratings, and the test structures built from them. |
+| `layout.devices` | The basic building blocks: couplers, Bragg gratings, interferometers, coiled delay lines, and exact-length Euler meanders. |
+| `layout.electrooptics` | RF electrodes, modulators, and the woven assemblies built on them. |
+| `layout.nonlinear` | Poling electrodes for periodically poled devices. |
+| `layout.pdk` | `.json` files with inverse-designed components, imported with `load_component`. |
+| `layout.resonators` | Rings, racetracks, spirals, photonic crystal cavities, and OPOs. |
+| `layout.superconducting` | Microwave tapers, resonators, and transducers. |
 
 ## Features beyond `gdsfactory`
 
 
 ### Connecting two devices with minimal effort.
 
-Supports the following 'methods' of connection (which sometimes fall back to each other):
-- ``"intersection"`` - rounds the intersection of the two ports.
-- ``"ata"`` - arc-tangent-arc (fixed radius).
-- ``"aaa"`` - arc-arc-arc (fixed radius).
-- ``"circular"`` - connects with two arcs of variable radius.
-- ``"spline"`` - bezier spline.
-- ``"manhattan"`` - connects with horizontal and vertical segments.
-- ``"linear"`` - doesn't round curves, just connects the two ports with a straight line.
+`connect` takes one of these methods, some of which fall back to others:
+
+| `method` | |
+|---|---|
+| `"intersection"` | Rounds the intersection of the two ports. |
+| `"ata"` | Arc-tangent-arc, at a fixed radius. |
+| `"aaa"` | Arc-arc-arc, at a fixed radius. |
+| `"circular"` | Two arcs of variable radius. |
+| `"spline"` | A Bezier spline. |
+| `"manhattan"` | Horizontal and vertical segments. |
+| `"linear"` | A straight line between the two ports, with no rounding. |
 
 ```python
 import gdsfactory as gf
@@ -85,7 +92,8 @@ patterns = gf.Component("2608_harq")
 patterns.add_ref(Reticle.metadata(waveguides, "WG", layer=Layers.wg)).move((0, 5000))
 # ... margin= declares room around the drawn geometry (100 um a side by default), so a blade
 # landing short of where the image says still clears it, capped by the exposure field. The
-# plate has to carry it: Reticle warns when two declared fields overlap.
+# plate has to carry it: Reticle warns when two declared fields overlap. Packed patterns may
+# share margins on purpose; each margin then shows what its stamp picks up from a neighbor.
 patterns.add_ref(Reticle.metadata(pads, "METAL", layer=Layers.metal1)).move((0, -5000))
 Reticle.write_gds(patterns, "gds/2608_harq_duv.gds", name="2608_harq")
 
@@ -98,6 +106,8 @@ wafer = Wafer(reticle)  # sizes in um, as everywhere else
 
 wafer.place("WG", [(0, 0), (22000, 0)])  # positions in um
 wafer.place("YFA", sites)  # many positions
+wafer.stamp(["WG", "METAL"], offset=500)  # the patches as on the plate, stepped over the
+#     whole wafer on their bounding box plus 500 um a side
 
 # Dose and focus ride on the image, so a setting per site is a call per site.
 for site, focus in zip(sites, focuses):
@@ -106,20 +116,34 @@ for site, focus in zip(sites, focuses):
 wafer.plot()  # colored by layer, faded by dose within it
 wafer.plot(layer="wg")  # ... or one layer at a time; drawn like the
 #     reticle, so the two read side by side
-wafer.write_gds("gds/2608_harq_wafer.gds")  # a subcell per layer, plus wafer and clearance
+wafer.write_gds("gds/2608_harq_wafer.gds")  # a subcell per layer, plus wafer, clearance
+#     and the prealignment mark zones on (0, 2)
+
+# Outlines (0, 0), datatype-1 shapes and every label only, turned into another tool's
+# frame. A multiple of 90 degrees keeps references; any other angle flattens each exposure.
+frame = Wafer(reticle, name="2608_harq_frame", geometry=False, rotation=90)
 wafer.export("gds/2608_harq_wafer.txt")  # one job per layer: _WG.txt, _METAL1.txt, ...
 ```
+
+A wafer GDS for autopoling is written with `geometry=False`, which keeps every label and none
+of the geometry, and its patches extract the QR layer too, e.g.
+`Reticle.metadata(chip, "LOSS", layer=[Layers.wg, Layers.label])`.
 
 # Installation
 
 Install conda, python, and git (GitHub Desktop GUI) by following the [gitgood](https://github.com/Mengjie-Yu-Group/gitgood) tutorial. This will culminate with `pip install -e .` in the layout folder which installs the package in editable mode.
 
-## Common issues:
-- An error regarding gdspy installation may appear. Try the following two solutions and retry installing the packages.
-    1. Fast way: Bring in a pre-built binary from conda forge. This might not work if the python version is too new.
-        -c conda-forge gdspy
-    2. Install Microsoft C++ build tools. IMPORTANT: Select "Desktop development with C++" workload during installation.
-- Check the gdsfactory version after all the packages are installed successfully. It should be version 9 to avoid API compatibility errors.
+## Common issues
+
+An error about installing `gdspy` may appear. Try either fix, then install the packages again:
+
+1. Bring in a pre-built binary from conda-forge with `conda install -c conda-forge gdspy`. This
+   may not work if the Python version is too new.
+2. Install the Microsoft C++ build tools, selecting the "Desktop development with C++" workload.
+
+Once everything is installed, check that `gdsfactory` is version 9; other versions break the API.
 
 ## Try generating a layout
-* Make sure you can build a recent tapeout. Try the [generic loss-testing layout](https://github.com/Mengjie-Yu-Group/layout/blob/main/tapeout/ichr/2608_loss.py).
+
+Make sure you can build a recent tapeout, such as the
+[generic loss-testing layout](https://github.com/Mengjie-Yu-Group/layout/blob/main/tapeout/ichr/2608_loss.py).

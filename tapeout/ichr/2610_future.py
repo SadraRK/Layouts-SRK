@@ -5,7 +5,7 @@ import sys, os
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.text import text
 from layout.core.markers import marker_ebl, marker_ebl2, marker_square_array, marker_cross_array
 from layout.core.routing import route0, connect  # extend/bend_*/flipped are gf.Port methods
@@ -29,14 +29,14 @@ from layout.electrooptics.weaving import pm_pm_trap, q_switch, am_bent_qswitch_t
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 from layout.coupling.grating import grating, grating_loopback
-from layout.devices.coiled import coiled, width_profile
+from layout.devices.coils import coiled, width_profile
 
 import gdsfactory as gf
 
 gf.gpdk.PDK.activate()
 gf.kcl.dbu = 0.0001  # 0.1 nm
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 fin = gf.Component(name)

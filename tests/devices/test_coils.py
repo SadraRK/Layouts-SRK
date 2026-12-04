@@ -1,5 +1,5 @@
 """
-Tests for layout.devices.coiled.
+Tests for layout.devices.coils.
 """
 
 import numpy as np
@@ -7,7 +7,7 @@ import pytest
 
 from layout.core.layers import Layers
 from layout.core.routing import bend_circular
-from layout.devices.coiled import coiled, width_profile
+from layout.devices.coils import coiled, width_profile
 from tests.helpers import (
     assert_has_ports,
     assert_valid_component,
@@ -25,7 +25,7 @@ def _layer_area(component, layer):
 
 
 class TestCoiled:
-    """layout.devices.coiled"""
+    """layout.devices.coils"""
 
     def test_width_profile(self, subtests):
         points = [[0, 10, 11, 21], [1.2, 1.2, 1.4, 1.6]]

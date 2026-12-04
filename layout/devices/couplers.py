@@ -12,7 +12,7 @@ junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/l
 branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
 :func:`directional_coupler`, a 2x2 PDK element (:func:`layout.pdk.load_component`), ``mzi``
 -- honors it, so the pieces are interchangeable; :func:`crossing` is an X on its own
-counter-clockwise numbering.
+counter-clockwise numbering, and :func:`sagnac` is a loop mirror closed on one.
 
 A coupler that draws its own guides -- :func:`crossing`, :func:`crossing_bent`,
 :func:`y_junction`, :func:`directional_coupler` and the two that wrap it -- reports in
@@ -364,4 +364,30 @@ def directional_coupler_rotated(
     ]:
         port = ref.ports[old if old in ref.ports else old_o]
         c.add_ports([port.copy(name=new), port.copy(name=o)])
+    return c
+
+
+@gf.cell
+def sagnac(coupler_spec=directional_coupler, radius=50):
+    """Loop mirror: a 2x2 coupler whose ``o3`` and ``o4`` are joined by one loop.
+
+    Light into ``o1`` or ``o2`` returns from both, split by the coupler's ratio: a 50:50
+    coupler sends it all back where it came in.
+
+    Parameters
+    ----------
+    coupler_spec : callable
+        2x2 coupler factory, called with no arguments.
+    radius : float
+        Bend radius of the loop, in microns.
+
+    Returns
+    -------
+    gf.Component
+        The coupler's west ports ``o1`` and ``o2``, at the coupler's own angle.
+    """
+    c = gf.Component()
+    d = c.add_ref(coupler_spec())
+    d.ports["o3"].route_to(d.ports["o4"], method="aaa", radius=radius, add_to_component=c)
+    c.add_ports([d.ports["o1"], d.ports["o2"]])
     return c

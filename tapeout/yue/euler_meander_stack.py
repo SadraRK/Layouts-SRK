@@ -1,7 +1,7 @@
 """Generate an interleaved Euler-meander sweep from shared layout factories.
 
 Edit the parameter block below to configure the mask. Reusable geometry lives
-in :mod:`layout.meanders`.
+in :mod:`layout.devices.meanders`.
 """
 
 import os
@@ -17,7 +17,7 @@ import gdsfactory as gf
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.meanders import (
+from layout.devices.meanders import (
     interleaved_euler_meander_bundle,
 )
 

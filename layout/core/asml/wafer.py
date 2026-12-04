@@ -14,6 +14,10 @@ coordinate system anyone has to think in. Both are worked out at the boundary,
 against a grid of one exposure field per cell; override it through
 ``wafer.job.Cell``, before placing anything, if the job must carry a die grid.
 
+The GDS holds the wafer outline and its clearance on ``(0, 0)``, the zones where the
+optical prealignment camera reads a mark on :data:`ZONE_LAYER`, and a subcell per
+process layer holding one reference per exposure.
+
 ``ASML_JobCreator`` (https://github.com/demisjohn/ASML_JobCreator) ships no
 packaging, so it is imported lazily and only by this module -- reading a reticle
 and plotting it do not need it, but building a :class:`Wafer` does.
@@ -24,6 +28,7 @@ import warnings
 from pathlib import Path
 
 import gdsfactory as gf
+import kfactory as kf
 import numpy as np
 
 from layout.core.asml.barcode import code39
@@ -38,6 +43,14 @@ LAYER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
 #: Longest name either of them accepts.
 ID_LENGTH = 15
+
+#: Layer of the prealignment zones, beside the wafer outline on ``(0, 0)``.
+ZONE_LAYER = (Layers.outline[0], 2)
+
+#: Half-width of the window around each wafer axis that the prealignment camera reads, in
+#: degrees, and the side of a mark it reads, in microns; from ``Layer.set_PreAlignment``.
+PREALIGN_WINDOW = 20.0
+PREALIGN_MARK = 1640.0 / REDUCTION
 
 
 class Wafer:
@@ -61,6 +74,15 @@ class Wafer:
     energy, focus : float
         Dose and focus stamped on every exposure that does not override them;
         the ASML job owns their units.
+    rotation : float
+        Turn of the GDS about the wafer center, in degrees counterclockwise, to
+        draw the wafer in another tool's frame. The job, :meth:`place` positions
+        and :meth:`plot` stay in the stepper's frame. A multiple of 90 keeps each
+        exposure a reference; any other angle flattens it onto the grid.
+    geometry : bool
+        Stamp each patch's geometry. ``False`` stamps only its outline on
+        ``(0, 0)``, what it draws on datatype 1, and its text labels on every layer,
+        for a light GDS that still carries every label a reader looks up.
 
     Attributes
     ----------
@@ -68,6 +90,11 @@ class Wafer:
         The rearrangement, grown by :meth:`place` as one subcell per layer --
         ``<name>_wg`` beside ``<name>_metal1`` -- so a viewer can hide a layer
         to see what the ones under it do.
+    mark_zones : list of kfactory.kdb.DPolygon
+        Where a prealignment mark can be centered with all of it readable by the optical
+        prealignment camera, in microns and the stepper's frame: inside the
+        clearance, past the camera's minimum radius and within :data:`PREALIGN_WINDOW` of
+        a wafer axis. Drawn on :data:`ZONE_LAYER`.
     job : ASML_JobCreator.Job
         The job itself, for everything this class does not wrap -- alignment
         marks, strategies, the stepping grid, ``job.Plot``.
@@ -77,7 +104,15 @@ class Wafer:
     """
 
     def __init__(
-        self, reticle, diameter=100e3, edge_clearance=20e3, name=None, energy=20.0, focus=0.0
+        self,
+        reticle,
+        diameter=100e3,
+        edge_clearance=20e3,
+        name=None,
+        energy=20.0,
+        focus=0.0,
+        rotation=0.0,
+        geometry=True,
     ):
         if edge_clearance >= diameter / 2:
             raise ValueError(
@@ -91,6 +126,8 @@ class Wafer:
         self.edge_clearance = edge_clearance
         self.energy = energy
         self.focus = focus
+        self.rotation = rotation
+        self.geometry = geometry
 
         # The barcode reader hands back what is printed on the plate, not the plate's name.
         self.reticle_id = code39(reticle.name)
@@ -110,16 +147,29 @@ class Wafer:
                 "name= to build a second wafer from the same reticle."
             ) from error
 
-        # The wafer cut by its flat, and the area inside the clearance: what there is to use.
-        flat = self._flat()
-        self.component.add_polygon(self._boundary(diameter / 2, flat), layer=Layers.outline)
-        self.component.add_polygon(
-            self._boundary(diameter / 2 - edge_clearance, flat - edge_clearance),
-            layer=Layers.outline,
-        )
+        self._turn = kf.kdb.DCplxTrans(1.0, rotation, False, 0.0, 0.0)
+        for outline in self._outlines():
+            self.component.add_polygon(outline.transformed(self._turn), Layers.outline)
+
+        # A sector of the clearance about each axis, inset so a centered mark's corners stay in.
+        dbu = self.component.kcl.dbu
+        inner = 1e3 * self.job.defaults.AlignmentMark_PreAlignLocation_MinRadius
+        zones = kf.kdb.Region()
+        for axis in (0.0, 90.0, 180.0, 270.0):
+            turn = np.radians(np.linspace(axis - PREALIGN_WINDOW, axis + PREALIGN_WINDOW, 81))
+            arc = np.column_stack([np.cos(turn), np.sin(turn)])
+            sector = np.vstack([diameter * arc, inner * arc[::-1]])
+            zones.insert(kf.kdb.DPolygon([kf.kdb.DPoint(*p) for p in sector]).to_itype(dbu))
+        zones &= kf.kdb.Region(self._outlines()[1].to_itype(dbu))
+        zones = zones.sized(-round(PREALIGN_MARK / math.sqrt(2) / dbu))
+        self.mark_zones = [zone.to_dtype(dbu) for zone in zones.each()]
+        for zone in self.mark_zones:
+            self.component.add_polygon(zone.transformed(self._turn), ZONE_LAYER)
 
         self._images = {}  # (patch name, layer) -> the job images exposing it
         self._layers = {}  # layer -> job layer
+        self._groups = {}  # layer -> the subcell holding its exposures
+        self._stamps = {}  # patch name -> the cell stamped for it
         self._placements = []  # (patch, position, layer, setting), in the order placed
 
     def __str__(self):
@@ -175,33 +225,23 @@ class Wafer:
             return
 
         patch = self.reticle[name]
-        if patch.cell is None:
+        if patch.cell is None and self.geometry:
             raise ValueError(
-                f"Patch {name!r} carries no geometry to place; "
-                "read the reticle from its GDS to get some."
+                f"Patch {name!r} carries no geometry to place; read the reticle "
+                "from its GDS to get some, or build the wafer with geometry=False."
             )
         positions = list(positions)
         if len(positions) == 2 and np.isscalar(positions[0]):
             positions = [positions]
 
-        # The wafer edge and flat, less the clearance the process keeps off them.
-        radius = self.diameter / 2 - self.edge_clearance
-        bottom = self.edge_clearance - self._flat()
-
         layer = patch.layer if layer is None else layer
 
         # Everything on one layer goes in one subcell, so a viewer can switch it off.
-        group = next(
-            (
-                gf.Component(base=inst.cell.base)
-                for inst in self.component.insts
-                if inst.cell.name == f"{self.name}_{layer}"
-            ),
-            None,
-        )
-        if group is None:
-            group = gf.Component(f"{self.name}_{layer}")
-            self.component.add_ref(group)
+        if layer not in self._groups:
+            self._groups[layer] = gf.Component(f"{self.name}_{layer}")
+            self.component.add_ref(self._groups[layer])
+        group = self._groups[layer]
+        stamp = self._stamp(patch)
 
         # Rounded to what the job file records, so arithmetic noise cannot split an image.
         setting = (
@@ -211,21 +251,17 @@ class Wafer:
         off_wafer, collided = [], []
         for position in positions:
             position = (float(position[0]), float(position[1]))
-            corners = [
-                (position[i] - patch.size[i] / 2, position[i] + patch.size[i] / 2) for i in (0, 1)
-            ]
-            if not all(
-                math.hypot(x, y) <= radius and y >= bottom for x in corners[0] for y in corners[1]
-            ):
+            if not self._on_wafer(position, patch.size):
                 off_wafer.append(position)
             collided += [other.name for other in self._collides(patch, position, layer)]
 
             self._distribute(patch, position, layer, setting)
-            reference = group.add_ref(patch.cell)
-            if patch.mirror:
-                reference.mirror_y()
-            reference.rotate(patch.angle)
-            reference.dmove(position)
+            reference = group.add_ref(stamp)
+            reference.dcplx_trans = self._turn * kf.kdb.DCplxTrans(
+                1.0, patch.angle, patch.mirror, *position
+            )
+            if reference.dcplx_trans.is_complex():
+                reference.flatten()
             self._placements.append((patch, position, layer, setting))
 
         if off_wafer:
@@ -239,11 +275,66 @@ class Wafer:
                 "the blades open on the whole image, not just the drawn geometry."
             )
 
+    def stamp(self, names, offset=0.0, **kwargs):
+        """Step a group of patches over the wafer as they sit on the reticle, as often as fits.
+
+        The stamp is the bounding box of the patches' images on the plate, grown by
+        ``offset`` on every side; stamps tile the wafer on that pitch from one centered on
+        the wafer, and only those whose patches lie wholly inside the clearance are placed. On a wafer with
+        nothing placed yet, the job's stepping grid becomes the stamp, so each patch is one
+        image however many stamps print it.
+
+        Parameters
+        ----------
+        names : str or list of str
+            Patches to stamp, as the reticle spells them.
+        offset : float
+            Room added to every side of the stamp, in microns; negative overlaps stamps.
+        **kwargs
+            Forwarded to :meth:`place` (``layer``, ``energy``, ``focus``).
+
+        Returns
+        -------
+        numpy.ndarray
+            ``(n, 2)`` stamp centers, in microns.
+        """
+        names = [names] if isinstance(names, str) else list(names)
+        missing = [name for name in names if name not in self.reticle]
+        if missing:
+            raise ValueError(
+                f"Reticle {self.reticle.name!r} has no patch {', '.join(missing)}; "
+                f"it holds {', '.join(self.reticle.names)}."
+            )
+
+        patches = [self.reticle[name] for name in names]
+        low = np.min([np.subtract(p.shift, np.divide(p.size, 2)) for p in patches], axis=0) - offset
+        high = np.max([np.add(p.shift, np.divide(p.size, 2)) for p in patches], axis=0) + offset
+        pitch, center = high - low, (high + low) / 2
+
+        if not self._placements:
+            self.job.Cell.set_CellSize(self._mm(pitch.tolist()))
+            self.job.Cell.set_MatrixShift([0.0, 0.0])
+
+        reach = np.ceil(self.diameter / 2 / pitch).astype(int)
+        sites = np.array(
+            [
+                (i * pitch[0], j * pitch[1])
+                for j in range(-reach[1], reach[1] + 1)
+                for i in range(-reach[0], reach[0] + 1)
+                if self._on_wafer((i * pitch[0], j * pitch[1]), pitch - 2 * offset)
+            ]
+        ).reshape(-1, 2)
+
+        for patch in patches:
+            self.place(patch.name, sites + (np.asarray(patch.shift) - center), **kwargs)
+        return sites
+
     def plot(self, ax=None, layer=None):
         """Draw the wafer and every exposure placed on it.
 
-        Drawn like the plate it came from: the wafer filled, the clearance kept
-        off its edge dashed over it, each exposure filled in its layer's color
+        Drawn like the plate it came from, in the stepper's frame: the wafer filled,
+        the clearance kept off its edge dashed over it, the prealignment zones
+        hatched, each exposure filled in its layer's color
         and named inside. The fill is faded by the exposure's dose against
         the strongest on the same layer, so a layer exposed at one energy draws
         solid and a dose ladder fades down itself. Exposures that land on
@@ -277,26 +368,14 @@ class Wafer:
         _, ax = plt.subplots(figsize=(6, 6)) if ax is None else (ax.figure, ax)
         colors = self.reticle.colors(self._layers)
 
-        flat = self._flat()
-        ax.add_patch(
-            Polygon(
-                self._boundary(self.diameter / 2, flat) / 1e3,
-                fc="0.95",
-                ec="0.6",
-                lw=1.0,
-                label="wafer",
-            )
-        )
-        ax.add_patch(
-            Polygon(
-                self._boundary(self.diameter / 2 - self.edge_clearance, flat - self.edge_clearance)
-                / 1e3,
-                fill=False,
-                ls="--",
-                ec="0.4",
-                label="clearance",
-            )
-        )
+        def mm(polygon):
+            return [(p.x / 1e3, p.y / 1e3) for p in polygon.each_point_hull()]
+
+        wafer, clearance = self._outlines()
+        ax.add_patch(Polygon(mm(wafer), fc="0.95", ec="0.6", lw=1.0, label="wafer"))
+        ax.add_patch(Polygon(mm(clearance), fill=False, ls="--", ec="0.4", label="clearance"))
+        for zone in self.mark_zones:
+            ax.add_patch(Polygon(mm(zone), fill=False, hatch="////", ec="0.7", lw=0.5))
 
         # Alpha carries the dose against the strongest exposure on the same layer.
         strongest = {}
@@ -312,29 +391,21 @@ class Wafer:
                     continue
                 (x, y) = [p / 1e3 for p in position]
                 (w, h) = [s / 1e3 for s in patch.size]
+                corner = (x - w / 2, y - h / 2)
                 if fill:
-                    ax.add_patch(
-                        Rectangle(
-                            (x - w / 2, y - h / 2),
-                            w,
-                            h,
-                            fc=colors[this],
-                            ec="none",
-                            alpha=min(1.0, max(0.0, energy / strongest[this]))
-                            if strongest[this]
-                            else 1.0,
-                        )
-                    )
+                    alpha = min(1.0, max(0.0, energy / strongest[this])) if strongest[this] else 1.0
+                    ax.add_patch(Rectangle(corner, w, h, fc=colors[this], ec="none", alpha=alpha))
                     continue
 
+                collided = self._collides(patch, position, this, skip=i)
                 ax.add_patch(
                     Rectangle(
-                        (x - w / 2, y - h / 2),
+                        corner,
                         w,
                         h,
                         fill=False,
                         lw=max(0.4, 1.4 - 0.3 * order[this]),
-                        ec="tab:red" if self._collides(patch, position, this, skip=i) else "0.2",
+                        ec="tab:red" if collided else "0.2",
                     )
                 )
                 if (x, y) not in named:
@@ -428,6 +499,15 @@ class Wafer:
         center = tuple(1e3 * (matrix[i] + pitch[i] * index[i]) for i in (0, 1))
         return index, (position[0] - center[0], position[1] - center[1])
 
+    def _on_wafer(self, position, size):
+        """Whether an image of ``size`` centered on ``position`` stays inside the clearance."""
+        radius = self.diameter / 2 - self.edge_clearance
+        bottom = self.edge_clearance - self._flat()
+        corners = [(position[i] - size[i] / 2, position[i] + size[i] / 2) for i in (0, 1)]
+        return all(
+            math.hypot(x, y) <= radius and y >= bottom for x in corners[0] for y in corners[1]
+        )
+
     def _flat(self):
         """How far below the center the flat runs, in microns; the radius on a notched wafer."""
         radius = self.diameter / 2
@@ -435,22 +515,44 @@ class Wafer:
             return radius
         return math.sqrt(max(radius**2 - (1e3 * self.job.defaults.WFR_FLAT_LENGTH / 2) ** 2, 0))
 
-    @staticmethod
-    def _boundary(radius, flat, points=721):
-        """Outline of a wafer cut by its flat, as ``(points, 2)`` vertices in microns.
+    def _outlines(self):
+        """The wafer cut by its flat, and the area inside the clearance, in microns.
 
-        Parameters
-        ----------
-        radius : float
-            Wafer radius, in microns.
-        flat : float
-            How far below the center the flat runs, in microns.
-        points : int
-            Vertices along the arc; the flat is the edge closing its two ends.
+        Returns
+        -------
+        wafer, clearance : kfactory.kdb.DPolygon
+            In the stepper's frame.
         """
-        half = np.arccos(np.clip(flat / radius, -1, 1))
-        turn = np.linspace(-np.pi / 2 + half, 3 * np.pi / 2 - half, points)
-        return radius * np.column_stack([np.cos(turn), np.sin(turn)])
+        outlines = []
+        for inset in (0.0, self.edge_clearance):
+            radius, flat = self.diameter / 2 - inset, self._flat() - inset
+            half = np.arccos(np.clip(flat / radius, -1, 1))
+            turn = np.linspace(-np.pi / 2 + half, 3 * np.pi / 2 - half, 721)
+            arc = radius * np.column_stack([np.cos(turn), np.sin(turn)])
+            outlines.append(kf.kdb.DPolygon([kf.kdb.DPoint(*point) for point in arc]))
+        return outlines
+
+    def _stamp(self, patch):
+        """The cell :meth:`place` references for ``patch``: its own, or its outline and labels.
+
+        Without :attr:`geometry`, the stamp is the declared image on ``(0, 0)`` with the
+        patch's datatype-1 shapes and its texts on every layer flattened into it, built
+        once per patch.
+        """
+        if self.geometry:
+            return patch.cell
+        if patch.name not in self._stamps:
+            stamp = gf.Component(f"{self.name}_{patch.name}_outline")
+            size = patch.size[::-1] if patch.angle % 180 else patch.size
+            stamp.add_polygon(kf.kdb.DPolygon(kf.kdb.DBox(*size)), Layers.outline)
+            layout = stamp.kcl.layout
+            for index in layout.layer_indexes() if patch.cell else ():
+                shapes = patch.cell.kdb_cell.begin_shapes_rec(index)
+                if layout.get_info(index).datatype != 1:
+                    shapes.shape_flags = kf.kdb.Shapes.STexts
+                stamp.kdb_cell.shapes(index).insert(shapes)
+            self._stamps[patch.name] = stamp
+        return self._stamps[patch.name]
 
     def _new_job(self):
         """An empty job carrying this wafer's machine settings and stepping grid."""

@@ -101,13 +101,15 @@ def klopfenstein_widths(
     transition_length=100,
     reflection=0.01,
     npoints=401,
+    filename=None,
     **impedance_kwargs,
 ):
     r"""Width profile of a Klopfenstein CPW impedance taper terminated in a bond pad.
 
     Impedance endpoints follow from ``width`` through :func:`cpw_impedance`; the taper's
     own ends sit one ripple :math:`\Gamma_m` inside them, as the endpoint reflections are
-    part of the Klopfenstein cancellation.
+    part of the Klopfenstein cancellation. A ``filename`` replaces the solved profile with
+    a tabulated one, joined linearly between its points.
 
     Klopfenstein, *Proc. IRE* **44**, 31 (1956), doi:10.1109/JRPROC.1956.274847.
 
@@ -134,14 +136,25 @@ def klopfenstein_widths(
         :math:`|\ln(Z_2/Z_1)|/2`.
     npoints : int
         Samples along the taper proper.
+    filename : str OR Path, optional
+        CSV of the whole profile, pad included, one header row then columns position,
+        signal width, gap and ground width, in microns; further columns are ignored.
+        Either end may be the pad. Every other argument is then unused.
     **impedance_kwargs
         Forwarded to :func:`cpw_impedance`.
 
     Returns
     -------
     x, width, ground, gap : np.ndarray
-        Position along the taper and the local signal width, ground width and gap, in microns.
+        Position along the taper and the local signal width, ground width and gap, in microns,
+        narrow end at ``x = 0``.
     """
+    if filename is not None:
+        x, w, gp, g = np.loadtxt(filename, delimiter=",", skiprows=1, usecols=range(4)).T
+        if w[0] > w[-1]:
+            x, w, g, gp = x[-1] - x[::-1], w[::-1], g[::-1], gp[::-1]
+        return x - x[0], w, g, gp
+
     if width[1] <= width[0]:
         raise ValueError(
             f"width={width} must run narrow end first; the impedance inversion below "
@@ -179,26 +192,51 @@ def klopfenstein_widths(
     return x, w, g, gp
 
 
-def taper_path(x, width, ground=0, gap=5, edge="gap", side=1) -> gf.Path:
+def taper_path(x, width, ground=0, gap=5, edge="gap", side=1, path=None) -> gf.Path:
     """Path along one edge of a coplanar taper, from the arrays of :func:`klopfenstein_widths`.
 
     Parameters
     ----------
+    x : np.ndarray
+        Position along the taper, in microns, increasing.
     ground, gap : float or np.ndarray
         Scalars, or per-point arrays as :func:`klopfenstein_widths` returns them.
     edge : str
         ``"signal"`` (signal edge), ``"gap"`` (gap center), ``"inner"`` or ``"outer"``
         (ground trace edges).
     side : int
-        ``+1`` or ``-1``, which side of the center conductor.
+        ``+1`` or ``-1``, which side of the center conductor; ``+1`` is port.
+    path : gf.Path, optional
+        Centerline the taper is swept along, ``x`` measured as length along it; the edge
+        spans ``x[0]`` to ``x[-1]``, joined linearly between ``x`` and the path's own points.
+        ``None`` is a straight centerline along the x axis.
     """
-    offset = {"signal": 0, "gap": gap / 2, "inner": gap, "outer": gap + ground}[edge]
-    return gf.Path(np.c_[x, side * (width / 2 + offset)])
+    offset = side * (
+        width / 2 + {"signal": 0, "gap": gap / 2, "inner": gap, "outer": gap + ground}[edge]
+    )
+    if path is None:
+        return gf.Path(np.c_[x, offset])
+
+    points = path.points
+    length = np.r_[0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    keep = np.r_[True, np.diff(length) > 1e-9]
+    points, length = points[keep], length[keep]
+    heading = np.unwrap(np.arctan2(*np.diff(points, axis=0).T[::-1]))
+    # Each vertex faces between its two segments; samples between vertices interpolate it.
+    angle = np.r_[heading[0], (heading[:-1] + heading[1:]) / 2, heading[-1]]
+    # Path points within a nanometer of a profile point would leave a segment with no direction.
+    k = np.clip(np.searchsorted(x, length), 1, len(x) - 1)
+    clear = np.minimum(np.abs(length - x[k - 1]), np.abs(length - x[k])) > 1e-3
+    s = np.union1d(x, length[(length > x[0]) & (length < x[-1]) & clear])
+    a = np.interp(s, length, angle)
+    centerline = np.c_[np.interp(s, length, points[:, 0]), np.interp(s, length, points[:, 1])]
+    offset = np.interp(s, x, np.broadcast_to(offset, np.shape(x)))
+    return gf.Path(centerline + offset[:, None] * np.c_[-np.sin(a), np.cos(a)])
 
 
 @gf.cell
 def klopfenstein_taper(
-    length=4500,
+    length=1000,
     width=(2.5, 50),
     ground=(1, 150),
     gap=5,
@@ -206,12 +244,39 @@ def klopfenstein_taper(
     pad=(300, 200),
     transition_length=100,
     reflection=0.01,
+    filename=None,
     layer=Layers.metal1,
     **impedance_kwargs,
 ):
-    """Klopfenstein CPW impedance taper terminated in a bond pad, signal and ground traces.
+    r"""Klopfenstein CPW impedance taper terminated in a bond pad, signal and ground traces.
 
-    Takes the parameters of :func:`klopfenstein_widths`, drawn on ``layer``.
+    The profile is :func:`klopfenstein_widths`, drawn on ``layer``.
+
+    Parameters
+    ----------
+    length : float
+        Taper length, in microns, excluding ``transition_length`` and the pad.
+    width, ground : tuple of float
+        Signal and ground widths at the two ends of the taper, in microns, narrow end
+        first. The ground holds level through the transition and pad.
+    gap, pad_gap : float
+        Signal-to-ground gap, in microns, along the taper and at the pad; ``pad_gap=None``
+        holds ``gap`` all the way. Only ``gap`` sets the impedance profile.
+    pad : tuple of float
+        Bond pad ``(length, width)``, in microns.
+    transition_length : float
+        Length of the smoothstep from the taper into the pad, in microns; 0 draws the
+        bare taper.
+    reflection : float
+        In-band reflection ripple :math:`\Gamma_m`; must be below
+        :math:`|\ln(Z_2/Z_1)|/2`.
+    filename : str OR Path, optional
+        Tabulated profile, pad included, as :func:`klopfenstein_widths` reads it; every other
+        profile argument is then unused.
+    layer : LayerSpec
+        Layer of the signal and ground traces.
+    **impedance_kwargs
+        Forwarded to :func:`cpw_impedance`.
 
     Returns
     -------
@@ -223,7 +288,16 @@ def klopfenstein_taper(
     """
     c = gf.Component()
     x, w, g, gp = klopfenstein_widths(
-        length, width, ground, gap, pad_gap, pad, transition_length, reflection, **impedance_kwargs
+        length,
+        width,
+        ground,
+        gap,
+        pad_gap,
+        pad,
+        transition_length,
+        reflection,
+        filename=filename,
+        **impedance_kwargs,
     )
 
     signal = taper_path(x, w, gap=gp, edge="signal").points

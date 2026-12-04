@@ -420,3 +420,34 @@ class TestKlopfensteinTaper:
         with subtests.test("the rising case still solves to a finite ground"):
             _, w, g, _ = klopfenstein_widths(width=(2.5, 50))
             assert np.all(np.isfinite(g)) and w[-1] > w[0]
+
+
+class TestTabulatedProfile:
+    """A ``filename`` profile is drawn as tabulated, narrow end first."""
+
+    ROWS = ((0, 200, 8, 150), (500, 200, 8, 150), (900, 10, 6, 20), (1000, 0.2, 5.6, 15))
+
+    def test_a_pad_first_file_is_read_narrow_end_first(self, subtests, tmp_path):
+        path = tmp_path / "profile.csv"
+        path.write_text(
+            "x,width,gap,ground,z\n"
+            + "".join(f"{x},{w},{gp},{g},50\n" for x, w, gp, g in self.ROWS)
+        )
+        x, w, g, gp = klopfenstein_widths(filename=path)
+        x_file, w_file, gp_file, g_file = np.array(self.ROWS[::-1], float).T
+
+        with subtests.test("positions run from the narrow end at zero"):
+            assert x == pytest.approx(1000 - x_file)
+        with subtests.test("columns are width, gap, ground"):
+            assert (w, g, gp) == (
+                pytest.approx(w_file),
+                pytest.approx(g_file),
+                pytest.approx(gp_file),
+            )
+
+        c = klopfenstein_taper(filename=path)
+        assert_valid_component(c)
+        with subtests.test("the ports sit on the file's ends"):
+            assert c.ports["e1"].x == pytest.approx(0)
+            assert c.ports["e2"].x == pytest.approx(1000)
+            assert c.ports["e2"].width == pytest.approx(200)

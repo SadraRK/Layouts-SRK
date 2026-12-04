@@ -6,22 +6,20 @@ import gdsfactory as gf
 import numpy as np
 import tqdm
 
-from layout.core import GDS
+from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_alp
 from layout.core.markers import calipermarker_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import connect
 from layout.core.text import text
-from layout.devices.coiled import coiled, width_profile
+from layout.devices.coils import coiled, width_profile
 from layout.nonlinear.ppln import ppln_electrode
 
 ### Setup and fiducials
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 fin = gf.Component(name)
 
@@ -658,31 +656,23 @@ if False:
 
     fin.add_ref(get_alp(width=3000, layer=(32, 0)))
 
-try:
-    loss = gf.import_gds(os.path.join(GDS, "2608_loss.gds"))
-except RuntimeError:
-    print("Could not find grating gdses. Continuing without it.")
-else:
-    y = 9e3
-    x = 0
-    loss2 = loss.copy()
-    loss2.flatten()
-    loss2.remap_layers({Layers.wg: Layers.label})
-    fin.add_ref(loss).move((x + 1e3, y))
-    fin.add_ref(loss2).move((x - 1e3, y))
+loss = load_tapeout("2608_loss", shape=(2e3, 3e3))
+y = 9e3
+x = 0
+loss2 = loss.copy()
+loss2.flatten()
+loss2.remap_layers({Layers.wg: Layers.label})
+fin.add_ref(loss).move((x + 1e3, y))
+fin.add_ref(loss2).move((x - 1e3, y))
 
-    # y = 8e3
-    # fin.add_ref(loss).move((x+1e3, y))
-    # fin.add_ref(loss2).move((x-1e3, y))
+# y = 8e3
+# fin.add_ref(loss).move((x+1e3, y))
+# fin.add_ref(loss2).move((x-1e3, y))
 
 
-try:
-    footprint = gf.import_gds(os.path.join(GDS, "20260116_Inspired_v9_Sqz_array.gds"))
-except RuntimeError:
-    print("Could not find footprint gds/20260116_Inspired_v9_Sqz_array.gds. Continuing without it.")
-else:
-    footprint.remove_layers([l for l in footprint.layers if l[0] not in [2, 17]])
-    fin.add_ref(footprint)
+footprint = load_tapeout("20260116_Inspired_v9_Sqz_array")
+footprint.remove_layers([l for l in footprint.layers if l[0] not in [2, 17]])
+fin.add_ref(footprint)
 
 
 fin.write_gds(os.path.join(GDS, f"{name}.gds"), with_metadata=False)
