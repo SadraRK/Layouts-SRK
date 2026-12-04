@@ -6,6 +6,7 @@ most assertions here measure the drawn polygons: stub devices and stub gratings 
 layers no router touches, which makes every placement recoverable from the GDS itself.
 """
 
+import warnings
 from functools import partial
 
 import gdsfactory as gf
@@ -14,11 +15,19 @@ import pytest
 from kfactory import kdb
 
 from layout.core.layers import Layers
+from layout.coupling.grating import grating
 from layout.coupling.tapered import tapered_fiber_1550, tapered_fiber_inout
-from layout.coupling.testing import connect_edge_couplers, connect_grating_couplers
-from layout.devices.bragg import bragg
-from layout.devices.couplers import directional_coupler
+from layout.coupling.testing import (
+    connect_edge_couplers,
+    connect_grating_couplers,
+    waveguide_grating,
+    waveguide_grating_nest,
+)
+from layout.devices.bragg import bragg, dispersive_element
+from layout.devices.couplers import directional_coupler, sagnac, y_junction
+from layout.devices.interferometers import mzi
 from layout.resonators.racetracks import racetrack
+from tests.helpers import overlap_area
 
 DEVICE = Layers.ring  # stub-device bodies: a layer no router draws on
 MARKER = Layers.grating  # stub-grating bodies, likewise
@@ -186,6 +195,32 @@ def _three_port_device():
     c.add_polygon([(0, -100), (40, -100), (40, 20), (0, 20)], layer=DEVICE)
     for name, y in (("o1", 10), ("o2", -50), ("o3", -90)):
         c.add_port(name, center=(0, y), width=0.8, orientation=180, layer=Layers.wg)
+    return c
+
+
+@gf.cell
+def _frame_device():
+    """An open 800 x 300 um frame whose west and east ports face out 100 um below its center."""
+    c = gf.Component()
+    for x0, y0, x1, y1 in (
+        (-400, -150, 400, -140),
+        (-400, 140, 400, 150),
+        (-400, -150, -390, 150),
+        (390, -150, 400, 150),
+    ):
+        c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=DEVICE)
+    c.add_port("o1", center=(-300, -100), width=0.8, orientation=180, layer=Layers.wg)
+    c.add_port("o2", center=(300, -100), width=0.8, orientation=0, layer=Layers.wg)
+    return c
+
+
+@gf.cell
+def _north_pair():
+    """Two north-facing ports on the top edge of an 80 um box."""
+    c = gf.Component()
+    c.add_polygon([(-10, -40), (80, -40), (80, 20), (-10, 20)], layer=DEVICE)
+    for name, x in (("o1", 0), ("o2", 60)):
+        c.add_port(name, center=(x, 20), width=0.8, orientation=90, layer=Layers.wg)
     return c
 
 
@@ -398,6 +433,9 @@ class TestConnectGratingCouplers:
             "vertical device, narrow": dict(device_spec=partial(_vertical_device, width=100)),
             "vertical device, wide": dict(device_spec=partial(_vertical_device, width=600)),
             "explicit shape": dict(device_spec=_west_device, shape=(600, 400)),
+            "device open inside": dict(
+                device_spec=_frame_device, bend_kwargs={"method": "ata", "radius": 50}
+            ),
         }
         reference = (-50, 50)
         for name, kwargs in cases.items():
@@ -442,15 +480,107 @@ class TestConnectGratingCouplers:
             assert _port_is_routed(c, "o1") and _port_is_routed(c, "o2")
             assert not _port_is_routed(c, "o3")
 
-        for name, spec in (
-            ("2x2 coupler", directional_coupler),
-            ("west-east guide", partial(bragg, length=100, markers=False)),
-        ):
-            with subtests.test(
-                "a default pair no branch routes warns that the gratings stack", device=name
-            ):
-                with pytest.warns(UserWarning, match="gratings stack"):
-                    connect_grating_couplers(device_spec=spec)
+        with subtests.test("ports all facing one way give the outermost two"):
+            c = connect_grating_couplers(
+                device_spec=_three_port_device, grating_spec=_stub_grating, ports=None
+            )
+            assert _port_is_routed(c, "o1") and _port_is_routed(c, "o3")
+            assert not _port_is_routed(c, "o2")
+
+        with subtests.test("fewer than two optical ports is refused"):
+            with pytest.raises(ValueError, match="two optical ports"):
+                connect_grating_couplers(device_spec=_skew_device, grating_spec=_stub_grating)
+
+    def test_every_case_routes_cleanly(self, subtests):
+        frame = partial(racetrack, length=3000, radius=150, straight_coupling=0, coupler_length=100)
+        mzi_kw = dict(
+            distance=130, unbalance_length=200, bend_kwargs={"radius": 40, "method": "ata"}
+        )
+        cases = {
+            "W,W close (sagnac)": dict(device_spec=sagnac),
+            "W,E outside (west-east guide)": dict(
+                device_spec=partial(bragg, length=100, markers=False)
+            ),
+            "W,E outside (outside-bus racetrack)": dict(device_spec=partial(frame, gap=0.6)),
+            "W,E inward (inside-bus racetrack)": dict(
+                device_spec=partial(frame, gap=-0.6), bend_kwargs={"radius": 40, "method": "ata"}
+            ),
+            "E,E (horizontal mzi)": dict(device_spec=partial(mzi, **mzi_kw), ports=("o3", "o4")),
+            "E,W (dispersive element o1,o2)": dict(
+                device_spec=dispersive_element, ports=("o1", "o2")
+            ),
+            "N,N": dict(device_spec=_north_pair),
+            "off the grid (2x2 coupler)": dict(device_spec=directional_coupler),
+            "off the grid (y junction)": dict(device_spec=y_junction),
+        }
+        for name, kwargs in cases.items():
+            with subtests.test("routes with no warning and draws nothing twice", case=name):
+                kwargs = {"grating_spec": grating, "bend_kwargs": {"radius": 40}, **kwargs}
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    c = connect_grating_couplers(**kwargs)
+                own = overlap_area(kwargs["device_spec"](), Layers.wg) + 2 * overlap_area(
+                    grating(), Layers.wg
+                )
+                assert overlap_area(c, Layers.wg) == pytest.approx(own, abs=1e-2)
+
+        with subtests.test("center=False leaves the device at the origin"):
+            c = connect_grating_couplers(
+                device_spec=_frame_device,
+                grating_spec=_stub_grating,
+                center=False,
+                bend_kwargs={"method": "ata", "radius": 50},
+            )
+            np.testing.assert_allclose(_bbox(c, DEVICE), [-400, -150, 400, 150], atol=1e-3)
+
+    def test_loop_height(self, subtests):
+        frame = partial(
+            racetrack, length=3000, radius=150, straight_coupling=0, coupler_length=100, gap=-0.6
+        )
+        kwargs = dict(device_spec=frame, grating_spec=grating, center=False)
+        kwargs["bend_kwargs"] = {"radius": 40, "method": "ata"}
+        low, high = (connect_grating_couplers(loop_height=h, **kwargs) for h in (None, 120))
+        ring = _region(frame(), Layers.wg)
+        ring = kdb.Region(max(ring.each(), key=lambda p: p.bbox().width()))
+
+        def top(c):
+            inside = _region(c, Layers.wg) - ring
+            return inside.bbox().top * c.kcl.dbu
+
+        with subtests.test("the top run rises by loop_height less one bend radius"):
+            assert top(high) - top(low) == pytest.approx(120 - 40, abs=1e-2)
+
+        with subtests.test("routes with no warning and draws nothing twice"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                c = connect_grating_couplers(loop_height=120, **kwargs)
+            own = overlap_area(frame(), Layers.wg) + 2 * overlap_area(grating(), Layers.wg)
+            assert overlap_area(c, Layers.wg) == pytest.approx(own, abs=1e-2)
+
+    def test_device_open_inside(self, subtests):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            c = connect_grating_couplers(
+                device_spec=_frame_device,
+                grating_spec=_stub_grating,
+                bend_kwargs={"method": "ata", "radius": 50},
+            )
+        left, bottom, right, top = _bbox(c, DEVICE)
+
+        with subtests.test("both gratings and every route stay inside the frame"):
+            for layer in (MARKER, Layers.wg):
+                x0, y0, x1, y1 = _bbox(c, layer)
+                assert left + 10 < x0 and x1 < right - 10 and bottom + 10 < y0 and y1 < top - 10
+
+        with subtests.test("both device ports are routed"):
+            y = bottom + 50  # the ports sit 100 um below the frame's center
+            for x in (left + 100 - 2, right - 100 + 2):
+                assert _covers(c, Layers.wg, (x, y))
+
+        with subtests.test("the input grating caps the west port"):
+            assert _bbox(c, MARKER)[0] < left + 100 - 10 and _covers(
+                c, Layers.wg, (left + 100 - 5, bottom + 50)
+            )
 
     def test_vertical_device(self, subtests):
         padding = 8
@@ -545,3 +675,42 @@ class TestConnectGratingCouplers:
         c = connect_grating_couplers()
         drawn = [layer for layer in c.layers if not _region(c, layer).is_empty()]
         assert drawn == [tuple(Layers.wg)]
+
+
+class TestWaveguideGrating:
+    """layout.coupling.testing.waveguide_grating and waveguide_grating_nest"""
+
+    def test_waveguide_grating(self, subtests):
+        with subtests.test("info['length'] is the U drawn between its open ends"):
+            c = waveguide_grating(width=0.8, length=600, grating_spec=_stub_grating)
+            dbu = c.kcl.dbu
+            right = kdb.Region(kdb.Box(round(-300 / dbu), -(10**9), 10**9, 10**9))
+            drawn = (_region(c, Layers.wg) & right).area() * dbu**2 / 0.8
+            assert c.info["length"] == pytest.approx(drawn, abs=0.05)
+
+        c = waveguide_grating(width=2, length=600, grating_spec=_stub_grating)
+        with subtests.test("the arms sit spacing apart about the origin, at width"):
+            assert _spans(c, Layers.wg, x=0) == pytest.approx([(-76, -74), (74, 76)], abs=2e-3)
+
+        with subtests.test("the gratings sit past the open ends in the usual pattern"):
+            assert _bbox(c, MARKER)[2] < -300
+            west = connect_grating_couplers(device_spec=_west_device, grating_spec=_stub_grating)
+            np.testing.assert_allclose(_grating_offset(c), _grating_offset(west), atol=1e-3)
+
+        bent = waveguide_grating(width=0.8, length=600, radius=20, grating_spec=_stub_grating)
+        with subtests.test("two 90 deg bends close the U with a straight between them"):
+            x = 300 + 20 + 0.4  # the straight's outer edge, one radius past the arms
+            assert _bbox(bent, Layers.wg)[2] == pytest.approx(x, abs=2.0)
+            assert _spans(bent, Layers.wg, y=0)[-1] == pytest.approx((x - 0.8, x), abs=2.0)
+
+        with subtests.test("a radius over half the spacing raises"):
+            with pytest.raises(ValueError, match="over half of spacing"):
+                waveguide_grating(width=0.8, length=600, radius=100, grating_spec=_stub_grating)
+
+    def test_waveguide_grating_nest(self, subtests):
+        c = waveguide_grating_nest(n=4, pitch=(150, 20), length=400, grating_spec=_stub_grating)
+        with subtests.test("the U's never touch"):
+            assert _region(c, Layers.wg).count() == 4
+
+        with subtests.test("each U is longer than the one inside it"):
+            assert np.all(np.diff(c.info["lengths"]) > 4 * 100)

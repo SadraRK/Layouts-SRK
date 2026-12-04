@@ -11,8 +11,13 @@ import numpy as np
 import pytest
 
 from layout.core.layers import Layers
-from layout.devices.couplers import directional_coupler, directional_coupler_straight, y_junction
-from layout.devices.interferometers import mzi, unbalance_fsr
+from layout.devices.couplers import (
+    directional_coupler,
+    directional_coupler_straight,
+    sagnac,
+    y_junction,
+)
+from layout.devices.interferometers import homodyne, mzi, unbalance_fsr
 from tests.helpers import (
     assert_has_ports,
     assert_valid_component,
@@ -484,3 +489,34 @@ class TestMzi:
             )
             assert c.info["arm_lengths"] == pytest.approx(ref.info["arm_lengths"], abs=1e-3)
             assert (merged_region(c, Layers.wg) ^ merged_region(ref, Layers.wg)).is_empty()
+
+
+class TestHomodyne:
+    """layout.devices.interferometers.homodyne"""
+
+    def test_homodyne(self, subtests):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            c = homodyne(sagnac, bend_kwargs={"radius": 50})
+            plain = mzi(
+                directional_coupler_straight, arrangement="vertical", bend_kwargs={"radius": 50}
+            )
+
+        with subtests.test("west-facing ports where a vertical mzi's are"):
+            assert [p.name for p in c.ports] == ["o1", "o2", "o3", "o4"]
+            for p in plain.ports:
+                assert c.ports[p.name].center == pytest.approx(p.center)
+                assert c.ports[p.name].orientation == pytest.approx(180)
+
+        with subtests.test("the device sits east of the reference loop, nothing drawn twice"):
+            assert c.dbbox().right > plain.dbbox().right + sagnac(radius=50).dbbox().width() - 1
+            assert overlap_area(c, Layers.wg) == pytest.approx(
+                overlap_area(plain, Layers.wg), abs=1e-3
+            )
+
+        with subtests.test("unbalance_length lengthens the device arm alone"):
+            longer = homodyne(sagnac, bend_kwargs={"radius": 50}, unbalance_length=100)
+            x = c.ports["o1"].center[0] + 200  # east of the couplers, west of the device
+            (arm, loop), (arm2, loop2) = _guides_east_of(c, x), _guides_east_of(longer, x)
+            assert arm2 - arm == pytest.approx(100, abs=1e-2)
+            assert loop2 == pytest.approx(loop, abs=1e-3)

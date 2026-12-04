@@ -6,6 +6,7 @@ import re
 import warnings
 
 import gdsfactory as gf
+import numpy as np
 import pytest
 
 from layout.core.asml import FIELD_SHAPE, MARGIN, REDUCTION, Patch, Reticle, Wafer
@@ -479,6 +480,104 @@ class TestWafer:
         (inst,) = placed(wafer)
         assert inst.dbbox().width() == pytest.approx(turned.size[0])
         assert inst.dbbox().height() == pytest.approx(turned.size[1])
+
+    def test_outlines_only(self, reticle, asml, subtests):
+        wafer = Wafer(reticle, name="outlines_only", geometry=False)
+        wafer.place("ALPHA", [(0.0, 0.0), (STEP[0], 0.0)])
+        (group,) = [inst.cell for inst in wafer.component.insts]
+
+        with subtests.test("one outline cell per patch, referenced per exposure"):
+            assert {inst.cell.name for inst in group.insts} == {"outlines_only_ALPHA_outline"}
+            assert len(list(group.insts)) == 2
+
+        with subtests.test("the outline is the declared image, and no geometry is stamped"):
+            inst = next(iter(group.insts))
+            assert (inst.dbbox().width(), inst.dbbox().height()) == pytest.approx(
+                wafer.reticle["ALPHA"].size
+            )
+            assert Layers.wg not in wafer.component.layers
+
+        with subtests.test("every label survives, on its own layer"):
+            cell = gf.Component("outlines_only_labeled")
+            cell.add_ref(gf.components.rectangle(size=(500, 500), centered=True, layer=Layers.wg))
+            cell.add_label("__qr__\nx", position=(10, 20), layer=(1, 1))
+            cell.add_label("phc", position=(-30, 40), layer=(1, 2))
+            labeled = Patch("LABELED", "wg", (700.0, 700.0), (0.0, 0.0), cell=cell)
+            light = Wafer(Reticle("labeled", [labeled]), name="outlines_labeled", geometry=False)
+            light.place("LABELED", (STEP[0], 0.0))
+            texts = {(t.string, t.x, t.y) for t in light.component.get_labels(layer=(1, 1))}
+            texts |= {(t.string, t.x, t.y) for t in light.component.get_labels(layer=(1, 2))}
+            assert texts == {("__qr__\nx", STEP[0] + 10, 20), ("phc", STEP[0] - 30, 40)}
+
+    def test_rotation(self, reticle, asml, subtests):
+        with subtests.test("a quarter turn keeps references, turned about the center"):
+            wafer = Wafer(reticle, name="rotation_90", rotation=90)
+            wafer.place("ALPHA", (STEP[0], 0.0))
+            (inst,) = placed(wafer)
+            assert (inst.dcplx_trans.disp.x, inst.dcplx_trans.disp.y) == pytest.approx(
+                (0.0, STEP[0])
+            )
+            assert [tuple(c) for c in wafer.job.ImageList[0].Cells] == [(1, 0)]
+
+        with subtests.test("any other angle flattens the exposure"):
+            wafer = Wafer(reticle, name="rotation_30", rotation=30, geometry=False)
+            wafer.place("ALPHA", (0.0, 0.0))
+            (group,) = [inst.cell for inst in wafer.component.insts]
+            assert not list(group.insts)
+            assert gf.Component(base=group.base).get_polygons()[Layers.outline]
+
+    def test_stamp(self, reticle, asml, subtests):
+        wafer = Wafer(reticle, name="stamped_wafer")
+        sites = wafer.stamp(["ALPHA", "BETA"], offset=500.0)
+        alpha, beta = wafer.reticle["ALPHA"], wafer.reticle["BETA"]
+        pitch = (
+            5000.0 + 9000.0 + 2 * 500.0,
+            6750.0 + 7000.0 + 2 * 500.0,
+        )  # ALPHA right to BETA left
+
+        with subtests.test("one stamp centered on the wafer, the rest a pitch apart, all inside"):
+            assert sites.tolist().count([0.0, 0.0]) == 1
+            assert np.allclose(np.round(sites / pitch), sites / pitch)
+            assert all(wafer._on_wafer(site, pitch) for site in sites)
+
+        with subtests.test("each stamp holds the patches as they sit on the plate"):
+            here = {name: [] for name in ("ALPHA", "BETA")}
+            for patch, position, _, _ in wafer._placements:
+                here[patch.name].append(position)
+            offset = np.subtract(here["ALPHA"], here["BETA"])
+            assert len(here["ALPHA"]) == len(here["BETA"]) == len(sites)
+            assert np.allclose(offset, np.subtract(alpha.shift, beta.shift))
+
+        with subtests.test("the job steps the stamp, so each patch is one image"):
+            assert wafer.job.Cell.get_CellSize() == pytest.approx([p / 1e3 for p in pitch])
+            assert len(wafer.job.ImageList) == 2
+
+        with subtests.test("no patch of any stamp hangs off the wafer, whatever the offset"):
+            for n, offset in enumerate((-1000.0, 0.0, 2000.0)):
+                with warnings.catch_warnings():
+                    warnings.filterwarnings("error", message=".*hang off")
+                    Wafer(reticle, name=f"stamp_offset_{n}").stamp(["ALPHA", "BETA"], offset)
+
+        with subtests.test("a patch the reticle does not carry is refused"):
+            with pytest.raises(ValueError, match="no patch"):
+                wafer.stamp(["ALPHA", "DELTA"])
+
+    def test_mark_zones(self, reticle, asml, subtests):
+        with subtests.test("a mark centered anywhere in a zone passes set_PreAlignment's rule"):
+            wafer = Wafer(reticle, edge_clearance=15e3, name="zones")
+            inner = 1e3 * wafer.job.defaults.AlignmentMark_PreAlignLocation_MinRadius
+            half = 1640.0 / REDUCTION / 2
+            assert len(wafer.mark_zones) >= 3
+            for zone in wafer.mark_zones:
+                for point in zone.each_point_hull():
+                    for dx, dy in [(-half, -half), (half, -half), (-half, half), (half, half)]:
+                        x, y = point.x + dx, point.y + dy
+                        assert inner < np.hypot(x, y) < wafer.diameter / 2 - wafer.edge_clearance
+                        angle = np.degrees(np.arctan2(y, x)) % 90
+                        assert angle <= 20 + 1e-6 or angle >= 70 - 1e-6
+
+        with subtests.test("none where the clearance reaches inside the camera's radius"):
+            assert Wafer(reticle, name="zones_none").mark_zones == []
 
 
 class TestIdentifier:

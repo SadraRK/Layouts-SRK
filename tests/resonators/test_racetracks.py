@@ -14,13 +14,13 @@ from layout.devices.bragg import bragg
 from layout.resonators.racetracks import (
     cascade,
     coupler_pulley,
-    nonuniform_ring_racetrack_v4,
     racetrack,
+    racetrack_ring,
     racetrack_split,
 )
 from tests.helpers import assert_has_ports, assert_valid_component, merged_region
 
-_V_KW = dict(bend_width=1.2, arm_width=1.6, ring_x_len=100, taper_length=50, radius=50)
+_V_KW = dict(bend_width=1.2, arm_width=1.6, arm_length=100, taper_length=50, radius=50)
 
 
 def _loop_length(c, layer, width):
@@ -93,27 +93,27 @@ class TestRacetracks:
                 "gap_center": "placement",
             }
 
-    def test_nonuniform_ring_racetrack_v4(self, subtests):
+    def test_racetrack_ring(self, subtests):
         with subtests.test("returns component (not a tuple) with geometry and ports"):
-            c = nonuniform_ring_racetrack_v4(**_V_KW)
+            c = racetrack_ring(**_V_KW)
             assert isinstance(c, gf.Component) and not isinstance(c, tuple)
             assert len(c.get_polygons()) > 0 and len(c.ports) > 0
 
         flat = dict(_V_KW, arm_width=_V_KW["bend_width"])
         w = flat["bend_width"]
         with subtests.test("info['length'] is the loop drawn on the mask"):
-            c = nonuniform_ring_racetrack_v4(**flat)
+            c = racetrack_ring(**flat)
             assert c.info["length"] == pytest.approx(_loop_length(c, Layers.ring, w), abs=0.05)
 
-        with subtests.test("each arm grows one for one with ring_x_len"):
-            short = nonuniform_ring_racetrack_v4(**dict(flat, ring_x_len=50))
-            long = nonuniform_ring_racetrack_v4(**dict(flat, ring_x_len=200))
+        with subtests.test("each arm grows one for one with arm_length"):
+            short = racetrack_ring(**dict(flat, arm_length=50))
+            long = racetrack_ring(**dict(flat, arm_length=200))
             assert _loop_length(long, Layers.ring, w) - _loop_length(short, Layers.ring, w) == (
                 pytest.approx(2 * 150, abs=0.05)
             )
 
         with subtests.test("its ports are floating placement helpers"):
-            for port in nonuniform_ring_racetrack_v4(**_V_KW).ports:
+            for port in racetrack_ring(**_V_KW).ports:
                 assert port.pathlength == 0
                 assert port.port_type == "placement", port.name
 
@@ -172,7 +172,7 @@ class TestRacetracks:
             assert _loop_length(c, Layers.wg, w) == pytest.approx(3000, abs=0.05)
 
         with subtests.test("a length the bends and tapers alone overrun is refused"):
-            with pytest.raises(ValueError, match="ring_x_len1"):
+            with pytest.raises(ValueError, match="arm_length"):
                 racetrack(length=500, radius=100, taper_length=100)
 
         with subtests.test("a fractional deep_etch window keeps its right edge on the ring's"):
@@ -199,6 +199,89 @@ class TestRacetracks:
                     (p.bbox().left * dbu, p.bbox().right * dbu) for p in (wg & row).each()
                 )[:2]
                 assert ring_left - bus_right == pytest.approx(gap, abs=2e-3)
+
+    def test_racetrack_straight_coupling(self, subtests):
+        base = dict(length=3000, radius=100, taper_length=50, coupler_length=200, arm_width=1.6)
+        for gap in (1.04, -1.04, 2.0):
+            with subtests.test(f"the bus clears the lower arm by gap={gap} on its side"):
+                c = racetrack(**base, gap=gap, straight_coupling=0)
+                dbu = c.kcl.dbu
+                arm_y = float(c.ports["d"].center[1])
+                cut = kdb.Region(
+                    kdb.Box(0, round((arm_y - 20) / dbu), 1, round((arm_y + 20) / dbu))
+                )
+                (low, _), (high, _) = sorted(
+                    (p.bbox().bottom * dbu, p.bbox().top * dbu)
+                    for p in (merged_region(c, Layers.wg) & cut).each()
+                )
+                bus, arm = (low, high) if gap > 0 else (high, low)
+                assert abs(arm - bus) - 1.6 == pytest.approx(abs(gap), abs=2e-3)
+
+        with subtests.test("1 and True sit at -x, 0 centered, -1 at +x, 0.5 halfway to -x"):
+            mids = {
+                k: np.mean(
+                    [
+                        racetrack(**base, straight_coupling=k).ports[n].center[0]
+                        for n in ("o1", "o2")
+                    ]
+                )
+                for k in (1, True, 0.5, 0, -1)
+            }
+            assert mids[1] == pytest.approx(mids[True]) and mids[0] == pytest.approx(0, abs=1e-3)
+            assert mids[1] < 0 and mids[-1] == pytest.approx(-mids[1], abs=1e-3)
+            assert mids[0.5] == pytest.approx(mids[1] / 2, abs=1e-3)
+
+        for k in (1, -1):
+            with subtests.test(f"at {k} the bus tapers beside the ring's taper, start to end"):
+                taper = base["taper_length"]
+                bend = gf.components.bend_euler_all_angle(angle=180, radius=base["radius"], p=0.5)
+                edge = -k * (base["length"] / 2 - float(bend.info["length"]) - 2 * taper) / 2
+                c = racetrack(**base, bus_width=0.8, bend_width=0.96, straight_coupling=k)
+                dbu = c.kcl.dbu
+                arm_y = float(c.ports["d"].center[1])
+                for depth, widths in ((-1, (1.6, 1.6)), (taper + 1, (0.8, 0.96))):
+                    x = edge - k * depth
+                    cut = kdb.Region(
+                        kdb.Box(
+                            round(x / dbu),
+                            round((arm_y - 10) / dbu),
+                            round(x / dbu) + 1,
+                            round((arm_y + 10) / dbu),
+                        )
+                    )
+                    drawn = sorted(
+                        p.bbox().height() * dbu for p in (merged_region(c, Layers.wg) & cut).each()
+                    )
+                    assert drawn == pytest.approx(sorted(widths), abs=2e-3), x
+
+        for gap in (1.04, -1.04):
+            for offset in (50, 20):
+                with subtests.test(
+                    "each s-bend carries the bus s_bend_offset away", gap=gap, offset=offset
+                ):
+                    c = racetrack(**base, gap=gap, straight_coupling=0, s_bend_offset=offset)
+                    bus_y = float(c.ports["d"].center[1]) - np.sign(gap) * (abs(gap) + 1.6)
+                    for name in ("o1", "o2"):
+                        assert abs(c.ports[name].center[1] - bus_y) == pytest.approx(offset)
+
+        with subtests.test(
+            "o1/o2 are the optical bus at bus_width, facing -x and +x, no pathlength"
+        ):
+            c = racetrack(**base, bus_width=0.8, straight_coupling=0)
+            for name, orientation in (("o1", 180), ("o2", 0)):
+                port = c.ports[name]
+                assert port.orientation == orientation and port.width == pytest.approx(0.8)
+                assert port.port_type == "optical" and port.pathlength == 0
+
+        with subtests.test("the loop keeps its length"):
+            c = racetrack(**base, straight_coupling=0.5)
+            assert c.info["length"] == pytest.approx(3000, abs=1e-6)
+
+        with subtests.test("a coupler longer than the arm, or a position past it, is refused"):
+            with pytest.raises(ValueError, match="coupler_length"):
+                racetrack(**dict(base, coupler_length=5000), straight_coupling=0)
+            with pytest.raises(ValueError, match="straight_coupling"):
+                racetrack(**base, straight_coupling=1.5)
 
     def test_racetrack_split(self, subtests):
         base = dict(length=3000, radius=100, taper_length=50, deep_etch=0.5)

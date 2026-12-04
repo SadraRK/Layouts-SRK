@@ -156,11 +156,10 @@ def test_renderer_options_are_part_of_the_cell_identity(tmp_lib, subtests):
 
 
 def test_an_option_the_geometry_does_not_take_raises(tmp_lib, subtests):
-    """The options are the process biases; a renderer's other defaults are the file's own style."""
+    """A grating takes its port width and taper length beside the process biases; nothing else."""
     write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
     write_element(tmp_lib, "dc_1550nm", ribbons([0.0]))
     for stem, option in (
-        ("gc_1550nm_invdes", {"width": 0.9}),
         ("gc_1550nm_invdes", {"layer": (10, 0)}),
         ("gc_1550nm_invdes", {"bias_width": 0.0}),
         ("dc_1550nm", {"bias_gap": 0.1}),
@@ -168,6 +167,32 @@ def test_an_option_the_geometry_does_not_take_raises(tmp_lib, subtests):
         with subtests.test("raises whatever its value", element=stem, option=option):
             with pytest.raises(TypeError, match="takes no options"):
                 pdk.load_component(tmp_lib, stem, **option)
+
+
+def test_a_grating_takes_its_port_width(tmp_lib):
+    """``width`` sets the grating's ``o1`` width and names its own cell."""
+    write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
+    plain = pdk.load_component(tmp_lib, "gc_1550nm_invdes")
+    wide = pdk.load_component(tmp_lib, "gc_1550nm_invdes", width=2)
+    assert wide.ports["o1"].width == 2
+    assert wide.name != plain.name
+
+
+def test_a_grating_takes_its_taper_length(tmp_lib):
+    """``adiabat`` sets the taper from ``o1`` to the fill, and names its own cell."""
+    from layout.coupling.grating import _focusing_grating_geometry
+
+    for adiabat in (30.0, 10.0):
+        params = {**GRATING["focusing_grating"], "adiabat": adiabat, "wavelength": 1.55}
+        polys, _ = _focusing_grating_geometry(params)
+        xs = polys[0][:, 0]
+        assert max(xs) - min(xs) == pytest.approx(adiabat)
+
+    write_element(tmp_lib, "gc_1550nm_invdes", GRATING)
+    plain = pdk.load_component(tmp_lib, "gc_1550nm_invdes")
+    short = pdk.load_component(tmp_lib, "gc_1550nm_invdes", adiabat=10)
+    assert short.ports["o1"].dcenter[0] > plain.ports["o1"].dcenter[0]
+    assert short.name != plain.name
 
 
 def _declare(pdk_name, *names):

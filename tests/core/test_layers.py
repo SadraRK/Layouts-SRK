@@ -76,7 +76,7 @@ class TestGenericLayerAliases:
             "label": "WG",
             "metal1": "N",
             "metal2": "P",
-            "metal_remove": "PP",
+            "metaletch": "PP",
             "patternmarker": "SLAB90",
             "poleetchwindow": "WGN",
             "title": "UNDERCUT",
