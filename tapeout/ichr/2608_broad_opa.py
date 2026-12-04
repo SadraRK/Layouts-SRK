@@ -249,8 +249,14 @@ couplers = {
         taper_spec=partial(
             partial(tapered_fiber_3d, overshoot=(-15, 3), extra=True),
             taper_spec=spec,
+            overhang=50,
+            release_width=6,
         ),
         label=key,
+        label2="test",
+        suspension_window_offset=40,
+        suspension_window_width=6,
+        suspension_window_flare=3,
     )
     for key, spec in tapers.items()
 }

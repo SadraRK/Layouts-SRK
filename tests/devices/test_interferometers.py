@@ -398,8 +398,8 @@ class TestMzi:
         with subtests.test("combines with an unbalance without raising"):
             _no_warnings(distance=1000, unbalance_length=300, heater_width=5)
 
-        def metal2(c):
-            return drawn_region(c, Layers.metal2).merged()
+        def heater(c):
+            return drawn_region(c, Layers.heater).merged()
 
         # The last case turns tightly enough for the inner contacts to crowd the inner U-turn.
         cases = (
@@ -411,7 +411,7 @@ class TestMzi:
         )
         for kw in cases:
             c = mzi(directional_coupler_straight, arrangement="vertical", **kw)
-            strip = metal2(c)
+            strip = heater(c)
             case = {k: v for k, v in kw.items() if k != "bend_kwargs"}
 
             with subtests.test("a vertical heater runs beside the whole of both arms", **case):
@@ -427,7 +427,7 @@ class TestMzi:
                 assert (arms - strip.sized(reach)).is_empty()
 
             with subtests.test("no heater strip or contact overlaps another", **case):
-                assert overlap_area(c, Layers.metal2) == pytest.approx(0, abs=1e-3)
+                assert overlap_area(c, Layers.heater) == pytest.approx(0, abs=1e-3)
 
             with subtests.test(
                 "each vertical heater is one strip carrying its own two contacts", **case
@@ -469,7 +469,7 @@ class TestMzi:
                 with pytest.raises(ValueError, match="tightest radius"):
                     mzi(directional_coupler_straight, heater_offset=limit - 2 + 0.01, **kw)
                 c = mzi(directional_coupler_straight, heater_offset=limit - 2 - 0.01, **kw)
-                assert overlap_area(c, Layers.metal2) == pytest.approx(0, abs=1e-3)
+                assert overlap_area(c, Layers.heater) == pytest.approx(0, abs=1e-3)
 
     def test_bend_kwargs(self, subtests):
         with subtests.test("a larger arm radius widens the back-to-back fit"):

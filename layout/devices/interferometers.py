@@ -167,8 +167,8 @@ def mzi(
         wherever an arm reaches it at another width.  ``None`` takes the input
         coupler's width.
     heater_width : float, optional
-        Width, in microns, of a metal2 strip run the length of each arm.  ``None`` draws no
-        heater; anything but a scalar raises ``NotImplementedError``.
+        Width, in microns, of a ``Layers.heater`` strip run the length of each arm. ``None``
+        draws no heater; anything but a scalar raises ``NotImplementedError``.
     heater_offset : float
         Clearance, in microns, from the waveguide centerline to the near edge of that strip.
         The strip sits on the side of its arm away from the other arm -- outward,
@@ -209,7 +209,7 @@ def mzi(
                 gf.Section(
                     width=heater_width,
                     offset=heater_offset + heater_width / 2,
-                    layer=Layers.metal2,
+                    layer=Layers.heater,
                     port_names=("o1", "o2"),
                 ),
             )

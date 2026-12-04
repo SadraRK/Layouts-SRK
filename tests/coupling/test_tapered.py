@@ -346,7 +346,6 @@ class TestTaperedFiberCoupler:
         angle = 1.5
         c = tapered_fiber_coupler(tapered_fiber_angle=angle)
         via, fiber = _region(c, Layers.via), _region(c, Layers.fiber)
-        de = _region(c, Layers.wg_doubleetch)
 
         with subtests.test("the window opens wider than the fiber it has to clear"):
             for x in (10, 100, 200, 350):
@@ -361,8 +360,10 @@ class TestTaperedFiberCoupler:
                 cut = via & kdb.Region(kdb.Box(round(x / DBU), -BIG, round(x / DBU) + 1, BIG))
                 assert cut.bbox().top == pytest.approx(-cut.bbox().bottom, abs=2), x
 
-        with subtests.test("the window starts behind the release strip"):
-            assert _bbox(via).left < _bbox(de).left
+        with subtests.test("the window starts suspension_window_offset behind the fiber tip"):
+            assert _bbox(via).left == pytest.approx(0)
+            shifted = tapered_fiber_coupler(tapered_fiber_angle=angle, suspension_window_offset=40)
+            assert _bbox(_region(shifted, Layers.via)).left == pytest.approx(-40)
 
         with subtests.test("a wider fiber angle opens a wider window"):
             wide = _region(tapered_fiber_coupler(tapered_fiber_angle=3.0), Layers.via)

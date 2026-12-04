@@ -12,15 +12,15 @@ The installable package `layout` holds the shared elements:
 
 | Module | |
 |---|---|
+| `layout.core` | Core building blocks that are not photonic components: waveguide `routing`, `markers`, `logos`, ASML reticles, etc. |
+| `layout.coupling` | Getting light on and off the chip: tapered fibers, edge couplers, gratings, test structures. |
+| `layout.devices` | Basic building blocks: couplers, Bragg gratings, interferometers, coiled delay lines, and meanders. |
+| `layout.resonators` | Rings, racetracks, spirals, OPOs, and photonic crystal cavities. |
+| `layout.electrooptics` | RF electrodes, modulators, and woven systems. |
+| `layout.nonlinear` | Electrodes for periodically poled devices. |
 | `layout.acoustics` | Phononic crystal shielding and piezoelectric transducers. |
-| `layout.core` | What builds layouts without being a photonic component: waveguide `routing`, `markers`, `logos`, ASML reticles, etc. |
-| `layout.coupling` | The ways light gets on and off the chip: tapered fibers, edge couplers, gratings, and the test structures built from them. |
-| `layout.devices` | The basic building blocks: couplers, Bragg gratings, interferometers, coiled delay lines, and exact-length Euler meanders. |
-| `layout.electrooptics` | RF electrodes, modulators, and the woven assemblies built on them. |
-| `layout.nonlinear` | Poling electrodes for periodically poled devices. |
-| `layout.pdk` | `.json` files with inverse-designed components, imported with `load_component`. |
-| `layout.resonators` | Rings, racetracks, spirals, photonic crystal cavities, and OPOs. |
 | `layout.superconducting` | Microwave tapers, resonators, and transducers. |
+| `layout.pdk` | `.json` files with inverse-designed components, imported with `load_component`. |
 
 ## Features beyond `gdsfactory`
 

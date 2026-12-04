@@ -80,6 +80,8 @@ def tapered_fiber_linear(
 @gf.cell
 def tapered_fiber_3d(
     taper_spec=tapered_fiber_linear,
+    overhang=120,
+    release_width=31,
 ):
     """Part that couples to the fiber, plus the converter to the waveguide layer: the 3D design.
 
@@ -87,8 +89,11 @@ def tapered_fiber_3d(
     ----------
     taper_spec : ComponentFactory
         Fiber-coupling part, registered with its ``o1`` at ``x = 0`` and covered by a
-        double-etch strip that starts at the published ``o1`` and overhangs the east end
-        by 50 microns, which releases the taper.
+        double-etch strip, starting at the published ``o1``, that releases the taper.
+    overhang : float
+        Length, in microns, the release strip runs past the taper's east end.
+    release_width : float
+        Width of the release strip, in microns.
 
     Returns
     -------
@@ -105,8 +110,8 @@ def tapered_fiber_3d(
     p2 = taper.ports["o2"]
 
     x1 = p1.center[0]
-    x2 = p2.center[0] + 50
-    w = 6.0
+    x2 = p2.center[0] + overhang
+    w = release_width
 
     c.add_polygon(
         [
@@ -123,6 +128,45 @@ def tapered_fiber_3d(
     return c
 
 
+def _bend_by_width_transition(component, port, angle, radius, end_width, npoints=33):
+    """Draw a circular bend whose width changes smoothly from the input port."""
+    if radius <= 0 or angle == 0 or end_width <= 0:
+        raise ValueError("Require positive radius/end_width and a nonzero bend angle")
+
+    start = np.asarray(port.center, dtype=float)
+    heading = np.radians(port.orientation)
+    turn = np.radians(angle)
+    turn_sign = np.sign(turn)
+    normal = np.array([-np.sin(heading), np.cos(heading)])
+    center = start + turn_sign * radius * normal
+    radial = start - center
+
+    fractions = np.linspace(0.0, 1.0, npoints)
+    rotations = turn * fractions
+    cos_rot = np.cos(rotations)
+    sin_rot = np.sin(rotations)
+    centers = center + np.column_stack(
+        (radial[0] * cos_rot - radial[1] * sin_rot, radial[0] * sin_rot + radial[1] * cos_rot)
+    )
+    headings = heading + rotations
+    normals = np.column_stack((-np.sin(headings), np.cos(headings)))
+    smoothstep = fractions**2 * (3 - 2 * fractions)
+    widths = port.width + (end_width - port.width) * smoothstep
+    upper = centers + normals * (widths[:, None] / 2)
+    lower = centers - normals * (widths[:, None] / 2)
+    polygon = np.vstack((upper, lower[::-1]))
+    component.add_polygon(polygon.tolist(), layer=port.layer)
+
+    endpoint = centers[-1]
+    return gf.Port(
+        name=port.name,
+        center=tuple(endpoint),
+        width=end_width,
+        orientation=(port.orientation + angle) % 360,
+        layer=port.layer,
+    )
+
+
 @gf.cell
 def tapered_fiber_coupler(
     taper_spec=tapered_fiber_3d,
@@ -130,8 +174,14 @@ def tapered_fiber_coupler(
     tapered_fiber_length=5e3,
     bend_radius=40,
     bend_side=1,
+    draw_logos=True,
     label="1550",
-    label2="test",
+    label2="",
+    suspension_window_offset=0,
+    suspension_window_length=2e3,
+    suspension_window_width=12,
+    suspension_window_flare=2,
+    output_bend_end_width=None,
 ):
     """Tapered fiber coupler plus mode converter, with glue spots, alignment ticks and logos.
 
@@ -151,9 +201,20 @@ def tapered_fiber_coupler(
     bend_radius, bend_side : float
         Radius of the 30 degree output bend, in microns; the signs of ``bend_side`` and
         ``bend_radius`` together turn it up or down.
+    draw_logos : bool
+        Draws the logos beside the glue spots.
     label, label2 : str
         Text written above and below the coupler, twice: small on the waveguide layer at
         the taper, large on the double-etch layer between the glue spots.
+    suspension_window_offset, suspension_window_length : float
+        Start of the oxide opening behind the fiber tip, and its length, in microns.
+    suspension_window_width : float
+        Width of the oxide opening at its start, in microns.
+    suspension_window_flare : float
+        Opening angle of the oxide opening, in units of ``tapered_fiber_angle``.
+    output_bend_end_width : float, optional
+        If set, smoothly widen the output bend from its input width to this width
+        along the curved section itself.
 
     Returns
     -------
@@ -169,7 +230,16 @@ def tapered_fiber_coupler(
     # Output bend and taper
     radius = abs(bend_radius)
     angle = -bend_side * np.sign(bend_radius) * 30
-    p = taper.ports["o2"].bend_by(angle, radius=radius, add_to_component=c)
+    if output_bend_end_width is None:
+        p = taper.ports["o2"].bend_by(angle, radius=radius, add_to_component=c)
+    else:
+        p = _bend_by_width_transition(
+            c,
+            taper.ports["o2"],
+            angle=angle,
+            radius=radius,
+            end_width=output_bend_end_width,
+        )
     p = p.extend(20, add_to_component=c, new_width=0.8)
 
     # Input taper
@@ -195,8 +265,9 @@ def tapered_fiber_coupler(
     )
 
     # Ticks for aligning the tip of the fiber.
+    alignment_mark_x = 0
     for i in [-1, 1]:
-        x1 = 0
+        x1 = alignment_mark_x
         w = 15
         d1 = 0.25
         d2 = 5
@@ -224,25 +295,33 @@ def tapered_fiber_coupler(
                     layer=glue_layer,
                 )
             ).move((x, 0))
+    glue_radius = glue_spot_width / 2
+    c.info["glue_spot_bbox"] = (
+        min(X) - glue_radius,
+        max(X) + glue_radius,
+        -glue_radius,
+        glue_radius,
+    )
 
-    # Open oxide
-    x0 = q.center[0]
-    open_length = 2e3
-    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * 3))
+    # Place the suspension-window start relative to the alignment mark.
+    suspension_window_start = alignment_mark_x - suspension_window_offset
+    open_length = suspension_window_length
+    open_width = open_length * np.tan(np.radians(tapered_fiber_angle * suspension_window_flare))
     c.add_polygon(
         [
-            (x0 + open_length, -3 - open_width / 2),
-            (x0, -3),
-            (x0, 3),
-            (x0 + open_length, 3 + open_width / 2),
+            (suspension_window_start + open_length, -3 - open_width / 2),
+            (suspension_window_start, -suspension_window_width / 2),
+            (suspension_window_start, suspension_window_width / 2),
+            (suspension_window_start + open_length, 3 + open_width / 2),
         ],
         layer=Layers.via,
     )
 
-    # Logos
-    x = taper.ports["o2"].center[0] / 2
-    c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 25))
-    c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -25))
+    # Optional process logos.
+    if draw_logos:
+        x = taper.ports["o2"].center[0] / 2
+        c.add_ref(get_cal(width=20, layer=Layers.wg)).move((x, 27))
+        c.add_ref(get_ionq(width=16, layer=Layers.wg)).move((x, -27))
 
     # Text
     for x, layer, size in zip(
@@ -251,6 +330,8 @@ def tapered_fiber_coupler(
         [5, 20],
     ):
         for s, label_ in zip([1, -1], [label, label2]):
+            if not label_:
+                continue
             c.add_ref(
                 text(
                     text=label_,
@@ -258,7 +339,12 @@ def tapered_fiber_coupler(
                     size=size,
                     justify="center",
                 )
-            ).move((x, (1 * s - 0.5) * size + s * 15))
+            ).move(
+                (
+                    x,
+                    (1 * s - 0.5) * size + s * 15 + (30 if layer == Layers.wg_doubleetch else 0),
+                )
+            )
 
     return c
 
@@ -290,6 +376,35 @@ tapered_fiber_1550 = partial(
         ),
     ),
 )
+
+
+@gf.cell
+def tapered_fiber_coupler_parallel(
+    taper_spec=tapered_fiber_3d,
+    tether_length=500,
+    bend_radius=100,
+    bend_side=1,
+):
+    """Tapered-fiber coupler with a straight, waveguide-parallel edge facet.
+
+    The fiber taper and its double-etch converter are placed at the origin. Its
+    narrow ``o2`` output is carried through a 90 degree tether bend and a straight
+    run to an edge-coupler facet. ``o1`` remains the west-facing device connection.
+    """
+    c = gf.Component()
+    taper = c.add_ref(taper_spec())
+    q = taper.ports["o1"].extend(20, add_to_component=c, new_width=0.8)
+
+    # Turn the taper output onto the parallel (horizontal) facet axis, then route
+    # to a west-facing edge coupler. bend_side selects which side of the taper
+    # the bend occupies.
+    p = taper.ports["o2"].bend_by(-90 * bend_side, radius=bend_radius, add_to_component=c)
+    p = p.extend(tether_length, add_to_component=c, new_width=0.8)
+    edge = c.add_ref(edge_coupler()).rotate(180)
+    edge.connect("o2", p)
+    c.add_port("o1", port=q)
+    c.add_port("o2", port=edge.ports["o1"])
+    return c
 
 
 @gf.cell

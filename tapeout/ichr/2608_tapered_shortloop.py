@@ -62,8 +62,12 @@ tapers = {
 couplers = {
     key: partial(
         tapered_fiber_coupler,
-        taper_spec=partial(tapered_fiber_3d, taper_spec=spec),
+        taper_spec=partial(tapered_fiber_3d, taper_spec=spec, overhang=50, release_width=6),
         label=key,
+        label2="test",
+        suspension_window_offset=40,
+        suspension_window_width=6,
+        suspension_window_flare=3,
     )
     for key, spec in tapers.items()
 }
