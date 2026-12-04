@@ -20,6 +20,7 @@ from layout.devices.couplers import directional_coupler
 
 def bragg(
     width=0.8,
+    bus_width=None,
     perturbation=0.15,
     length=500,
     length_padding=1,
@@ -32,6 +33,7 @@ def bragg(
     """Uniform Bragg grating: :func:`bragg_ramped_chirped` at zero period span."""
     return bragg_ramped_chirped(
         width=width,
+        bus_width=bus_width,
         perturbation=perturbation,
         length=length,
         length_padding=length_padding,
@@ -47,6 +49,7 @@ def bragg(
 @gf.cell
 def bragg_ramped_chirped(
     width=0.8,
+    bus_width=None,
     perturbation=0.15,
     length=1600,
     length_padding=1,
@@ -62,7 +65,10 @@ def bragg_ramped_chirped(
     Parameters
     ----------
     width : float
-        Waveguide width, in microns.
+        Waveguide width under the grating, in microns.
+    bus_width : float, optional
+        Port width, in microns, tapered to *width* across each apodization ramp
+        alongside the fin height. ``None`` keeps the guide at *width* throughout.
     perturbation : float
         Fin height on each side of the waveguide at every tooth, in microns.
     length : float
@@ -137,7 +143,9 @@ def bragg_ramped_chirped(
     x[2::4] = centers + fin_length / 2
     x[3::4] = centers + fin_length / 2
 
-    y = width * np.ones(len(centers) * 4)
+    if bus_width is None:
+        bus_width = width
+    y = np.repeat(bus_width + (width - bus_width) * ramp, 4)
     y[1::4] += 2 * perturbation * ramp
     y[2::4] += 2 * perturbation * ramp
 
@@ -146,8 +154,8 @@ def bragg_ramped_chirped(
 
     c.add_polygon(list(zip(X, Y)), layer=layer)
 
-    c.add_port("o1", center=(np.min(x), 0), orientation=180, layer=layer, width=width)
-    c.add_port("o2", center=(np.max(x), 0), orientation=0, layer=layer, width=width)
+    c.add_port("o1", center=(np.min(x), 0), orientation=180, layer=layer, width=bus_width)
+    c.add_port("o2", center=(np.max(x), 0), orientation=0, layer=layer, width=bus_width)
 
     # o1-o2 is one straight (corrugated) waveguide spanning the grating.
     for name in ("o1", "o2"):
