@@ -6,5 +6,6 @@ layout.devices -- the generic passive building blocks.
   package builds against.
 * ``bragg`` -- uniform, chirped and ramped Bragg gratings.
 * ``interferometers`` -- Mach-Zehnders over any coupler pair.
-* ``coiled`` -- exact-pathlength coiled delay lines.
+* ``coils`` -- exact-pathlength coiled delay lines.
+* ``meanders`` -- exact-length Euler meanders and compact nested sweeps.
 """

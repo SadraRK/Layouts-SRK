@@ -1,10 +1,18 @@
 """
 Reusable exact-length Euler meanders and compact nested sweeps.
+
+:func:`meander_path` is the bare serpentine centerline, for a component to sweep its own
+cross section along.
 """
 
+import warnings
+
 import gdsfactory as gf
+import numpy as np
+from scipy.optimize import brentq
 
 from layout.core.layers import Layers
+from layout.core.routing import _arcs_to_segments, _segments_to_path, _solve_circular
 
 # Default values for the reusable meander factories.
 LENGTHS = (5000, 7000, 9000, 11000)
@@ -725,3 +733,285 @@ def interleaved_width_length_euler_meander_sweep(
     c.info["bend_type"] = "complementary_180_degree_euler"
     c.info["maximum_length_error"] = maximum_length_error
     return c
+
+
+def meander_path(
+    length=6200,
+    pitch=None,
+    radius=100,
+    n_segments=10,
+    end_length=None,
+    end_pitch=None,
+    lead_length=500,
+    lead_offset=400,
+    lead_radius=None,
+    lead_shift=0,
+    lead_sbend=0,
+    lead_meander=0,
+    lead_end=None,
+) -> list[gf.Path]:
+    r"""Serpentine centerline with a lead off each end, its rows centered on the origin.
+
+    The path enters down the top lead at ``x = -lead_shift``, turns east, S-bends away from
+    the rows by ``lead_sbend``, runs on to the first row's east end, drops onto it and runs
+    ``n_segments`` rows downward, alternating direction. Off the last row's end it drops,
+    runs back, S-bends toward the rows and turns down the bottom lead at ``x = lead_shift``.
+    A ``lead_meander`` folds each run into columns spanning that depth below it, as many as
+    fit, each U-turn at the lead radius where it starts.
+
+    Every bend is an Euler bend with its radius the tightest radius of curvature. A reversal
+    is two quarter turns and a straight; a ``pitch`` under their height turns it into a bulb
+    instead -- a bend away by :math:`\alpha`, round by :math:`180^\circ + 2\alpha` and back
+    by :math:`\alpha`, with :math:`\alpha` solved for the pitch, negative where the pitch is
+    near the quarter turns' height.
+
+    Parameters
+    ----------
+    length : float
+        Straight length of each row, in microns.
+    pitch : float, optional
+        Row-to-row spacing, in microns; ``None`` is the height of two quarter turns. A bulb is
+        taller than the pitch, so bulbs on the same side, ``2 * pitch`` apart, can meet.
+    radius : float
+        Minimum bend radius of the rows' reversals, in microns.
+    n_segments : int
+        Number of rows.
+    end_length : float, optional
+        Length of the first and last rows, in microns, cut back from their lead ends; ``None``
+        is ``length``.
+    end_pitch : float, optional
+        Spacing of the first and last rows from their neighbors, in microns, room for a taper
+        running on into them, at their lead ends; each eases in to ``pitch`` on two circular
+        arcs by its center, so every reversal is the same. ``None`` is ``pitch``.
+    lead_length : float
+        Straight length of each lead out to its end, in microns.
+    lead_offset : float
+        Distance from each lead's run back to its neighboring row, in microns; at least the
+        height of the two quarter turns that drop from it.
+    lead_radius : float OR callable, optional
+        Minimum bend radius of each lead's turns, in microns, or a function of the distance
+        along the lead from its end, in microns, to that radius -- each turn, S-bend or
+        U-turn takes it where it starts. ``None`` is ``radius``.
+    lead_shift : float
+        Distance of each lead's final straight from ``x = 0``, in microns, the top one to the
+        west and the bottom one to the east.
+    lead_sbend : float
+        How far each lead's run steps back toward the rows before its final turn, in microns.
+    lead_meander : float
+        Depth of the columns each lead's run folds into, in microns; 0 runs it straight.
+    lead_end : tuple of float, optional
+        End of the top lead, ``(x, y)`` in microns, east of the rows and below the first row.
+        The lead then runs ``lead_offset`` on past the first row's east end, turns south,
+        turns east at ``y`` and runs out to ``x``; the bottom lead is it turned half round,
+        so ``n_segments`` must be odd. A ``lead_meander`` folds the top of the southward leg
+        into columns reaching that far east. ``lead_length``, ``lead_shift`` and
+        ``lead_sbend`` go unused.
+
+    Returns
+    -------
+    list of gf.Path
+        End to end: the top lead, from its end heading south; the rows and reversals in
+        turn; the bottom lead, ending heading south. Rows of one length, and reversals of one
+        hand, are congruent, so a sweep can draw each once.
+    """
+    end_length = length if end_length is None else end_length
+    lead_radius = radius if lead_radius is None else lead_radius
+    radius_at = lead_radius if callable(lead_radius) else (lambda _: lead_radius)
+
+    def bend(angle, r=radius):
+        return gf.path.euler(radius=r, angle=angle)
+
+    def quarter(r):
+        """Run and drop of one quarter turn."""
+        return float(bend(90, r).points[-1, 1])
+
+    def bulb(alpha, sign):
+        return bend(-sign * alpha) + bend(sign * (180 + 2 * alpha)) + bend(-sign * alpha)
+
+    step = 2 * quarter(radius)  # height of two quarter turns
+    pitch = step if pitch is None else pitch
+    end_pitch = pitch if end_pitch is None else end_pitch
+    if min(pitch, end_pitch) <= 0:
+        raise ValueError(f"meander_path: pitch={pitch:g} um must be positive")
+
+    def alpha(gap):
+        """The bulb angle that lands a reversal ``gap`` on."""
+        # A negative alpha bends in first, for gaps between a half turn and two quarter turns.
+        return brentq(lambda a: bulb(a, 1).points[-1, 1] - gap, -45, 89)
+
+    if pitch < step:
+        height = float(np.ptp(bulb(alpha(pitch), 1).points[:, 1]))
+        if height >= 2 * pitch:
+            warnings.warn(
+                f"meander_path: each bulb is {height:.0f} um tall, so bulbs on the same side, "
+                f"{2 * pitch:g} um apart, overlap",
+                stacklevel=2,
+            )
+
+    def s_bend(offset, sign, r):
+        """Two turns of radius ``r`` stepping ``offset`` to the left (``sign`` 1) or right (-1)."""
+        if offset <= 2 * quarter(r):
+            theta = brentq(lambda t: 2 * bend(t, r).points[-1, 1] - offset, 1e-6, 90)
+            return bend(sign * theta, r) + bend(-sign * theta, r)
+        return bend(sign * 90, r) + gf.path.straight(offset - 2 * quarter(r)) + bend(-sign * 90, r)
+
+    def glide(offset, sign, run):
+        """Two equal circular arcs stepping ``offset`` left (``sign`` 1) or right over ``run``.
+
+        The arcs are the ones ``connect(..., "circular")`` solves for the same two ends.
+        """
+        arcs = _solve_circular(
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            np.array([run, sign * offset]),
+            np.array([-1.0, 0.0]),
+            0.0,
+        )
+        return _segments_to_path(_arcs_to_segments(arcs, 0.0), p=None)
+
+    def reversal(sign, gap):
+        if gap >= step:
+            return bend(90 * sign) + gf.path.straight(gap - step) + bend(90 * sign)
+        return bulb(alpha(gap), sign)
+
+    def fold(p, columns):
+        """``p`` with ``columns`` columns of depth ``lead_meander`` folded off to its right."""
+        if not columns:
+            return p
+        r = radius_at(p.length())
+        p = p + bend(-90, r)  # into the first column
+        for k in range(columns):
+            hand = 1 if k % 2 == 0 else -1  # round the far end, then the near one
+            r_next = radius_at(p.length())
+            p = p + gf.path.straight(lead_meander - quarter(r) - quarter(r_next))
+            if k == columns - 1:
+                p = p + bend(-90, r_next)  # back along the line it left
+            else:
+                p = p + bend(90 * hand, r_next) + bend(90 * hand, r_next)
+            r = r_next
+        return p
+
+    def lead(columns, run):
+        """A top lead from its end: down, east, S-bend, columns, run, drop, west onto a row.
+
+        Built heading east and turned a quarter clockwise at the end, so every turn keeps its
+        hand; returned unplaced, with the run's eastward reach.
+        """
+        p = gf.path.straight(lead_length)
+
+        def add(piece):
+            nonlocal p
+            p = p + piece
+
+        def turn(angle, r=None):
+            add(bend(angle, radius_at(p.length()) if r is None else r))
+
+        turn(90)
+        if lead_sbend:
+            add(s_bend(lead_sbend, 1, radius_at(p.length())))
+        p = fold(p, columns)
+        reach = p.points[-1, 1]  # eastward from the lead's end, before the run
+        add(gf.path.straight(run))
+        r = radius_at(p.length())
+        drop = lead_offset - 2 * quarter(r)
+        if drop < 0:
+            raise ValueError(
+                f"meander_path: lead_offset={lead_offset:g} um is under the "
+                f"{2 * quarter(r):.0f} um its two quarter turns drop"
+            )
+        turn(-90, r), add(gf.path.straight(drop)), turn(-90, r)
+        p.rotate(-90)
+        return p, reach
+
+    def hook(row_x):
+        """The top lead from ``lead_end`` onto the row starting at ``(row_x, top)``, as points.
+
+        Built from the lead's end heading east and turned half round, so the turns keep their
+        hand; the two straights are solved for the end, each turn at the lead radius where it
+        starts.
+        """
+        end = np.array(lead_end, float)
+
+        def solve(columns):
+            run, rise = end[0] - row_x, top - end[1]
+            for _ in range(30):
+                p = gf.path.straight(max(run, 0.0))
+                p = p + bend(-90, radius_at(p.length()))
+                p = fold(p + gf.path.straight(max(rise, 0.0)), columns)
+                p = p + bend(90, radius_at(p.length())) + gf.path.straight(lead_offset)
+                p.rotate(180)
+                miss = (p.points[0] - p.points[-1]) - (end - (row_x, top))
+                run, rise = run - miss[0], rise + miss[1]
+                if np.hypot(*miss) < 1e-6:
+                    break
+            return p, min(run, rise)
+
+        # As many folds as the leg's rise holds, each pair of columns stepping it up.
+        best = None
+        for columns in range(0, 2001, 2) if lead_meander else [0]:
+            p, room = solve(columns)
+            if room < 0:
+                break
+            best = p
+        if best is None:
+            raise ValueError(
+                f"meander_path: lead_end={tuple(lead_end)} leaves no room for the lead's turns"
+            )
+        return best.points - best.points[-1] + (row_x, top)
+
+    def placed(pad_x, row_x):
+        """The top lead from ``pad_x`` onto the row starting at ``(row_x, top)``, as points."""
+        best = None
+        for columns in range(0, 2001, 2) if lead_meander else [0]:
+            p, reach = lead(columns, 0)
+            if reach > row_x - pad_x:
+                break
+            best = columns
+        if best is None:
+            raise ValueError(
+                f"meander_path: no room to run a lead from x = {pad_x:g} to {row_x:g} um past "
+                "its turns"
+            )
+        p, reach = lead(best, 0)
+        p, _ = lead(best, row_x - pad_x - reach)
+        points = p.points - p.points[-1] + (row_x, top)
+        return points
+
+    # The end rows start end_pitch out at their lead end and glide in to the pitch by their center.
+    step_out = end_pitch - pitch
+    if step_out < 0:
+        raise ValueError(f"meander_path: end_pitch={end_pitch:g} um is under pitch={pitch:g} um")
+    top = (n_segments - 1) * pitch / 2 + step_out
+    row_x = length / 2 - (length - end_length)
+    if lead_end is not None and not n_segments % 2:
+        raise ValueError(
+            "meander_path: lead_end turns the bottom lead half round from the top, "
+            f"so n_segments must be odd, not {n_segments}"
+        )
+    head = hook(row_x) if lead_end is not None else placed(-lead_shift, row_x)
+    pieces = [gf.Path(head)]
+
+    end, angle = (row_x, top), 180.0
+    for i in range(n_segments):
+        row = end_length if i in (0, n_segments - 1) else length
+        down = 1 if i % 2 == 0 else -1  # a left turn heads down on a westward row
+        if step_out and n_segments > 1 and i == 0:
+            shapes = [glide(step_out, down, row / 2), gf.path.straight(row / 2)]
+        elif step_out and n_segments > 1 and i == n_segments - 1:
+            shapes = [gf.path.straight(row / 2), glide(step_out, down, row / 2)]
+        else:
+            shapes = [gf.path.straight(row)]
+        if i < n_segments - 1:
+            shapes.append(reversal(1 if i % 2 == 0 else -1, pitch))
+        for shape in shapes:
+            shape.rotate(angle)
+            shape.move((0, 0), tuple(end))
+            pieces.append(shape)
+            end, angle = tuple(shape.points[-1]), shape.end_angle
+
+    if n_segments % 2:
+        tail = -head[::-1]  # the head turned half round
+    else:
+        tail = placed(lead_shift, row_x)[::-1] * (1, -1)  # the head mirrored top to bottom
+    pieces.append(gf.Path(tail))
+    return pieces
