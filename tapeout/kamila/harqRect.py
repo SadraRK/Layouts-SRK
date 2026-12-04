@@ -5,12 +5,10 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
-
-gf.gpdk.PDK.activate()
+from layout.core import GDS, start_tapeout
 
 version = 1
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 shape = (70, 750)  # where we will cleave (boundaries at +/- 7500)
 
 

@@ -8,13 +8,13 @@ import gdsfactory as gf
 import numpy as np
 import tqdm
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.coupling.grating import grating, grating_loopback
 from layout.resonators.rings import ring_point
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 
@@ -82,8 +82,6 @@ def grating_tests(array_pitch, xshift=0):
 
     return c
 
-
-gf.gpdk.PDK.activate()
 
 fin = gf.Component("BASE")
 

@@ -5,10 +5,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 import itertools
 import re
 
-import gdsfactory as gf
 import matplotlib.pyplot as plt
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.asml import Reticle, Wafer
 
 # Steps the 2608_harq plate as a combination matrix, one site per cell of it:
@@ -20,9 +19,7 @@ from layout.core.asml import Reticle, Wafer
 # guide printed over it. The matrix is a plain rectangle centered on the wafer; its corners
 # reach past the edge clearance, which is accepted here. Run 2608_harq_duv.py first.
 
-gf.gpdk.PDK.activate()
-
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 
 # Site pitch, um. Narrower than the widest declared field, which place() reports.
 PITCH = (10000.0, 4000.0)

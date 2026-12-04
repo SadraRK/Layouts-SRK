@@ -8,7 +8,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
 from layout.core.markers import calipermarker_array
@@ -24,10 +24,8 @@ from layout.pdk import load_component
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 # data = [
 #     ("2511_inspired_poling_v7",     ((0, 8), (-1, 1)), (5e3, 14e3), (0, -500)),
@@ -195,14 +193,14 @@ def lc_electrodes(
         c.add_ref(
             gf.components.rectangle(
                 size=(length + 100, 20),
-                layer=Layers.metal_remove,
+                layer=Layers.metaletch,
                 centered=True,
             )
         )
         for s in [-1, 1]:
             via = gf.components.rectangle(
                 size=(40, 55 - 20),
-                layer=Layers.metal_remove,
+                layer=Layers.metaletch,
                 centered=True,
             )
             v = c.add_ref(via)

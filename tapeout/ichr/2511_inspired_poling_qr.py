@@ -7,11 +7,11 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.qrcodes import add_coordinate_qrcode
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 data = [

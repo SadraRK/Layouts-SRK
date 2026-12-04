@@ -379,7 +379,7 @@ def pnc_tests():
 
 
 # Main HARQ patterns
-if True:
+if __name__ == "__main__":
     devices = device_pairs(load_devices())
     pnc_pitch = [1, 5, 25]
 

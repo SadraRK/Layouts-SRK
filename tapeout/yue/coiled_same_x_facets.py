@@ -6,7 +6,7 @@ import gdsfactory as gf
 
 from layout.core.layers import Layers
 from layout.core.routing import bend_euler
-from layout.devices.coiled import coiled
+from layout.devices.coils import coiled
 
 
 @gf.cell
@@ -26,7 +26,7 @@ def coiled_same_x_facets(
 
     The coil count is the one whose arm length, solved exactly from
     ``spiral_length``, lands closest to *arm_length* (see
-    :func:`layout.devices.coiled.coiled`). Equal horizontal extensions followed
+    :func:`layout.devices.coils.coiled`). Equal horizontal extensions followed
     by opposite 90-degree Euler bends place the two vertical facet straights on
     the same x coordinate.
 

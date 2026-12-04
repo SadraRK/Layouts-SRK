@@ -8,7 +8,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.sweep import sweep
@@ -19,9 +19,7 @@ from layout.devices.interferometers import mzi
 from layout.pdk import load_component
 from layout.resonators.racetracks import racetrack
 
-name = __file__.split(os.sep)[-1].split(".")[0]
-
-gf.gpdk.PDK.activate()
+name = start_tapeout(__file__)
 
 # Allow duplicate names since we have a lot of repeated structures for testing
 gf.config.allow_duplicate_cell_names = True

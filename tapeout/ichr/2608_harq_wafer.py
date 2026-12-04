@@ -4,17 +4,14 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import math
 
-import gdsfactory as gf
 import matplotlib.pyplot as plt
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.asml import Reticle, Wafer
 
 # Steps the 2608_harq reticle over a wafer, one patch per site. Run 2608_harq_duv.py first.
 
-gf.gpdk.PDK.activate()
-
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 
 reticle = Reticle.from_gds(os.path.join(GDS, "2608_harq_duv.gds"))
 print(reticle)

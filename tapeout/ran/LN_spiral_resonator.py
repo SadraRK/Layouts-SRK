@@ -5,14 +5,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.routing import (
     connect,
 )
 from layout.resonators.spiral import spiral_ring
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
 
 
@@ -125,8 +125,6 @@ def offset_coupling_waveguide(
 
     return c
 
-
-gf.gpdk.PDK.activate()
 
 spirl = gf.Component("BASE")
 width_ring = 1.5

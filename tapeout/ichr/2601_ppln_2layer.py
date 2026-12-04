@@ -7,14 +7,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
 from layout.core.qrcodes import qrcode_array
 from layout.nonlinear.ppln import ppln_electrode_2layer
 
 version = 2
-name = __file__.split(os.sep)[-1].split(".")[0] + f".v{version}"
+name = start_tapeout(__file__) + f".v{version}"
 print(name)
 
 

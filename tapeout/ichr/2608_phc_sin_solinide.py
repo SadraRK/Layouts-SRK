@@ -17,7 +17,7 @@ sys.path.append(
 import gdsfactory as gf
 from cavitypipeline.cavity import Cavity  # , Cavity_Tidy
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.logos import get_harq
 from layout.core.text import text
 from layout.resonators.phc import (
@@ -97,7 +97,7 @@ def get_cavity_res_test(holes, width, gaps, name="cavity_test", layer=(1, 0)):
 
 if __name__ == "__main__":
     # Setup
-    name = __file__.split(os.sep)[-1].split(".")[0]
+    name = start_tapeout(__file__)
     print(name)
 
     fname = os.path.join(GDS, f"{name}.gds")

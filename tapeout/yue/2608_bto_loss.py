@@ -7,7 +7,7 @@ from functools import partial
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import calipermarker_array
 from layout.core.qrcodes import add_coordinate_qrcode
@@ -35,10 +35,8 @@ STRAIGHT_WG_WIDTHS = (1.0, 1.5, 2.0, 2.5, 3.0)
 STRAIGHT_WG_Y_PITCH = 50.0
 STRAIGHT_WG_CENTER_Y = -1550.0
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 
 @gf.cell

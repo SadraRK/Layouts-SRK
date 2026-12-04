@@ -5,7 +5,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 import gdsfactory as gf
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import marker_cross_array
 from layout.nonlinear.ppln import (
@@ -14,10 +14,8 @@ from layout.nonlinear.ppln import (
     ppln_electrode_metal,
 )
 
-gf.gpdk.PDK.activate()
-
 version = 1
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 shape = (0.6e4, 0.6e4)  # where we will cleave (boundaries at +/- 7500)
 
 
