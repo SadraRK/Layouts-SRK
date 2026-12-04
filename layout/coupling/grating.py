@@ -81,7 +81,7 @@ def grating_loopback(
     device_spec=None,
     reduce_etaloning: bool = True,
     separation=(-50, 50),
-    label: "str | None" = None,
+    label: str | None = None,
 ):
     """Grating-to-grating loopback test structure, optionally through ``device_spec``.
 
@@ -282,7 +282,7 @@ def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
 
 
 def render_focusing_grating(
-    params, bias_tooth=0, bias_gap=0, num_points=64, layer=None, width=None
+    params, bias_tooth=0, bias_gap=0, num_points=64, layer=None, width=None, adiabat=None
 ):
     """Focusing grating coupler built from a photonicspipeline element's stored parameters.
 
@@ -319,6 +319,10 @@ def render_focusing_grating(
         narrow end, in microns. The cone is re-solved from it, so the taper still opens to the
         fiber-matched half-width at the middle of the teeth; the teeth themselves are set
         by the fiber spot and do not move.
+    adiabat : float, optional
+        Overrides the element's stored ``adiabat``, the taper length from ``o1`` to the
+        fill, in microns. The point source moves with ``o1``, so every tooth is re-curved
+        and the cone opens at a new angle; the tooth widths are unchanged.
 
     Returns
     -------
@@ -328,6 +332,8 @@ def render_focusing_grating(
     pdk._ensure_active_pdk()
     if width is not None:
         params = {**params, "wg_width": float(width)}
+    if adiabat is not None:
+        params = {**params, "adiabat": float(adiabat)}
 
     c = gf.Component()
 
