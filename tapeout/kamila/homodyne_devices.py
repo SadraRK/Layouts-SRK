@@ -42,7 +42,7 @@ from layout.core import GDS
 from layout.core.layers import Layers
 from layout.core.routing import connect, route0
 from layout.core.text import text
-from layout.devices.coiled import coiled
+from layout.devices.coils import coiled
 from layout.pdk import _draw_ribbons, load_component, load_element
 
 gf.gpdk.PDK.activate()
