@@ -82,7 +82,8 @@ _REQUIRED = ("schema", "type", "wavelength", "description", "geometry")
 #: The process biases each element type may be loaded with: a grating's, or a ribbon device's.
 _KNOBS = {
     "gc": ("bias_tooth", "bias_gap", "width", "adiabat"),
-    **dict.fromkeys(("tf", "dc", "mux", "rot", "taper"), ("bias_width", "bias_spacing")),
+    **dict.fromkeys(("tf", "mux", "rot", "taper"), ("bias_width", "bias_spacing")),
+    "dc": ("bias_width", "bias_spacing", "crop"),
 }
 
 _GRATING_KEYS = {
@@ -437,7 +438,8 @@ def load_component(pdk_name, name, **kwargs):
         Element stem, without a suffix.
     **kwargs
         Process biases, in microns: ``bias_width``/``bias_spacing`` for a ribbon device (see
-        :func:`_draw_ribbons`), ``bias_tooth``/``bias_gap`` for a focusing grating (see
+        :func:`_draw_ribbons`), which a coupler also cuts by ``crop``; ``bias_tooth``/
+        ``bias_gap`` for a focusing grating (see
         :func:`layout.coupling.grating.render_focusing_grating`), which also takes ``width``,
         its waveguide width at ``o1``, and ``adiabat``, its taper length. Each distinct set
         gets its own cell; an option the
@@ -475,7 +477,7 @@ def load_component(pdk_name, name, **kwargs):
     return component
 
 
-def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
+def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0, crop=0.0):
     """Draw ribbon rows ``[x, y, w]`` as polygons with ports at the guide ends.
 
     Parameters
@@ -491,13 +493,17 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
         Added to every center-to-center pitch, in microns, holding the drawn width; the
         guides move apart by rank of west-end ``y``, each of a coupler's two by
         ``bias_spacing / 2``. A one-guide element raises on a non-zero value.
+    crop : float
+        Fraction of each end's S-bend cut away, from 0 to 1, measured in the guide's offset
+        from its row nearest the other guide: 0.5 cuts a symmetric S-bend at its inflection,
+        1 leaves the coupling region. A cut end is drawn square to the guide. Two guides only.
 
     Returns
     -------
     gf.Component
-        Each port at its row's biased center, ``w`` rounded to 2 nm plus ``bias_width`` wide,
-        facing west at a guide's first row and east at its last, with ``pathlength`` the
-        guide's polyline length.
+        Each port at its row's biased center, its square width rounded to 2 nm plus
+        ``bias_width`` wide, facing along the guide out of a guide's first and last row, with
+        ``pathlength`` the guide's polyline length.
     """
     if not abs(bias_width / _PORT_GRID - np.round(bias_width / _PORT_GRID)) <= 1e-6:
         raise ValueError(
@@ -510,7 +516,13 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
             f"bias_spacing={bias_spacing} needs two or more waveguides to separate; "
             f"{name!r} draws {n}."
         )
+    if crop and (n != 2 or not 0 < crop <= 1):
+        raise ValueError(f"crop={crop} needs two guides and 0 <= crop <= 1; {name!r} draws {n}.")
     rows = [np.asarray(ribbon["xyw"], dtype=float) for ribbon in ribbons]
+    if crop:
+        rows = [_crop_rows(xyw, partner, crop) for xyw, partner in zip(rows, rows[::-1])]
+        if min(len(xyw) for xyw in rows) < 2:
+            raise ValueError(f"crop={crop} leaves {name!r} no coupling section to draw.")
     ranks = np.argsort(np.argsort([xyw[0, 1] for xyw in rows], kind="stable"))
     component = gf.Component()
     for ribbon, (x, y, w), rank in zip(ribbons, (xyw.T for xyw in rows), ranks):
@@ -522,15 +534,21 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
             )
         y = y + (2 * rank - (n - 1)) * bias_spacing / 2
         layer = layers.layer(ribbon["layer"])
+        # Each end's tangent; a stored end runs along x, a cut one along the guide.
+        turns = np.arctan2(np.diff(y)[[0, -1]], np.diff(x)[[0, -1]]) if crop else np.zeros(2)
         upper, lower = np.column_stack((x, y + width / 2)), np.column_stack((x, y - width / 2))
+        for end, turn in zip((0, -1), turns):
+            square = width[end] / 2 * np.cos(turn) * np.array([-np.sin(turn), np.cos(turn)])
+            center = np.array((x[end], y[end]))
+            upper[end], lower[end] = center + square, center - square
         component.add_polygon(np.vstack((upper, lower[::-1])), layer=layer)
         pathlength = float(np.sum(np.hypot(np.diff(x), np.diff(y))))
-        for port, end, orientation in zip(ribbon["ports"], (0, -1), (180.0, 0.0)):
+        for port, end, turn, facing in zip(ribbon["ports"], (0, -1), turns, (180.0, 0.0)):
             component.add_port(
                 port,
                 center=(float(x[end]), float(y[end])),
-                width=round(w[end] / _PORT_GRID) * _PORT_GRID + bias_width,
-                orientation=orientation,
+                width=round(w[end] * np.cos(turn) / _PORT_GRID) * _PORT_GRID + bias_width,
+                orientation=facing + np.degrees(turn),
                 layer=layer,
                 port_type="optical",
             )
@@ -545,6 +563,27 @@ def _draw_ribbons(ribbons, name, bias_width=0.0, bias_spacing=0.0):
         bias_spacing,
     )
     return component
+
+
+def _crop_rows(xyw, partner, crop):
+    """Rows ``xyw`` cut at each end where ``crop`` of that end's S-bend offset is gone.
+
+    The offset is measured from the guide's row nearest ``partner``, and each cut row is
+    interpolated between the two rows around it.
+    """
+    offset = np.abs(xyw[:, 1] - xyw[np.argmin(np.abs(xyw[:, 1] - partner[:, 1])), 1])
+    within = [np.flatnonzero(offset <= (1 - crop) * offset[end] + 1e-12) for end in (0, -1)]
+    first, last = within[0][0], within[1][-1]
+    cuts = []
+    for keep, outer, end in ((first, first - 1, 0), (last, last + 1, -1)):
+        if outer < 0 or outer >= len(xyw):
+            cuts.append(xyw[keep])
+            continue
+        level = (1 - crop) * offset[end]
+        t = (offset[outer] - level) / (offset[outer] - offset[keep])
+        cuts.append(xyw[outer] + t * (xyw[keep] - xyw[outer]))
+    rows = np.vstack((cuts[0], xyw[first : last + 1], cuts[1]))
+    return rows[np.r_[True, np.hypot(*np.diff(rows[:, :2], axis=0).T) > 1e-9]]
 
 
 # Optional gf.Pdk assembly.
