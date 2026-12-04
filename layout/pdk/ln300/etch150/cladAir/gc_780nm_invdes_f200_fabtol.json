@@ -1,0 +1,209 @@
+{
+ "schema": "layout.pdk.element/2",
+ "type": "gc",
+ "wavelength": [0.78],
+ "technique": "invdes",
+ "min_feature": 0.2,
+ "qualifiers": ["fabtol"],
+ "description": "Inverse-designed TE grating coupler, 300 nm x-cut MgO:LN, 150 nm etch, 60 deg walls, air cladding, for a fiber tilted 6.0 deg in air over the waveguide (NA 0.2, waist 20 um above the chip). Exact FDTD (meep, 2D): 0.293 at res 60, 0.284 at res 90; worst fab corner 0.168 (wall65, 57% of nominal); 1 dB band 7 nm around 778 nm.",
+ "design": {
+  "fiber_angle": -6.0,
+  "fiber_medium": "air",
+  "NA": 0.2,
+  "gap": 20.0,
+  "cladding_thickness": 0.0,
+  "theta": 60.0,
+  "h": 0.3,
+  "e": 0.15,
+  "length": 17.0,
+  "n_teeth": 37
+ },
+ "performance": [
+  {
+   "at": {"polarization": "TE", "cladding": "Air", "resolution": 60},
+   "eff": 0.2926099144,
+   "up": 0.5201459383,
+   "down": 0.3759242934,
+   "transmit": 0.02491961659,
+   "reflect": 0.01498166096,
+   "up_angle": -5.11116321,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {"polarization": "TE", "cladding": "Air", "resolution": 90},
+   "eff": 0.2844350821,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {"polarization": "TE", "cladding": "Air", "resolution": 60, "stat": "worst"},
+   "eff": 0.1679955578,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.15,
+    "theta": 60.0,
+    "bias_tooth": -0.02,
+    "bias_gap": 0.02
+   },
+   "eff": 0.175835767,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.15,
+    "theta": 60.0,
+    "bias_tooth": 0.02,
+    "bias_gap": -0.02
+   },
+   "eff": 0.2426818288,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.16,
+    "theta": 60.0,
+    "bias_tooth": 0.0,
+    "bias_gap": -0.0
+   },
+   "eff": 0.2513107312,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.14,
+    "theta": 60.0,
+    "bias_tooth": 0.0,
+    "bias_gap": -0.0
+   },
+   "eff": 0.2975389494,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.15,
+    "theta": 65.0,
+    "bias_tooth": 0.0,
+    "bias_gap": -0.0
+   },
+   "eff": 0.1679955578,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "e": 0.15,
+    "theta": 55.0,
+    "bias_tooth": 0.0,
+    "bias_gap": -0.0
+   },
+   "eff": 0.1982718953,
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {
+    "polarization": "TE",
+    "cladding": "Air",
+    "resolution": 60,
+    "wavelength": [
+     0.788, 0.7869805951, 0.7859638243, 0.7849496774, 0.7839381443, 0.7829292149, 0.7819228792,
+     0.7809191271, 0.7799179487, 0.7789193342, 0.7779232737, 0.7769297573, 0.7759387755,
+     0.7749503185, 0.7739643766, 0.7729809403, 0.772
+    ]
+   },
+   "eff": [
+    0.1157721649, 0.1329039568, 0.1539545413, 0.1781741325, 0.2038931781, 0.2291247172,
+    0.2526236871, 0.2742176005, 0.2941341548, 0.3114203551, 0.3219506665, 0.3190385528, 0.298733537,
+    0.264758136, 0.2262957032, 0.1910221422, 0.1614507581
+   ],
+   "fiber_angle": -6.0
+  },
+  {
+   "at": {"polarization": "TE", "cladding": "Air", "resolution": 60},
+   "fiber_angle": [-8.0, -7.0, -6.0, -5.0, -4.0, -3.0],
+   "eff": [0.1563020712, 0.2298062323, 0.2926099144, 0.3231272207, 0.3071680931, 0.2465779316]
+  }
+ ],
+ "provenance": {
+  "source": "ln300_780_clad_robust/designs/Air_a-6.0_r40_a0.5_s0-30.json",
+  "model": "meep 2D, exact prisms",
+  "resolution": 60,
+  "version": "0.0.4",
+  "date": "2026-12-02"
+ },
+ "notes": [
+  "Fab corners one at a time with the design frozen: tooth top width +/-20 nm at fixed pitch, etch depth +/-10 nm, sidewall 60 +/-5 deg.",
+  "fiber_angle is the tilt in air; negative leans the fiber over the waveguide.",
+  "Designed with photonicspipeline optimize() on a cell of odd pixel count; every recorded efficiency is run(exact=True). Material dispersion is held at 780 nm across the spectrum.",
+  "Campaign: photonicspipeline-scratchpad/grating-coupler/ln300_780_clad_robust; report meta/photonicspipeline-scratchpad/261202_gc_ln300_780_clad.md."
+ ],
+ "geometry": {
+  "focusing_grating": {
+   "layer": "wg",
+   "wg_width": 0.4,
+   "neff_slab": 1.9880058070802242,
+   "focus_distance": 20.11016559127033,
+   "NA": 0.2,
+   "adiabat": 30.0,
+   "support_width": 0.3,
+   "support_inset": 0.0,
+   "follow_taper": true,
+   "teeth": [
+    [0.00000000, 0.38249840],
+    [0.20407754, 0.21393642],
+    [0.22518974, 0.24940709],
+    [0.20024772, 0.24598712],
+    [0.20000000, 0.24726586],
+    [0.20000000, 0.23798222],
+    [0.21326224, 0.26327420],
+    [0.20000000, 0.24760968],
+    [0.20000000, 0.24081394],
+    [0.21657035, 0.22910760],
+    [0.22784006, 0.23439247],
+    [0.24388537, 0.21395851],
+    [0.23219298, 0.22151407],
+    [0.23229123, 0.21455929],
+    [0.24259264, 0.20359460],
+    [0.26413191, 0.20000000],
+    [0.26323112, 0.20000000],
+    [0.24072154, 0.20139109],
+    [0.24043518, 0.20001772],
+    [0.23797518, 0.20000000],
+    [0.22767701, 0.20000000],
+    [0.21813947, 0.20003293],
+    [0.22264354, 0.20006515],
+    [0.23073748, 0.20225808],
+    [0.22638145, 0.20000000],
+    [0.22645160, 0.20000000],
+    [0.21704979, 0.20000000],
+    [0.20000000, 0.20000000],
+    [0.30024444, 0.33280823],
+    [0.21680810, 0.20950494],
+    [0.20000000, 0.20000000],
+    [0.20334472, 0.20000000],
+    [0.20000000, 0.20000000],
+    [0.20395602, 0.22270363],
+    [0.26301472, 0.26916521],
+    [0.24244345, 0.22471618],
+    [0.20412988, 0.20108891]
+   ]
+  }
+ }
+}
