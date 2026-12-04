@@ -271,7 +271,7 @@ def test_dc_grating(vertical=True):
         # ],
         "300/150/780nm": [
             "ln300/etch150/cladSiO2",
-            "gc_780nm_invdes_f200_bw100",
+            "gc_780nm_invdes_f200_w6000",
             "dc_780nm_magic_f292_TE",
         ],
     }

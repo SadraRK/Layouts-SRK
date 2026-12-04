@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from layout import pdk
+from layout.core import layers
 from tests.helpers import merged_region
 from tests.pdk.conftest import ribbons, write_element
 
@@ -234,3 +235,62 @@ def test_a_sampled_coupler_biases_as_directional_coupler_does(tmp_lib, subtests)
                 got, want = loaded.ports[name], reference.ports[name]
                 assert got.center == pytest.approx(want.center, abs=1e-3), name
                 assert got.orientation == want.orientation, name
+
+
+def _bent(depth=0.6, n=81):
+    """Two guides 1.4 um apart over |x| <= 2 um, each a cosine S-bend 0.6 um out by |x| = 10 um."""
+    x = np.linspace(-10, 10, n)
+    out = 0.7 + depth * (1 - np.cos(np.pi * np.clip((np.abs(x) - 2) / 8, 0, 1))) / 2
+    return [
+        {
+            "layer": "wg",
+            "ports": ["o1", "o4"],
+            "xyw": np.column_stack((x, -out, 0.4 + 0 * x)).tolist(),
+        },
+        {
+            "layer": "wg",
+            "ports": ["o2", "o3"],
+            "xyw": np.column_stack((x, out, 0.4 + 0 * x)).tolist(),
+        },
+    ]
+
+
+def test_crop_cuts_each_s_bend_where_that_much_offset_is_gone(subtests):
+    for crop, x_cut in ((0.5, 6.0), (1.0, 2.0), (0.25, 2 + 16 / 3)):
+        c = _draw(_bent(), crop=crop)
+        with subtests.test(crop=crop):
+            assert c.ports["o3"].center == pytest.approx((x_cut, 0.7 + 0.6 * (1 - crop)), abs=2e-3)
+            assert c.ports["o1"].center == pytest.approx(
+                (-x_cut, -0.7 - 0.6 * (1 - crop)), abs=2e-3
+            )
+
+
+def test_a_cropped_end_faces_along_its_guide_and_is_drawn_square_to_it():
+    import gdsfactory as gf
+
+    c = _draw(_bent(), crop=0.5)
+    slope = np.degrees(np.arctan(0.6 * np.pi / 16))  # the cosine S-bend's steepest point
+    assert c.ports["o3"].orientation == pytest.approx(slope, abs=0.2)
+    assert c.ports["o4"].orientation == pytest.approx(360 - slope, abs=0.2)
+    assert c.ports["o1"].orientation == pytest.approx(180 + slope, abs=0.2)
+    for name in ("o1", "o2", "o3", "o4"):
+        port = c.ports[name]
+        face = np.radians(port.orientation + 90)
+        ends = (
+            np.array(port.center) + np.outer((-0.5, 0.5), (np.cos(face), np.sin(face))) * port.width
+        )
+        region = merged_region(c, layers.layer("wg"))
+        for end in ends:
+            box = gf.kdb.DBox(*(end - 0.003), *(end + 0.003)).to_itype(gf.kcl.dbu)
+            assert not (region & gf.kdb.Region(box)).is_empty(), name
+
+
+def test_crop_zero_draws_the_stored_element_and_crop_needs_two_guides(subtests):
+    with subtests.test("crop=0 is the plain drawing"):
+        plain, zero = _draw(_bent()), _draw(_bent(), crop=0.0)
+        assert [(p.name, p.center, p.orientation) for p in plain.ports] == [
+            (p.name, p.center, p.orientation) for p in zero.ports
+        ]
+    for arms, crop in ((SINGLE, 0.5), (COUPLER, 1.5), (COUPLER, -0.1)):
+        with subtests.test(guides=len(arms), crop=crop), pytest.raises(ValueError, match="crop"):
+            _draw(arms, crop=crop)

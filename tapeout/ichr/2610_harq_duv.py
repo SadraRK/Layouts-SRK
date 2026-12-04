@@ -24,6 +24,7 @@ gf.gpdk.PDK.activate()
 # - 2608_loss.py
 # - 2610_harq_duv_pnc.py
 # - 2611_waveguide.py
+# - 2612_tiled.py
 # - 2608_phc_sin_250.py
 
 
@@ -131,19 +132,24 @@ if True:
     #     get_harq_gds(name="WG", layer=Layers.wg)
     # ).move((PAIR_BASE[0] + column*PAIR_PITCH[0]+2000, PAIR_BASE[1] + row*PAIR_PITCH[1]-2000))
 
-    # PnC patterns, two per row from the bottom, each declared 0.3 mm shorter than its file;
-    # every pattern on the plate abuts its neighbors, centered on a 100 um grid; the 100 um
-    # margins overlap, showing what each DUV stamp picks up from its neighbors.
+    # PnC patterns, two per row from the bottom, each declared 9.0 x 3.2 mm (its file less
+    # 1.0 x 0.3 mm); the bottom row is 8.3 mm wide and 200 um further out, opening the center
+    # to 5.3 mm beside it for the 1550 modulators. Every pattern on the plate abuts its
+    # neighbors, centered on a 100 um grid; the 100 um margins overlap, showing what each DUV
+    # stamp picks up from its neighbors.
     # Written by 2610_harq_duv_pnc.py: per row one tether, the 2 um pitch left and 20 um right.
     pnc = [f"P{pitch:02d}um{tether}" for tether in ("S", "SD", "L", "LD") for pitch in (2, 20)]
     pnc_rows = [1100, 4300, 7500, 10700]
     for i, key in enumerate(pnc):
         row, column = divmod(i, PAIR_COLUMNS)
+        bottom = row == 0
         fin.add_ref(
             get_harq_gds(
-                name=f"2610_harq_duv_PnC_{key}.gds", layer=Layers.wg_doubleetch, shrink=(1000, 300)
+                name=f"2610_harq_duv_PnC_{key}.gds",
+                layer=Layers.wg_doubleetch,
+                shrink=(1700 if bottom else 1000, 300),
             )
-        ).move((PAIR_BASE[0] + column * PAIR_PITCH[0], pnc_rows[row]))
+        ).move(((2 * column - 1) * (PAIR_PITCH[0] / 2 + 200 * bottom), pnc_rows[row]))
 
 # PnC tests
 if real:
@@ -177,19 +183,44 @@ for i in range(len(loss_devices)):
         metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])
     ).move(loss_devices[i][0])
 
-# Reserved in the center region between the PnC columns: six 2 x 1 mm modulator slivers
-# above the trees, and the rest of the region for PhC.
-for i in range(6):
-    row, column = divmod(i, 2)
-    sliver = metadata((2e3, 1e3), f"modulator_{i + 1}")
-    fin.add_ref(sliver).move((2e3 * column - 1e3, 1e3 * row))
-fin.add_ref(metadata((4.2e3, 3.8e3), "PhC")).move((0, 4.4e3))
+# Homodyne devices in place of the PhC, recentered from their corner origin.
+if real:
+    homo_chip = load_tapeout("261204_homo_ret")
+    # More compact: the middle row of devices 50 um up, the bottom row 200 um up.
+    for inst in list(next(homo_chip.kdb_cell.each_inst()).cell.each_inst()):
+        box = inst.dbbox()
+        if box.height() < 3e3:  # every device row, not the 4 mm outline
+            dy = 200 if box.center().y < 1e3 else 50 if box.center().y < 2.5e3 else 0
+            inst.transform(gf.kdb.DTrans(0.0, float(dy)))
+    homo = gf.Component("homo_ret_centered")
+    homo.add_ref(homo_chip).center = (0, 0)
+else:
+    homo = (4e3, 4e3)
+fin.add_ref(metadata(homo, "261204_homo_ret", layer=[Layers.wg, Layers.label])).move((0, 4.4e3))
 
-# Eight 3 x 1 mm modulator slivers, four high in the space either side of the fill row.
-for i in range(8):
-    side, row = divmod(i, 4)
-    sliver = metadata((3e3, 1e3), f"modulator_{i + 7}")
-    fin.add_ref(sliver).move(((2 * side - 1) * 9.5e3, -13e3 + 1e3 * row))
+# Tiled modulators, a waveguide image and a metal1 image each, cut from one centered copy:
+# the 780 nm AM and PM mirrored beside the top of the fill row, the 1550 nm ones stacked in
+# the center under the homodyne devices. Image size, the top image's center, and whether the
+# waveguide image is the top one.
+modulators = {
+    "780_am": ((3e3, 1e3), (-9.5e3, -10e3), True),
+    "780_pm": ((3e3, 1e3), (9.5e3, -10e3), True),
+    "1550_am": ((5.2e3, 700), (0, 2.1e3), True),
+    "1550_pm": ((5.2e3, 700), (0, 700), False),
+}
+for variant, (size, (x, y), waveguide_on_top) in modulators.items():
+    slot = gf.Component(f"2612_tiled_{variant}_slot")
+    if real:
+        slot.add_ref(load_tapeout(f"2612_tiled_{variant}")).center = (0, 0)
+    slot.add_ref(gf.components.rectangle(size=size, centered=True, layer=Layers.outline))
+    images = ([Layers.wg, Layers.label], [Layers.metal1])
+    for k, layers in enumerate(images if waveguide_on_top else images[::-1]):
+        # The 1550 nm metal1 images are declared 200 um narrower each side.
+        shrink = (400 if variant.startswith("1550") and layers[0] == Layers.metal1 else 0, 0)
+        patch = metadata(
+            slot, f"2612_tiled_{variant}_{layers[0].name}", layer=layers, shrink=shrink
+        )
+        fin.add_ref(patch).move((x, y - k * size[1]))
 
 # Nested grating-coupled waveguides and ring tests in the 1 mm gap above the trees.
 waveguides = load_tapeout("2611_waveguide") if real else (22e3, 1e3)

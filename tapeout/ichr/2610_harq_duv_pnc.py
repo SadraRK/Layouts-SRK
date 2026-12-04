@@ -20,7 +20,7 @@ from layout.core.layers import Layers
 from layout.core.text import text
 from layout.superconducting.resonators import resonator_coupled
 
-# PnC-shielded resonator pairs for 2610_harq_duv_phc.py, one per tether design and pitch of
+# PnC-shielded resonator pairs for 2610_harq_duv.py, one per tether design and pitch of
 # the straight runs, built as 2608_harq_duv_sc.py builds its PnC patterns, and the strip of
 # straight shield tests beside them.
 sc = importlib.import_module("2608_harq_duv_sc")
