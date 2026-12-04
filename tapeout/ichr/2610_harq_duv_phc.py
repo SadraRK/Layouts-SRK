@@ -181,7 +181,14 @@ for i in range(6):
     row, column = divmod(i, 2)
     sliver = metadata((2e3, 1e3), f"modulator_{i + 1}")
     fin.add_ref(sliver).move((2e3 * column - 1e3, 1e3 * row))
-fin.add_ref(metadata((4.2e3, 3.8e3), "PhC")).move((0, 4.4e3))
+
+# Homodyne devices in place of the PhC, recentered from their corner origin.
+if real:
+    homo = gf.Component("homo_ret_centered")
+    homo.add_ref(load_tapeout("261204_homo_ret")).center = (0, 0)
+else:
+    homo = (4e3, 4e3)
+fin.add_ref(metadata(homo, "261204_homo_ret", layer=[Layers.wg, Layers.label])).move((0, 4.4e3))
 
 # Eight 3 x 1 mm modulator slivers, four high in the space either side of the fill row.
 for i in range(8):

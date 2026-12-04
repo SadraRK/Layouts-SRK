@@ -22,7 +22,7 @@ ANGLE = np.arctan(HEIGHT / (PITCH * np.sqrt(2))) + np.pi / 4
 
 
 @gf.cell
-def tile(device_spec, angle=ANGLE, pitch=(PITCH, PITCH), copies=(10, 10)):
+def tile(device_spec, angle=ANGLE, pitch=(PITCH, PITCH), copies=(8, 8)):
     """Unturned copies of a device on a ``pitch`` grid turned by ``angle`` about the origin.
 
     Parameters
@@ -58,7 +58,7 @@ def pm(
     metal_space_nowaveguide=1,
     routing_space=200,
     taper_length=50,
-    grating_angle=np.pi/2-ANGLE - 15*np.pi/180,
+    grating_angle=np.pi/2-ANGLE - 5*np.pi/180,
     output_angle=4*ANGLE,
 ):
     """Phase modulator: a guide out along one electrode gap and back along another.
@@ -93,9 +93,12 @@ def pm(
         grating_spec,
         adiabat=10,
     )
+    PITCH = 200
+    pitch = PITCH / 2
+
     east = c.add_ref_off_grid(grating_spec()).rotate(np.degrees(grating_angle) + 45 - 180)
     west = c.add_ref_off_grid(grating_spec()).rotate(np.degrees(grating_angle) - 45 - 180)
-    west.move((-np.sqrt(2) * 100, 0)).rotate(output_angle, center=(0, 0))
+    west.move((-np.sqrt(2) * pitch, 0)).rotate(output_angle, center=(0, 0))
     # west.move((-np.sqrt(2) * 100, 0)).rotate(output_angle)
     for side, ref in (("east", east), ("west", west)):
         origin = ref.dcplx_trans.disp
@@ -128,10 +131,76 @@ def pm(
     lower, upper = guides
     R = 15
     bend = partial(bend_euler, p=0.2)
-    route = partial(connect, method="ata", bend=bend, radius=R, add_to_component=c)
-    route(west.ports["o1"], lower.ports["o1"])
-    route(east.ports["o1"], upper.ports["o1"])
 
+    w = west.ports["o1"]
+    e = east.ports["o1"]
+
+    w = w.bend_east(add_to_component=c, bend=bend, radius=R)
+    e = e.bend_east(add_to_component=c, bend=bend, radius=R)
+    RR = np.sqrt(2) * pitch
+    # ee = w.copy(center=(
+    #     RR * np.cos(ANGLE) + w.center[0], 
+    #     RR * np.sin(ANGLE) + w.center[1], 
+    # ))
+
+    base = west.dcplx_trans.disp
+
+    ee = w.copy(center=(
+        w.center[0]-2*base.x, 
+        w.center[1]-2*base.y, 
+    ))
+
+    ee = w.copy(center=(
+        -base.x, 
+        -base.y, 
+    ))
+
+    # ee.extend(10, add_to_component=c)
+
+    ee = w.copy(center=(
+        base.x, 
+        base.y, 
+    ))
+
+    # ee.extend(10, add_to_component=c)
+
+    p = 4
+
+    l1 = lower.ports["o1"]
+    u1 = upper.ports["o1"]
+
+    p1 = l1.copy(center=(
+        l1.center[0]-100, l1.center[1]-3
+    ))
+
+    p2 = p1.copy(center=(
+        p1.center[0]-175, p1.center[1]
+    ))
+
+    p3 = e.copy(center=(
+        e.center[0], e.center[1]+p
+    ))
+
+    p4 = p1.copy(center=(
+        p1.center[0]+5, p1.center[1]+p
+    ))
+
+    route = partial(connect, method="circular", bend=bend, radius=R, add_to_component=c)
+    # route(west.ports["o1"], lower.ports["o1"])
+    route(e, p1)
+    route(p1.flipped(), lower.ports["o1"])
+
+    route(w, p2)
+    p2 = p2.flipped().extend(25, add_to_component=c)
+    # route(p2.flipped(), p3.flipped())
+    route(p2, p3.flipped())
+    route(p3, p4)
+    route(p4.flipped(), u1)
+    # p2 = p2.extend(50, add_to_component=c)
+    # route(p2, ee)
+
+
+    route = partial(connect, method="ata", bend=bend, radius=R, add_to_component=c)
 
 
     # Far-end bulb: each guide bends out to R off the gaps' midline, a half circle joins them.
