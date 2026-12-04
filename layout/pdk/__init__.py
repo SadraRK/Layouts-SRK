@@ -81,7 +81,7 @@ _REQUIRED = ("schema", "type", "wavelength", "description", "geometry")
 
 #: The process biases each element type may be loaded with: a grating's, or a ribbon device's.
 _KNOBS = {
-    "gc": ("bias_tooth", "bias_gap"),
+    "gc": ("bias_tooth", "bias_gap", "width", "adiabat"),
     **dict.fromkeys(("tf", "dc", "mux", "rot", "taper"), ("bias_width", "bias_spacing")),
 }
 
@@ -438,9 +438,11 @@ def load_component(pdk_name, name, **kwargs):
     **kwargs
         Process biases, in microns: ``bias_width``/``bias_spacing`` for a ribbon device (see
         :func:`_draw_ribbons`), ``bias_tooth``/``bias_gap`` for a focusing grating (see
-        :func:`layout.coupling.grating.render_focusing_grating`). Each distinct set gets its
-        own cell; an option the element's geometry does not take is an error, whatever its
-        value, and a zero one names the unbiased cell.
+        :func:`layout.coupling.grating.render_focusing_grating`), which also takes ``width``,
+        its waveguide width at ``o1``, and ``adiabat``, its taper length. Each distinct set
+        gets its own cell; an option the
+        element's geometry does not take is an error, whatever its value, and a zero one
+        names the unbiased cell.
 
     Returns
     -------

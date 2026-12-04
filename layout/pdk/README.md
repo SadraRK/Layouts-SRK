@@ -63,8 +63,16 @@ from photonicspipeline.misc.files import pdk_technology, save_pdk_technology
 
 tech = pdk_technology("ln", 0.6, cladding="SiO2", etch=0.3)  # 'ln600/etch300/cladSiO2'
 save_pdk_technology(f"{LIBRARY}/{tech}", stack, wavelengths)  # LIBRARY is layout/layout/pdk
-device.pdk_element(f"{LIBRARY}/{tech}", "One paragraph.", kind="dc", technique="magic",
-                   min_feature=0.547, design={...}, performance=[...], provenance={...})
+device.pdk_element(
+    f"{LIBRARY}/{tech}",
+    "One paragraph.",
+    kind="dc",
+    technique="magic",
+    min_feature=0.547,
+    design={...},
+    performance=[...],
+    provenance={...},
+)
 grating.pdk_element(f"{LIBRARY}/{tech}", "One paragraph.", a=0.8, technique="invdes")
 ```
 
