@@ -9,7 +9,7 @@ import numpy as np
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import bend_circular, connect
 from layout.coupling.tapered import (
@@ -57,7 +57,7 @@ fin.add_ref(
 
 # Alignment marks in case there needs to be an MLA write or something
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(chip_shape[0] - 1000, chip_shape[1] - 1000),
         arm_length=50,
         layer1=Layers.wg,
@@ -65,7 +65,7 @@ fin.add_ref(
     )
 )
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(chip_shape[0] - 4000, chip_shape[1] - 1000),
         arm_length=80,
         layer1=Layers.wg,
@@ -85,7 +85,7 @@ tapers = {
 couplers = {
     key: partial(
         tapered_fiber_coupler,
-        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=spec),
+        taper_spec=partial(tapered_fiber_3d, taper_spec=spec),
         label=key,
     )
     for key, spec in tapers.items()
@@ -324,7 +324,7 @@ fin2.add_ref(gf.components.rectangle(size=chip_shape, centered=True, layer=(0, 0
 
 # Alignment marks in case there needs to be an MLA write or something
 fin2.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(chip_shape[0] - 500, chip_shape[1] - 600),
         arm_length=50,
         layer1=Layers.wg,

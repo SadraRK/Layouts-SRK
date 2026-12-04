@@ -10,7 +10,7 @@ import numpy as np
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.sweep import sweep
 from layout.coupling.testing import connect_grating_couplers
@@ -44,7 +44,7 @@ for polarity in ["pos", "neg"]:
 
     # Alignment marks in case there needs to be an MLA write or something
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(chip_shape[0] - 400, chip_shape[1] - 400),
             arm_length=100,
             layer1=Layers.wg,

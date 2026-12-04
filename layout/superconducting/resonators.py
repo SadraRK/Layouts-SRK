@@ -19,7 +19,7 @@ from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_harq
 from layout.core.routing import connect
 from layout.core.text import text
-from layout.electrooptics.rf import coplanar_pads
+from layout.electrooptics.rf import _coplanar_dims, coplanar_pads
 from layout.superconducting.microwave import feed_crosssection, get_wire_crosssection
 
 
@@ -103,13 +103,13 @@ def stub(
     )
 
     # Feedline signal
-    feedline_signal_width = cross_section.width
+    feedline_signal_width, feedline_ground_gap, feedline_ground_width = _coplanar_dims(
+        cross_section
+    )
     e1.rotated(180).extend(feedline_length, add_to_component=c)
 
     # Feedline ground
-    feedline_ground_width = cross_section.sections[1].width
-    feedline_ground_offset = cross_section.sections[1].offset - feedline_ground_width / 2
-    feedline_ground_gap = feedline_ground_offset - cross_section.sections[0].width / 2
+    feedline_ground_offset = feedline_signal_width / 2 + feedline_ground_gap
     e1.rotated(180).copy(width=feedline_ground_width).translated(
         (-feedline_ground_offset - feedline_ground_width / 2, 0)
     ).extend(feedline_length, add_to_component=c)

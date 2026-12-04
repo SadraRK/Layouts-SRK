@@ -2,11 +2,17 @@
 Tests for layout.devices.couplers.
 """
 
+import importlib
+import inspect
+import pkgutil
+import re
+
 import gdsfactory as gf
 import numpy as np
 import pytest
 from kfactory import kdb
 
+import layout
 from layout import pdk
 from layout.core.layers import Layers
 from layout.core.ports import Port
@@ -23,12 +29,19 @@ from layout.devices.couplers import (
 from tests.helpers import (
     assert_has_ports,
     assert_orientations,
+    assert_ports_clockwise,
     assert_valid_component,
     drawn_length,
     drawn_region,
     merged_region,
     overlap_area,
 )
+
+#: Factories that number their ports otherwise, and why.
+NOT_CLOCKWISE = {
+    "devices.couplers.crossing_bent": "crossing's numbers turned 45 degrees, to swap in for it",
+    "devices.couplers.crossing_tapered": "alias of crossing_bent",
+}
 
 
 def _bend_arc(orientation, towards):
@@ -55,12 +68,12 @@ class TestCouplers:
             base_length = 50
             c = crossing(base_length=base_length)
             half = base_length / 2
-            expected = {"o1": (half, 0), "o2": (0, half), "o3": (-half, 0), "o4": (0, -half)}
+            expected = {"o1": (-half, 0), "o2": (0, half), "o3": (half, 0), "o4": (0, -half)}
             for name, (ex, ey) in expected.items():
                 np.testing.assert_allclose(np.array(c.ports[name].center), [ex, ey], atol=1e-3)
 
         with subtests.test("port orientations cardinal"):
-            assert_orientations(crossing(), {"o1": 0, "o2": 90, "o3": 180, "o4": 270})
+            assert_orientations(crossing(), {"o1": 180, "o2": 90, "o3": 0, "o4": 270})
 
         with subtests.test("base_length scales port positions"):
             x_small = abs(np.array(crossing(base_length=30).ports["o1"].center)[0])
@@ -229,6 +242,39 @@ class TestCouplers:
 
         with subtests.test("crossing_tapered is a legacy alias"):
             assert crossing_tapered is crossing_bent
+
+    def test_every_factory_numbers_its_ports_clockwise(self, subtests):
+        """Each ``@gf.cell`` that builds from its defaults runs ``o1``, ``o2``, ... clockwise."""
+        checked = set()
+        for sub in pkgutil.iter_modules(layout.__path__, "layout."):
+            if sub.name in ("layout.core", "layout.pdk"):
+                continue
+            names = [sub.name]
+            if sub.ispkg:
+                package = importlib.import_module(sub.name)
+                names = [m.name for m in pkgutil.walk_packages(package.__path__, sub.name + ".")]
+            for module_name in names:
+                for name, factory in list(vars(importlib.import_module(module_name)).items()):
+                    key = f"{module_name.removeprefix('layout.')}.{name}"
+                    if (
+                        name.startswith("_")
+                        or not getattr(factory, "is_gf_cell", False)
+                        or factory.__module__ != module_name
+                        or key in NOT_CLOCKWISE
+                        or any(
+                            p.default is p.empty
+                            for p in inspect.signature(factory).parameters.values()
+                        )
+                    ):
+                        continue
+                    c = factory()
+                    if any(re.fullmatch(r"o\d+", p.name) for p in c.ports):
+                        checked.add(key)
+                        with subtests.test(factory=key):
+                            assert_ports_clockwise(c)
+
+        with subtests.test("the walk reached the 2x2s and the composites"):
+            assert {"devices.couplers.directional_coupler", "resonators.opos.opo"} <= checked
 
     def test_pathlengths(self, subtests):
         with subtests.test("crossing ports report the through-waveguide span"):

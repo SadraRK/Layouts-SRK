@@ -92,15 +92,22 @@ class TestQrcodes:
                 n = round(c.dbbox().width() / 5)
                 assert _decode(c, layer, 5) == data.replace("??", f"{n:02d}")
 
-        with subtests.test("an unknown layer draws hatch"):
+        with subtests.test("an unknown layer draws square"):
             unknown = qrcode(data="qr_unknown_abc", scale=5, layer=(99, 0))
-            hatch = qrcode(data="qr_unknown_abc", scale=5, layer=(99, 0), pixel_type="hatch")
+            square = qrcode(data="qr_unknown_abc", scale=5, layer=(99, 0), pixel_type="square")
             assert not merged_region(unknown, (99, 0)).is_empty()
-            assert (merged_region(unknown, (99, 0)) ^ merged_region(hatch, (99, 0))).is_empty()
+            assert (merged_region(unknown, (99, 0)) ^ merged_region(square, (99, 0))).is_empty()
 
-        with subtests.test("component name contains data"):
-            data = "qr_name_check_abc"
-            assert data in qrcode(data=data, scale=2, layer=Layers.wg).name
+        with subtests.test("the name carries the serial"):
+            data = get_coordinate_qrcode_data(scale=2, pattern_name="name_check")
+            serial = re.search(r"n=(\d+)", data).group(1)
+            name = qrcode(data=data, scale=2, layer=Layers.wg).name
+            assert re.fullmatch(rf"qrcode_{serial}(\$\d+)?", name), name
+
+        with subtests.test("a repeated call draws a cell of its own"):
+            first = qrcode(data="qr_repeat_abc", scale=2, layer=Layers.wg)
+            second = qrcode(data="qr_repeat_abc", scale=2, layer=Layers.wg)
+            assert first.name != second.name
 
         with subtests.test("has label"):
             assert _label_count(qrcode(data="qr_label_abc", scale=2, layer=Layers.wg)) > 0
@@ -169,13 +176,16 @@ class TestQrcodes:
             scale=5,
         )
         lattice = qrcode_array(**kw)
-        with subtests.test("placements sit on the pitch lattice centered on the offset"):
+        with subtests.test("placements fill the offset lattice but for its bottom-right corner"):
             assert placements(lattice) == sorted(
-                (1000 + dx, -200 + dy) for dx in (-500, 0, 500) for dy in (-200, 200)
+                (1000 + dx, -200 + dy)
+                for dx in (-500, 0, 500)
+                for dy in (-200, 200)
+                if (dx, dy) != (500, -200)
             )
 
         with subtests.test("the serials within one array are distinct"):
-            assert len(serials(lattice)) == 6 and len(set(serials(lattice))) == 6
+            assert len(serials(lattice)) == 5 and len(set(serials(lattice))) == 5
 
         with subtests.test("a repeated call draws the same lattice with fresh serials"):
             again = qrcode_array(**kw)
@@ -200,7 +210,10 @@ class TestQrcodes:
                 avoid_layers=[Layers.wg],
             )
             assert placements(c) == sorted(
-                (4000 + dx, 1500 + dy) for dx in (-1000, 0, 1000) for dy in (-500, 500)
+                (4000 + dx, 1500 + dy)
+                for dx in (-1000, 0, 1000)
+                for dy in (-500, 500)
+                if (dx, dy) != (1000, -500)
             )
 
         with subtests.test("avoid_layers blocks only its own layers"):
@@ -218,7 +231,7 @@ class TestQrcodes:
                 )
                 for avoid in (Layers.metal1, Layers.wg)
             }
-            assert kept == {"metal1": 6, "wg": 9}
+            assert kept == {"metal1": 5, "wg": 8}
 
         with subtests.test("none shape and none component raises"):
             with pytest.raises(ValueError):
@@ -239,4 +252,4 @@ class TestQrcodes:
             c_free = qrcode_array(
                 array_shape=(3, 3), array_pitch=(500, 500), scale=5, pattern_name="overlap_free"
             )
-            assert len(c_blocked.insts) == 0 and len(c_free.insts) == 9
+            assert len(c_blocked.insts) == 0 and len(c_free.insts) == 8

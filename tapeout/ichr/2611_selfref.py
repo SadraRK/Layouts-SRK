@@ -9,7 +9,7 @@ import tqdm
 from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_alp
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import connect
 from layout.core.text import text
@@ -30,7 +30,7 @@ y = 0
 
 # Dice
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         (30e3, 16e3),
         layer1=Layers.wg,
         layer2=None,
@@ -40,7 +40,7 @@ fin.add_ref(
 
 # Align
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         (30e3 - 5e3, 15e3),
         layer1=Layers.wg,
         layer2=None,
@@ -61,7 +61,7 @@ YY = YY - YY.mean()
 
 L = 25e3
 
-O = np.arange(6.)
+O = np.arange(6.0)
 O -= np.mean(O)
 O *= 0.05
 
@@ -70,7 +70,7 @@ for i, s in enumerate([-1, 1]):
         if True:
             dev = ppln_electrode(
                 period=None,
-                range_x=(-L/2, L/2),
+                range_x=(-L / 2, L / 2),
                 name=f"gvm_{i}_{j}",
                 label_text=dict(
                     name=name,
@@ -84,7 +84,7 @@ for i, s in enumerate([-1, 1]):
             dev = gf.components.rectangle(size=(L, 100), centered=True, layer=(0, 0))
             # x += 5e3
 
-        fin.add_ref(dev).move((0, (YY[0] - 600 + (j)*300) * s))
+        fin.add_ref(dev).move((0, (YY[0] - 600 + (j) * 300) * s))
 
 
 for i, y in enumerate(YY[3:-3]):
@@ -100,16 +100,15 @@ for i, y in enumerate(YY[3:-3]):
     # selfref
     L = 4e3
 
-    XX = np.arange(6.)
+    XX = np.arange(6.0)
     XX -= XX.mean()
-    XX *= (L + 100)
+    XX *= L + 100
 
     for j, x in enumerate(XX):
-
         if True:
             dev = ppln_electrode(
                 period=chirped,
-                range_x=(-L/2, L/2),
+                range_x=(-L / 2, L / 2),
                 name=f"selfref_{i}_{j}",
                 label_text=dict(
                     name=name,
@@ -126,22 +125,20 @@ for i, y in enumerate(YY[3:-3]):
 
         fin.add_ref(dev).move((x, y))
 
-
     # Resonator
     L = 3.5e3
-    
-    XX = np.arange(6.)
+
+    XX = np.arange(6.0)
     XX -= XX.mean()
-    XX *= (L + 600)
+    XX *= L + 600
 
     lambdas = [1520, 1550, 1580]
 
     for j, x in enumerate(XX):
-
         if True:
             dev = ppln_electrode(
                 period=None,
-                range_x=(-L/2, L/2),
+                range_x=(-L / 2, L / 2),
                 name=f"resonator_{i}_{j}",
                 label_text=dict(
                     name=name,
@@ -149,20 +146,20 @@ for i, y in enumerate(YY[3:-3]):
                     cladding="Air",
                     etch=0.4,
                     # period=chirped,
-                    lambda1=lambdas[j//2],
+                    lambda1=lambdas[j // 2],
                 ),
             )
         else:
             dev = gf.components.rectangle(size=(L, 100), centered=True, layer=(0, 0))
             # x += 5e3
 
-        fin.add_ref(dev).move((x+500, y+200-15+5*j))
+        fin.add_ref(dev).move((x + 500, y + 200 - 15 + 5 * j))
 
     L = 25e3
 
     dev = ppln_electrode(
         period=None,
-        range_x=(-L/2, L/2),
+        range_x=(-L / 2, L / 2),
         name=f"chi2_chi3_{i}",
         label_text=dict(
             name=name,
@@ -172,18 +169,7 @@ for i, y in enumerate(YY[3:-3]):
             lambda1=1490,
         ),
     )
-    fin.add_ref(dev).move((0, y+400))
-    
-
-
-
-
-
-
-
-
-
-
+    fin.add_ref(dev).move((0, y + 400))
 
 
 BIAS = [0, 0.05, 0.1]
@@ -597,14 +583,14 @@ for j, (i, y0) in tqdm.tqdm(
 # Poling
 if False:
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (30e3, 20e3),
             layer1=Layers.poleelectrode,
             layer2=Layers.polewindow,
         )
     )
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (10e3, 20e3),
             layer1=Layers.poleelectrode,
             layer2=Layers.polewindow,

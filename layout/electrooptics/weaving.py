@@ -94,15 +94,17 @@ def q_switch(
     pl_inside.append(dc2_inside.pathlength - dc2.ports["ul"].pathlength)
     pl_outside.append(dc2_outside.pathlength - dc2.ports["ll"].pathlength)
 
-    mod_inside = pm1.ports["ur"].copy(width=dc2_inside.width, layer=layer)
-    mod_outside = pm1.ports["lr"].copy(width=dc2_outside.width, layer=layer)
+    # The electrode's corner ports are markers; the guides drawn at them end in optical ports.
+    guide = dict(layer=layer, port_type="optical")
+    mod_inside = pm1.ports["ur"].copy(width=dc2_inside.width, **guide)
+    mod_outside = pm1.ports["lr"].copy(width=dc2_outside.width, **guide)
 
     pl_inside.append(connect_intersection(c, mod_inside, dc2_inside))
     pl_outside.append(connect_intersection(c, mod_outside, dc2_outside))
 
     # Modulator loopback side
-    loop_inside = pm1.ports["ul"].copy(width=dc2_outside.width, layer=layer)
-    loop_outside = pm1.ports["ll"].copy(width=dc2_outside.width, layer=layer)
+    loop_inside = pm1.ports["ul"].copy(width=dc2_outside.width, **guide)
+    loop_outside = pm1.ports["ll"].copy(width=dc2_outside.width, **guide)
 
     pl_outside.append(
         connect_intersection(c, loop_outside.flipped(), mod_outside.flipped(), routing_width=2)
@@ -202,8 +204,9 @@ def am_bent_qswitch_test(
     Returns
     -------
     gf.Component
-        ``o3`` is the input, on the AM's upper coupler; ``o1`` sits on its lower one --
-        the recycling loop by default -- and ``o2`` is the switched output.
+        All three face east, numbered top to bottom: ``o1`` is the input, on the AM's upper
+        coupler; ``o2`` sits on its lower one -- the recycling loop by default -- and ``o3``
+        is the switched output.
     """
     c = gf.Component()
 
@@ -229,9 +232,9 @@ def am_bent_qswitch_test(
         qswitch.ports["o2"].bend_towards(45, add_to_component=c).bend_towards(0, add_to_component=c)
     )
 
-    c.add_port("o3", port=am.ports["o4"])
-    c.add_port("o1", port=am.ports["o2"])
-    c.add_port("o2", port=pc3)
+    c.add_port("o1", port=am.ports["o4"])
+    c.add_port("o2", port=am.ports["o2"])
+    c.add_port("o3", port=pc3)
 
     return c
 
@@ -258,7 +261,8 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     Returns
     -------
     gf.Component
-        Entered at ``o1`` and left at ``o2``, with ``bypass`` marking the loop.
+        Entered at ``o2`` and left at ``o1``, with the ``placement`` port ``bypass`` marking
+        the loop.
     """
     c = gf.Component()
 
@@ -303,11 +307,11 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
 
     # DC 1 (lower) and connections
     dc1 = c.add_ref(coupler_spec())
-    # o4 at the coupler's own width, so a coupler_spec of another width still connects.
-    p = PM.ports["o4"].copy(width=dc1.ports["ul"].width)
+    # o3 at the coupler's own width, so a coupler_spec of another width still connects.
+    p = PM.ports["o3"].copy(width=dc1.ports["ul"].width)
     dc1.connect(dc1.ports["ul"], p)
 
-    c.add_port("o1", port=dc1.ports["ll"])
+    c.add_port("o2", port=dc1.ports["ll"])
 
     p_short = dc1.ports["lr"].bend_north(add_to_component=c)
     pl.append(p_short.pathlength - dc1.ports["lr"].pathlength)
@@ -420,13 +424,15 @@ def pm_pm_trap(coupler_spec=directional_coupler, **kwargs):
     # DC 2 output side
     p_inside = dc2.ports["ur"].extend(40, add_to_component=c).bend_south(add_to_component=c)
     pl.append(p_inside.pathlength - dc2.ports["ur"].pathlength)
-    pl.append(connect_intersection(c, p_inside, PM.ports["o2"], routing_width=2))
+    pl.append(connect_intersection(c, p_inside, PM.ports["o1"], routing_width=2))
 
     p_outside = dc2.ports["lr"]
 
-    c.add_port("o2", port=p_outside)
+    c.add_port("o1", port=p_outside)
     # A dry-run chain draws nothing, so reset the pathlength it accumulated.
-    c.add_port("bypass", port=p_outside.extend(50).bend_south().copy(pathlength=0))
+    c.add_port(
+        "bypass", port=p_outside.extend(50).bend_south().copy(pathlength=0, port_type="placement")
+    )
 
     logger.debug("pm_pm_trap pl={} sum={}", pl, np.sum(pl))
 

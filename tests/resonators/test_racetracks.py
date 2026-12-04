@@ -81,10 +81,10 @@ class TestRacetracks:
             for name in ("l", "r", "u", "d", "center_up", "gap_center"):
                 assert c.ports[name].pathlength == 0
 
-        with subtests.test("bbox helpers are placement ports; base and the bus ends are optical"):
+        with subtests.test("the bus ends are optical; base and the bbox helpers are placement"):
             c = coupler_pulley(width=1, radius=30, angle=20)
             assert {p.name: p.port_type for p in c.ports} == {
-                "base": "optical",
+                "base": "placement",
                 "l": "optical",
                 "r": "optical",
                 "u": "placement",
@@ -99,16 +99,21 @@ class TestRacetracks:
             assert isinstance(c, gf.Component) and not isinstance(c, tuple)
             assert len(c.get_polygons()) > 0 and len(c.ports) > 0
 
+        with subtests.test("a bare ring draws on the waveguide layer"):
+            c = racetrack_ring(**_V_KW)
+            assert not merged_region(c, Layers.wg).is_empty()
+            assert merged_region(c, Layers.ring).is_empty()
+
         flat = dict(_V_KW, arm_width=_V_KW["bend_width"])
         w = flat["bend_width"]
         with subtests.test("info['length'] is the loop drawn on the mask"):
             c = racetrack_ring(**flat)
-            assert c.info["length"] == pytest.approx(_loop_length(c, Layers.ring, w), abs=0.05)
+            assert c.info["length"] == pytest.approx(_loop_length(c, Layers.wg, w), abs=0.05)
 
         with subtests.test("each arm grows one for one with arm_length"):
             short = racetrack_ring(**dict(flat, arm_length=50))
             long = racetrack_ring(**dict(flat, arm_length=200))
-            assert _loop_length(long, Layers.ring, w) - _loop_length(short, Layers.ring, w) == (
+            assert _loop_length(long, Layers.wg, w) - _loop_length(short, Layers.wg, w) == (
                 pytest.approx(2 * 150, abs=0.05)
             )
 

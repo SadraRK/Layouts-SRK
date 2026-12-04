@@ -9,9 +9,9 @@ bond pads, and :func:`coplanar` assembles the two.
 **Port naming.** ``rf1``/``rf2`` are the electrical ports and terminate the coplanar
 trace, which runs the full ``length``, so they report it as their pathlength.
 ``wg1``..``wg4`` and their ``ll``/``ul``/``lr``/``ur`` duplicates only mark where optical
-waveguides pass down the middle of each signal-ground gap -- nothing is drawn at them and
-they stay at pathlength 0. :func:`get_electrode_length` reads that span back off a built
-electrode.
+waveguides pass down the middle of each signal-ground gap -- nothing is drawn at them, so
+they are typed ``placement`` and stay at pathlength 0. :func:`get_electrode_length` reads
+that span back off a built electrode.
 """
 
 from functools import partial
@@ -119,6 +119,27 @@ def get_rf_crosssection(
 rf_default = get_rf_crosssection()
 
 
+def _coplanar_dims(cross_section):
+    """Signal width, signal-to-ground gap and ground width of a coplanar cross-section.
+
+    All three in microns; the gap is snapped to the grid.
+
+    Raises
+    ------
+    ValueError
+        If the cross-section has no ground section beside its signal.
+    """
+    xs = gf.get_cross_section(cross_section)
+    if len(xs.sections) < 2:
+        raise ValueError(
+            f"cross-section {xs.name!r} has no ground beside its signal, so it is not coplanar "
+            "(see get_rf_crosssection)"
+        )
+    width, ground = xs.sections[0].width, xs.sections[1].width
+    gap = gf.snap.snap_to_grid(xs.sections[1].offset - width / 2 - ground / 2)
+    return width, gap, ground
+
+
 @gf.cell
 def coplanar_waveguide(
     length,
@@ -156,10 +177,8 @@ def coplanar_waveguide(
     p = gf.path.straight(length=length)
     c.add_ref(gf.path.extrude(p, cross_section=cross_section)).move((-length / 2, 0))
 
-    width = cross_section.sections[0].width
+    width, gap, _ = _coplanar_dims(cross_section)
     layer = cross_section.sections[0].layer
-    ground_width = cross_section.sections[1].width
-    gap = gf.snap.snap_to_grid(cross_section.sections[1].offset - width / 2 - ground_width / 2)
     offset = width / 2 + gap / 2
 
     if segment_spec is not None:
@@ -189,6 +208,7 @@ def coplanar_waveguide(
                 width=waveguide_width,
                 orientation=(1 - (x + 1) // 2) * 180,
                 layer=Layers.wg,
+                port_type="placement",
             )
 
     for x, y, label in [
@@ -203,6 +223,7 @@ def coplanar_waveguide(
             width=waveguide_width,
             orientation=(1 - (x + 1) // 2) * 180,
             layer=Layers.wg,
+            port_type="placement",
         )
 
     return c
@@ -250,9 +271,7 @@ def coplanar_pads(
     c = gf.Component()
 
     layer = cross_section.sections[0].layer
-    signal_width = cross_section.sections[0].width
-    ground_width = cross_section.sections[1].width
-    signal_gap = cross_section.sections[1].offset - ground_width / 2 - signal_width / 2
+    signal_width, signal_gap, ground_width = _coplanar_dims(cross_section)
 
     # Pads
     if "round" in style:

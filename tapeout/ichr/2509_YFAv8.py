@@ -11,7 +11,7 @@ import gdsfactory as gf
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
-from layout.core.markers import marker_ebl
+from layout.core.markers import marker_dicing
 from layout.core.qrcodes import add_coordinate_qrcode
 from layout.core.routing import (
     bend_east,
@@ -95,12 +95,11 @@ def YFAv8(version="qswitch", multi=False):
         layer=Layers.wg,
     )
 
-    straight = partial(gf.components.straight, length=ec_length, cross_section=ec_cs)
     ec_bottom = c.add_ref(
-        gf.components.straight_array(n=6, spacing=ec_gap, straight=straight)
+        gf.components.straight_array(n=6, spacing=ec_gap, length=ec_length, cross_section=ec_cs)
     ).connect("o2", ec_bottom0)
     ec_top = c.add_ref(
-        gf.components.straight_array(n=3, spacing=ec_gap, straight=straight)
+        gf.components.straight_array(n=3, spacing=ec_gap, length=ec_length, cross_section=ec_cs)
     ).connect("o2", ec_top0)
 
     pm_coplanar_spec = partial(
@@ -130,7 +129,7 @@ def YFAv8(version="qswitch", multi=False):
                 am_length=am_length,
                 pad_pitch=pad_pitch,
             )
-        ).mirror_x(x0=0)
+        ).mirror_x(x=0)
     # elif version == "q-switch":
     #     timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
 
@@ -156,7 +155,7 @@ def YFAv8(version="qswitch", multi=False):
         p_out = extend(p_out, distance=200, add_to_component=c)
         p_out = bend_east(p_out, add_to_component=c)
 
-        p_out_target = bend_north(timelens.ports["o1"], add_to_component=c)
+        p_out_target = bend_north(timelens.ports["o2"], add_to_component=c)
         route0(c, p_out, p_out_target, taper_length=200, routing_width=routing_width)
 
         # am1 = c.add_ref(
@@ -166,7 +165,7 @@ def YFAv8(version="qswitch", multi=False):
         # ).move(((pm_length-am_length)/2, 1.5*pad_pitch))
 
     if version == "trap":
-        p_out_target = bend_north(timelens.ports["o1"], add_to_component=c)
+        p_out_target = bend_north(timelens.ports["o2"], add_to_component=c)
         p_out_target = extend(p_out_target, distance=200, add_to_component=c)
         p_out_target = bend_west(p_out_target, add_to_component=c)
         route0(
@@ -245,7 +244,7 @@ def YFAv8(version="qswitch", multi=False):
             layer=p_in.layer,
         )
         route0(c, p_in, p_in_target)
-        route0(c, p_in_target.copy().rotate(180), p_lr, routing_width=routing_width)
+        route0(c, p_in_target.flipped(), p_lr, routing_width=routing_width)
 
         p_bypass_target = gf.Port(
             name="qsw_in_target",
@@ -259,7 +258,7 @@ def YFAv8(version="qswitch", multi=False):
     # Handle dispersive element
     bragg_x = 0
     if version == "recycling":
-        bragg_x = timelens.ports["o2"].center[0] - 200
+        bragg_x = timelens.ports["o1"].center[0] - 200
         bragg_mir = False
     else:
         # bragg_x = timelens.ports["o2"].center[0]+200
@@ -275,11 +274,11 @@ def YFAv8(version="qswitch", multi=False):
     )
 
     if bragg_mir:
-        bragg.mirror_x(x0=0)
-    dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
-    bragg.move("o1", (bragg_x, -1.5 * pad_pitch - abs(dbragg) / 2))
+        bragg.mirror_x(x=0)
+    dbragg = bragg.ports["ul"].center[1] - bragg.ports["ll"].center[1]
+    bragg.move(bragg.ports["ll"].center, (bragg_x, -1.5 * pad_pitch - abs(dbragg) / 2))
     route0(
-        c, bragg.ports["o2"], timelens.ports["o2"], taper_length=200, routing_width=routing_width
+        c, bragg.ports["ul"], timelens.ports["o1"], taper_length=200, routing_width=routing_width
     )
 
     # route0(c, bragg.ports["o1"], c1.ports["wg2"])
@@ -304,9 +303,9 @@ def YFAv8(version="qswitch", multi=False):
             center=(shift_x - size[0] / 2 - 200, shift_y - 2.5 * pad_pitch),
             orientation=180,
             width=1.6,
-            layer=(10, 0),
+            layer=Layers.wg,
         )
-        route0(c, bragg.ports["o1"], p.copy().rotate(180), taper_length=200)
+        route0(c, bragg.ports["ll"], p.flipped(), taper_length=200)
     else:
         resonator = c.add_ref(racetrack())
         resonator_target = gf.Port(
@@ -316,8 +315,8 @@ def YFAv8(version="qswitch", multi=False):
             layer=Layers.wg,
             width=0.8,
         )
-        resonator.move("out1", resonator_target)
-        route0(c, bragg.ports["o1"], resonator.ports["in1"], taper_length=200)
+        resonator.move(resonator.ports["o2"].center, resonator_target.center)
+        route0(c, bragg.ports["ll"], resonator.ports["o1"], taper_length=200)
 
     # supercontinuum = c.add_ref(
     #     gf.components.spiral_racetrack(
@@ -337,20 +336,20 @@ def YFAv8(version="qswitch", multi=False):
     route0(
         c,
         extend(ec_bottom.ports["o5"], taper_length, sm_width, add_to_component=c),
-        bragg.ports["o4" if bragg_mir else "o3"],
+        bragg.ports["lr" if bragg_mir else "ur"],
         taper_length=taper_length,
     )
     route0(
         c,
         extend(ec_bottom.ports["o4"], taper_length, sm_width, add_to_component=c),
-        bragg.ports["o3" if bragg_mir else "o4"],
+        bragg.ports["ur" if bragg_mir else "lr"],
         taper_length=taper_length,
     )
 
     if bragg_mir:
         route0(c, ec_bottom.ports["o6"], p, taper_length=200)
     else:
-        p = resonator.ports["out1"]
+        p = resonator.ports["o2"]
         p = extend(p, distance=200, add_to_component=c)
         p = bend_east(p, add_to_component=c)
         route0(c, p, ec_bottom.ports["o3"], taper_length=200)
@@ -360,10 +359,10 @@ def YFAv8(version="qswitch", multi=False):
         route0(
             c,
             extend(ec_bottom.ports["o6"], taper_length, sm_width, add_to_component=c),
-            timelens.ports["o3"],
+            timelens.ports["o6"],
             taper_length=taper_length,
         )
-        route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
+        route0(c, ec_top.ports["o2"], timelens.ports["o4"], taper_length=taper_length)
         route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)
 
     if version != "recycling":
@@ -417,8 +416,8 @@ def YFAv8(version="qswitch", multi=False):
                 layer=Layers.wg,
             )
 
-            route0(c, port_in, port_mid.copy().rotate(180))
-            route0(c, port_mid, port_out.copy().rotate(180))
+            route0(c, port_in, port_mid.flipped())
+            route0(c, port_mid, port_out.flipped())
 
             taper_length = 200
 
@@ -426,7 +425,7 @@ def YFAv8(version="qswitch", multi=False):
                 route0(
                     c,
                     extend(ec_top.ports[f"o{3}"], taper_length, sm_width, add_to_component=c),
-                    port_in.copy().rotate(180),
+                    port_in.flipped(),
                 )
                 route0(c, ec_bottom.ports[f"o{2}"], port_out)
             else:
@@ -434,18 +433,18 @@ def YFAv8(version="qswitch", multi=False):
                     route0(
                         c,
                         port_out,
-                        bend_north(test_pulsed.ports["o3"], add_to_component=c),
+                        bend_north(test_pulsed.ports["o1"], add_to_component=c),
                         taper_length=taper_length,
                     )
 
                     route0(
                         c,
                         extend(ec_bottom.ports["o1"], taper_length, sm_width, add_to_component=c),
-                        test_pulsed.ports["o2"],
+                        test_pulsed.ports["o3"],
                         taper_length=taper_length,
                     )
 
-                    port_out = test_pulsed.ports["o1"]
+                    port_out = test_pulsed.ports["o2"]
 
                 route0(
                     c,
@@ -460,14 +459,14 @@ def YFAv8(version="qswitch", multi=False):
                     route0(
                         c,
                         extend(ec_top.ports["o3"], taper_length, sm_width, add_to_component=c),
-                        port_in.copy().rotate(180),
+                        port_in.flipped(),
                         taper_length=taper_length,
                     )
                 if i == 0 and version == "trap":
                     route0(
                         c,
                         extend(ec_top.ports["o2"], taper_length, sm_width, add_to_component=c),
-                        port_in.copy().rotate(180),
+                        port_in.flipped(),
                         taper_length=taper_length,
                     )
 
@@ -525,8 +524,8 @@ def grating_tests():
     return c
 
 
-def qrcode_array(subname="default", shift=(0, 0)):
-    c = gf.Component(name="qr_" + subname)
+def qrcode_array(pattern_name="default", array_offset=(0, 0)):
+    c = gf.Component(name="qr_" + pattern_name)
 
     dx = 5e3
     dy = pad_pitch * 2
@@ -537,8 +536,8 @@ def qrcode_array(subname="default", shift=(0, 0)):
         for y in np.arange(-1, 2, 2):
             add_coordinate_qrcode(
                 c,
-                (x * dx + shift[0], y * dy + shift[1]),
-                pattern_name=subname,
+                (x * dx + array_offset[0], y * dy + array_offset[1]),
+                pattern_name=pattern_name,
                 layer=Layers.label,
             )
 
@@ -546,7 +545,7 @@ def qrcode_array(subname="default", shift=(0, 0)):
 
 
 # fin.add_ref(
-#     marker_ebl()
+#     marker_dicing()
 # )
 chips = [
     fin.add_ref(YFAv8(version="trap", multi=True)),
@@ -569,7 +568,7 @@ for i, chip in enumerate(chips):
 
     chip.move(chip_shift)
 
-    fin.add_ref(marker_ebl(chip_shape=(chip_shape[0], chip_shape[1] + yshift))).move(
+    fin.add_ref(marker_dicing(chip_shape=(chip_shape[0], chip_shape[1] + yshift))).move(
         np.array(chip_shift) + (0, yshift / 2)
     )
 
@@ -585,4 +584,4 @@ for i, chip in enumerate(chips):
     # break
 
 fin.show()
-fin.write_gds(os.path.join(GDS, name + ".gds"), precision=1e-10)
+fin.write_gds(os.path.join(GDS, name + ".gds"))

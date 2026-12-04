@@ -2,8 +2,8 @@
 Bragg gratings and related structures.
 
 :func:`dispersive_element` takes its grating and coupler as ``bragg_spec``/``coupler_spec``
-callables (customize with ``functools.partial``) and follows the 2x2 numbering and
-pathlength contract defined in :mod:`layout.devices.couplers`, without the corner aliases.
+callables (customize with ``functools.partial``) and follows the pathlength contract defined
+in :mod:`layout.devices.couplers`; its corner aliases name the coupler corner each port leaves.
 """
 
 from functools import partial
@@ -180,9 +180,8 @@ def dispersive_element(
 ):
     """Directional coupler with a Bragg grating on each of its east arms.
 
-    Keeps the coupler's 2x2 numbering, with ``o3``/``o4`` moved past their Bragg. Every
-    port reports its whole waveguide: its own arm, its partner's across the coupler, and
-    one full Bragg.
+    Every port reports its whole waveguide: its own arm, its partner's across the coupler,
+    and one full Bragg.
 
     Parameters
     ----------
@@ -198,7 +197,10 @@ def dispersive_element(
     Returns
     -------
     gf.Component
-        Ports ``o1``-``o4`` in the coupler's 2x2 numbering.
+        Ports ``o1``-``o4`` clockwise from the lower left for the route drawn, and the
+        aliases ``ll``/``ul``/``ur``/``lr`` naming the coupler corner each one leaves, with
+        ``ur``/``lr`` moved past their Bragg. ``ll`` is ``o1`` except where ``"updown"`` or
+        ``"testing"`` turns it south, which makes it ``o4``.
     """
     c = gf.Component()
 
@@ -248,13 +250,14 @@ def dispersive_element(
         bragg_length,
     )
 
-    c.add_ports(
-        [
-            p1.copy(pathlength=lower),
-            p2.copy(pathlength=upper),
-            p3.copy(pathlength=upper),
-            p4.copy(pathlength=lower),
-        ]
-    )
+    corners = {
+        "ll": p1.copy(pathlength=lower),
+        "ul": p2.copy(pathlength=upper),
+        "ur": p3.copy(pathlength=upper),
+        "lr": p4.copy(pathlength=lower),
+    }
+    order = ["ul", "ur", "lr", "ll"] if outcoupling in ("updown", "testing") else list(corners)
+    c.add_ports([corners[k].copy(name=f"o{i + 1}") for i, k in enumerate(order)])
+    c.add_ports([p.copy(name=k) for k, p in corners.items()])
 
     return c

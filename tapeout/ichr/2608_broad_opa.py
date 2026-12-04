@@ -9,7 +9,7 @@ import numpy as np
 
 from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.ports import Port
 from layout.core.routing import connect
 from layout.core.text import text
@@ -34,7 +34,7 @@ fin.add_ref(gf.components.rectangle(size=(20e3, 20e3), centered=True, layer=(0, 
 fin.add_ref(gf.components.rectangle(size=(30e3, 30e3), centered=True, layer=(0, 0)))
 
 # fin.add_ref(
-#     calipermarker_array(
+#     marker_caliper_array(
 #         (20e3, 20e3),
 #         layer1=Layers.poleelectrode,
 #         layer2=Layers.polewindow,
@@ -43,7 +43,7 @@ fin.add_ref(gf.components.rectangle(size=(30e3, 30e3), centered=True, layer=(0, 
 
 # Global
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         (24e3, 28e3),
         layer1=Layers.wg,
         layer2=None,
@@ -57,7 +57,7 @@ for y, h in zip([-8e3, 2.5e3], [4e3, 13e3]):
 
     # Dice
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (20e3, h + 1e3),
             layer1=Layers.wg,
             layer2=None,
@@ -67,7 +67,7 @@ for y, h in zip([-8e3, 2.5e3], [4e3, 13e3]):
 
     # Align
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (20e3 - 4e3, h - 1e3),
             layer1=Layers.wg,
             layer2=None,
@@ -246,7 +246,7 @@ tapers = {
 couplers = {
     key: partial(
         tapered_fiber_coupler,
-        tapered_fiber_spec=partial(
+        taper_spec=partial(
             partial(tapered_fiber_3d, overshoot=(-15, 3), extra=True),
             taper_spec=spec,
         ),

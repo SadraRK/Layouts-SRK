@@ -89,19 +89,20 @@ class TestWeaving:
         c = am_bent_qswitch_test()
         am = _folded_am()
 
-        with subtests.test("o3/o1 are the AM's o4/o2 reflected about x=0 and moved east"):
-            for name, source in [("o3", "o4"), ("o1", "o2")]:
+        with subtests.test("o1/o2 are the AM's o4/o2 reflected about x=0 and moved east"):
+            for name, source in [("o1", "o4"), ("o2", "o2")]:
                 x, y = am.ports[source].center
                 assert tuple(c.ports[name].center) == pytest.approx(
                     (am_bent_length / 2 - x, y), abs=1e-3
                 )
 
         with subtests.test("both face east, so the mirror was applied"):
-            for name in ("o1", "o3"):
+            for name in ("o1", "o2"):
                 assert (c.ports[name].orientation + 90) % 360 < 180
 
-        with subtests.test("o3 sits on the upper coupler and o1 on the lower one"):
-            assert c.ports["o3"].center[1] > c.ports["o1"].center[1]
+        with subtests.test("the ports run o1 to o3 top to bottom"):
+            ys = [c.ports[name].center[1] for name in ("o1", "o2", "o3")]
+            assert ys == sorted(ys, reverse=True)
 
         with subtests.test("the electrode and its pads center on am_bent_length/2"):
             box = drawn_region(c, Layers.metal1).bbox()
@@ -110,22 +111,22 @@ class TestWeaving:
         for pad_pitch in (1.35e3, 2.0e3):
             with subtests.test(f"the Q-switch hangs one pad_pitch={pad_pitch:g} below"):
                 c = am_bent_qswitch_test(pad_pitch=pad_pitch)
-                # A dry run of the output chain: where o2 lands, drawing nothing.
+                # A dry run of the output chain: where o3 lands, drawing nothing.
                 end = (
                     q_switch(length=q_switch_length_full)
                     .ports["o2"]
                     .bend_towards(45)
                     .bend_towards(0)
                 )
-                assert tuple(c.ports["o2"].center) == pytest.approx(
+                assert tuple(c.ports["o3"].center) == pytest.approx(
                     (end.center[0] + q_switch_length_full / 2, end.center[1] - pad_pitch), abs=1e-3
                 )
 
         with subtests.test("the AM's ports stay put while the Q-switch drops"):
             near = am_bent_qswitch_test(pad_pitch=1.35e3)
             far = am_bent_qswitch_test(pad_pitch=2.0e3)
-            assert tuple(near.ports["o3"].center) == pytest.approx(tuple(far.ports["o3"].center))
-            assert near.ports["o2"].center[1] - far.ports["o2"].center[1] == pytest.approx(650)
+            assert tuple(near.ports["o1"].center) == pytest.approx(tuple(far.ports["o1"].center))
+            assert near.ports["o3"].center[1] - far.ports["o3"].center[1] == pytest.approx(650)
 
     def test_pm_pm_trap(self, subtests):
         c = pm_pm_trap()
@@ -159,8 +160,8 @@ class TestWeaving:
 
         with subtests.test("the input coupler sits at the electrode's west end"):
             for trap, length in [(cs, short), (cl, long)]:
-                assert trap.ports["o1"].center[0] == pytest.approx(-length / 2, abs=100)
-            assert cs.ports["o1"].center[0] - cl.ports["o1"].center[0] == pytest.approx(shift)
+                assert trap.ports["o2"].center[0] == pytest.approx(-length / 2, abs=100)
+            assert cs.ports["o2"].center[0] - cl.ports["o2"].center[0] == pytest.approx(shift)
 
         with subtests.test("the heater pads follow the west end"):
             wests = [drawn_region(trap, Layers.metal1).bbox().left / DBU for trap in (cs, cl)]
@@ -191,17 +192,20 @@ class TestWeaving:
         with subtests.test("the ports the docstring promises"):
             assert_has_ports(cs, "o1", "o2", "bypass")
 
-        with subtests.test("bypass turns south from o2"):
+        with subtests.test("bypass turns south from o1"):
             assert cs.ports["bypass"].orientation % 360 == pytest.approx(270)
-            assert cs.ports["o2"].orientation % 360 == pytest.approx(180)
+            assert cs.ports["o1"].orientation % 360 == pytest.approx(180)
 
         with subtests.test("bypass lands where a dry run of the chain says it does"):
-            end = cs.ports["o2"].extend(50).bend_south()
+            end = cs.ports["o1"].extend(50).bend_south()
             assert tuple(cs.ports["bypass"].center) == pytest.approx(tuple(end.center), abs=1e-3)
 
         with subtests.test("its pathlength is reset, unlike the output it branches from"):
-            assert cs.ports["o2"].pathlength > 0
+            assert cs.ports["o1"].pathlength > 0
             assert cs.ports["bypass"].pathlength == 0
+
+        with subtests.test("bypass marks a place, so it is not an optical port"):
+            assert cs.ports["bypass"].port_type == "placement"
 
         with subtests.test("an electrode without a span is refused"):
             with pytest.raises(ValueError, match="carries no pathlength"):
@@ -213,13 +217,13 @@ class TestWeaving:
                     coupler_spec=directional_coupler_straight,
                 )
 
-        # Whatever the electrode's waveguide_width, the guide drawn at o4 is the coupler's.
+        # Whatever the electrode's waveguide_width, the guide drawn at o3 is the coupler's.
         coupler_width = float(directional_coupler().ports["ul"].width)
         for width in (0.8, 2.0):
             with subtests.test(f"at waveguide_width={width} the guide meets the coupler flat"):
                 spec = partial(coplanar, waveguide_width=width)
                 trap = pm_pm_trap(coplanar_spec=spec)
-                mouth = pm_pm(coplanar_spec=spec).ports["o4"].center
+                mouth = pm_pm(coplanar_spec=spec).ports["o3"].center
                 region = drawn_region(trap, Layers.wg).merged()
                 drawn = []
                 for dx in (-100.5, -60.0, -20.0, -0.5):

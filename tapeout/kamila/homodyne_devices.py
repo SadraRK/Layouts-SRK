@@ -139,18 +139,60 @@ def absorber(width=WG_WIDTH, length=100, tip_width=0.1, layer=Layers.wg):
 #: in microns: beam width; (lattice, hole) of the mirrors, of the defect center, and the
 #: lattice of the left linear taper (its holes 0.1, the right taper's 0.01); hole counts.
 CAVITY_CLASSES = {
-    "3": dict(width=0.7, mirror=(0.6, 0.35), defect=(0.54, 0.35), taper=0.498,
-              n_mirrors_left=1, n_mirrors_right=40, n_tapered=40),
-    "4": dict(width=0.7, mirror=(0.6, 0.35), defect=(0.54, 0.35), taper=0.498,
-              n_mirrors_left=1, n_mirrors_right=50, n_tapered=30),
-    "5": dict(width=0.6, mirror=(0.6, 0.3), defect=(0.55, 0.3), taper=0.52,
-              n_mirrors_left=5, n_mirrors_right=50, n_tapered=25),
-    "6": dict(width=0.6, mirror=(0.57, 0.2), defect=(0.52, 0.2), taper=0.525,
-              n_mirrors_left=10, n_mirrors_right=40, n_tapered=40),
-    "8": dict(width=1.0, mirror=(0.5, 0.25), defect=(0.47, 0.25), taper=0.48,
-              n_mirrors_left=10, n_mirrors_right=60, n_tapered=20),
-    "9": dict(width=0.75, mirror=(0.55, 0.25), defect=(0.52, 0.3), taper=0.48,
-              n_mirrors_left=10, n_mirrors_right=50, n_tapered=30),
+    "3": dict(
+        width=0.7,
+        mirror=(0.6, 0.35),
+        defect=(0.54, 0.35),
+        taper=0.498,
+        n_mirrors_left=1,
+        n_mirrors_right=40,
+        n_tapered=40,
+    ),
+    "4": dict(
+        width=0.7,
+        mirror=(0.6, 0.35),
+        defect=(0.54, 0.35),
+        taper=0.498,
+        n_mirrors_left=1,
+        n_mirrors_right=50,
+        n_tapered=30,
+    ),
+    "5": dict(
+        width=0.6,
+        mirror=(0.6, 0.3),
+        defect=(0.55, 0.3),
+        taper=0.52,
+        n_mirrors_left=5,
+        n_mirrors_right=50,
+        n_tapered=25,
+    ),
+    "6": dict(
+        width=0.6,
+        mirror=(0.57, 0.2),
+        defect=(0.52, 0.2),
+        taper=0.525,
+        n_mirrors_left=10,
+        n_mirrors_right=40,
+        n_tapered=40,
+    ),
+    "8": dict(
+        width=1.0,
+        mirror=(0.5, 0.25),
+        defect=(0.47, 0.25),
+        taper=0.48,
+        n_mirrors_left=10,
+        n_mirrors_right=60,
+        n_tapered=20,
+    ),
+    "9": dict(
+        width=0.75,
+        mirror=(0.55, 0.25),
+        defect=(0.52, 0.3),
+        taper=0.48,
+        n_mirrors_left=10,
+        n_mirrors_right=50,
+        n_tapered=30,
+    ),
 }
 CAVITY_WAVELENGTH = 1.324  # um, the design wavelength (for reference; not used in the geometry)
 PERIOD_STEP = 0.01  # fractional change of every lattice constant per period step
@@ -194,23 +236,37 @@ def _smooth_step(mirror, center, index, n_tapered):
     """Hermite smooth-step from ``center`` (index 0) to ``mirror`` (half the taper away)."""
     x = index / (n_tapered // 2)
     blend = 2 * x**3 - 3 * x**2 + 1
-    return np.asarray(mirror, dtype=float) - (
-        np.asarray(mirror, dtype=float) - np.asarray(center, dtype=float)
-    ) * blend
+    return (
+        np.asarray(mirror, dtype=float)
+        - (np.asarray(mirror, dtype=float) - np.asarray(center, dtype=float)) * blend
+    )
 
 
 def _taper_half(n_tapered, mirror_lattice, center_lattice, mirror_holes, center_holes):
     """One half of the defect taper: lattices, hole-center positions and holes, center outward."""
     indices = np.arange(1, n_tapered // 2 + 1)
-    lattices = np.array([_smooth_step(mirror_lattice, center_lattice, i, n_tapered) for i in indices])
+    lattices = np.array(
+        [_smooth_step(mirror_lattice, center_lattice, i, n_tapered) for i in indices]
+    )
     holes = np.atleast_2d(
         np.array([_smooth_step(mirror_holes, center_holes, i, n_tapered) for i in indices])
     )
     return lattices, np.cumsum(lattices) - lattices / 2, holes
 
 
-def _beam_layout(n_left, n_right, n_tapered, n_lt_left, n_lt_right, mirror_left, mirror_right,
-                 center, lt_left, lt_right, central_cavity=0.0):
+def _beam_layout(
+    n_left,
+    n_right,
+    n_tapered,
+    n_lt_left,
+    n_lt_right,
+    mirror_left,
+    mirror_right,
+    center,
+    lt_left,
+    lt_right,
+    central_cavity=0.0,
+):
     """Every hole's center, lattice constant and (hx, hy), left to right.
 
     Each of ``mirror_left``, ``mirror_right``, ``center``, ``lt_left`` and ``lt_right`` is
@@ -266,7 +322,9 @@ def _beam_layout(n_left, n_right, n_tapered, n_lt_left, n_lt_right, mirror_left,
             return np.array([]), np.array([]), np.empty((0, par.shape[1]))
         t = np.linspace(0, 1, n)
         t_lat = mirror_lat + t * (float(target[0]) - mirror_lat)
-        t_par = np.array([mirror_par + ti * (np.asarray(target[1], dtype=float) - mirror_par) for ti in t])
+        t_par = np.array(
+            [mirror_par + ti * (np.asarray(target[1], dtype=float) - mirror_par) for ti in t]
+        )
         t_pos = np.zeros(n)
         t_pos[0] = edge_pos + step * (edge_lat + t_lat[0]) / 2
         for i in range(1, n):
@@ -307,7 +365,9 @@ class _Beam:
         p = {k: float(self.path[k][index]) for k in ("width", "period", "hx", "hy")}
         w = self.path["width"]
         p["width_left"] = p["width"] if index == 0 else float(p["width"] + w[index - 1]) / 2
-        p["width_right"] = p["width"] if index == len(self) - 1 else float(p["width"] + w[index + 1]) / 2
+        p["width_right"] = (
+            p["width"] if index == len(self) - 1 else float(p["width"] + w[index + 1]) / 2
+        )
         return p
 
     def get_path_x(self, edge=0):
@@ -333,11 +393,17 @@ def _cell_polygon(p):
         raise ValueError("Hole size hy cannot exceed the beam width.")
     theta = np.linspace(0, 2 * np.pi, 50, endpoint=True)
     hole_x, hole_y = p["hx"] / 2 * np.sin(theta), p["hy"] / 2 * np.cos(theta)
-    sy0, sy1, sy2 = p.get("width_left", p["width"]) / 2, p["width"] / 2, p.get("width_right", p["width"]) / 2
+    sy0, sy1, sy2 = (
+        p.get("width_left", p["width"]) / 2,
+        p["width"] / 2,
+        p.get("width_right", p["width"]) / 2,
+    )
     sx = p["period"] / 2
     square_x = np.array([0, sx, sx, 0, -sx, -sx, 0])
     square_y = np.array([sy1, sy2, -sy2, -sy1, -sy0, sy0, sy1])
-    return np.column_stack((np.concatenate([-square_x, hole_x]), np.concatenate([square_y, hole_y])))
+    return np.column_stack(
+        (np.concatenate([-square_x, hole_x]), np.concatenate([square_y, hole_y]))
+    )
 
 
 @functools.cache
@@ -359,9 +425,16 @@ def _cavity(design):
     n_left = max(base["n_mirrors_left"] + d["coupling"] ** 2, 0)
     n_lt_left, n_lt_right = 5, 0
     _, lattices, holes = _beam_layout(
-        n_left, base["n_mirrors_right"], base["n_tapered"], n_lt_left, n_lt_right,
-        cells(*base["mirror"]), cells(*base["mirror"]), cells(*base["defect"]),
-        cells(base["taper"], 0.1), cells(base["taper"], 0.01),
+        n_left,
+        base["n_mirrors_right"],
+        base["n_tapered"],
+        n_lt_left,
+        n_lt_right,
+        cells(*base["mirror"]),
+        cells(*base["mirror"]),
+        cells(*base["defect"]),
+        cells(base["taper"], 0.1),
+        cells(base["taper"], 0.01),
     )
     n_mirrors = {
         "left_taper": n_lt_left,
@@ -394,8 +467,20 @@ def phc_cavity(design="g3000", layer=Layers.wg):
         _mirror_cell(c, cav.get_mirror(i), x[i], layer)
 
     period, width = cav.path["period"], cav.path["width"]
-    c.add_port("left", center=(x[0] - period[0] / 2, 0), width=float(width[0]), orientation=180, layer=layer)
-    c.add_port("right", center=(x[-1] + period[-1] / 2, 0), width=float(width[-1]), orientation=0, layer=layer)
+    c.add_port(
+        "left",
+        center=(x[0] - period[0] / 2, 0),
+        width=float(width[0]),
+        orientation=180,
+        layer=layer,
+    )
+    c.add_port(
+        "right",
+        center=(x[-1] + period[-1] / 2, 0),
+        width=float(width[-1]),
+        orientation=0,
+        layer=layer,
+    )
 
     end = cav.get_mirror(len(cav) - 1)
     c.info["end_mirror"] = {k: float(end[k]) for k in ("width", "period", "hx", "hy")}
@@ -435,7 +520,9 @@ def lo_mirror(cavity_spec=phc_cavity, n_periods=5, layer=Layers.wg):
     for i in range(n_periods):
         _mirror_cell(c, m, (i + 0.5) * m["period"], layer)
     c.add_port("o1", center=(0, 0), width=m["width"], orientation=180, layer=layer)
-    c.add_port("o2", center=(n_periods * m["period"], 0), width=m["width"], orientation=0, layer=layer)
+    c.add_port(
+        "o2", center=(n_periods * m["period"], 0), width=m["width"], orientation=0, layer=layer
+    )
     return c
 
 
@@ -670,7 +757,7 @@ def _homodyne_unbal(
     return c, lengths
 
 
-#: The LO delay: an exact-length coiled spiral at the coupler width (layout.devices.coiled).
+#: The LO delay: an exact-length coiled spiral at the coupler width (layout.devices.coils).
 #: Its innermost bend just clears the routing radius. 200 um arms give the smallest device
 #: (scanned); 10 um between turns leaves ~e^-30 coupling for this guide in oxide at 1324 nm.
 lo_coil_spec = partial(coiled, width=WG_WIDTH, arm_length=200, arm_gap=170, arm_spacing=10)
@@ -1079,7 +1166,9 @@ def homodyne_bal(
     # dump, which runs east between G4 and G2; and G5 (left, ll, the input) level with G2.
     left_off, _ = _grating_feed(grating_spec, 45, taper_length)
     right_off, _ = _grating_feed(grating_spec, 135, taper_length)
-    top_off = grating_spec().dbbox().height() / 2 / np.sqrt(2) + 10  # grating top above center, roughly
+    top_off = (
+        grating_spec().dbbox().height() / 2 / np.sqrt(2) + 10
+    )  # grating top above center, roughly
     lead = feed_lead / np.sqrt(2)  # x (= y) extent of each grating's diagonal lead
     ul_s, ll_s = splitter.ports["ul"], splitter.ports["ll"]
     urc, lrc = comb.ports["ur"], comb.ports["lr"]

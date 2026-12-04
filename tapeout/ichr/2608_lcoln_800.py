@@ -11,7 +11,7 @@ import gdsfactory as gf
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.ports import Port
 from layout.core.qrcodes import add_coordinate_qrcode, qrcode_array
 from layout.core.routing import connect
@@ -368,7 +368,7 @@ def lc_nonlinear_chip(
 
     # Alignment marks in case there needs to be an MLA write or something
     c.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(15e3, 4000),
             arm_length=100,
             layer1=Layers.wg,
@@ -378,7 +378,7 @@ def lc_nonlinear_chip(
 
     # Dicing marks
     c.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(17e3, 7000),
             arm_length=100,
             layer1=Layers.wg,
@@ -491,20 +491,20 @@ def lc_nonlinear_chip(
                 layer=Layers.metal1,
                 centered=True,
             )
-        ).move((6.5e3, s*165))
+        ).move((6.5e3, s * 165))
         c.add_ref(
             gf.components.rectangle(
                 size=(2.5e3, 20),
                 layer=Layers.metal1,
                 centered=True,
             )
-        ).move((6.5e3-100, s*215))
+        ).move((6.5e3 - 100, s * 215))
         c.add_ref(
             gf.components.circle(
-                radius=290//2,
+                radius=290 // 2,
                 layer=Layers.metal1,
             )
-        ).move((6.5e3+.75e3*s, 0))
+        ).move((6.5e3 + 0.75e3 * s, 0))
 
     c.add_ref(
         gf.components.rectangle(
@@ -521,27 +521,27 @@ def lc_nonlinear_chip(
         )
     ).move((5.1e3, 0))
 
-
     # Extra pads
     for i in range(4):
         pad_pitch = 200
         pad_x = pad_pitch * 10
-        pad_y = -2.9e3 - 250.
+        pad_y = -2.9e3 - 250.0
 
         if i == 2:
-            y = [-1., 1.]
+            y = [-1.0, 1.0]
         else:
-            y = [1.,]
+            y = [
+                1.0,
+            ]
 
         for yy in y:
-            pad = (pad_x + pad_pitch*i, pad_y*yy)
+            pad = (pad_x + pad_pitch * i, pad_y * yy)
             marker = gf.components.rectangle(
                 size=(pad_pitch - 40, 2 * pad_pitch),
                 layer=Layers.metal1,
                 centered=True,
             )
             c.add_ref(marker).move(pad)
-
 
     # Labels
     for s in [-1, 1]:
@@ -552,7 +552,7 @@ def lc_nonlinear_chip(
                 size=500,
                 justify="center",
             )
-        ).move((-s*1.5e3, -s*2e3-250))
+        ).move((-s * 1.5e3, -s * 2e3 - 250))
 
         c.add_ref(
             text(
@@ -561,8 +561,7 @@ def lc_nonlinear_chip(
                 size=50,
                 justify="center",
             )
-        ).move((-s*1.5e3, -s*2e3-350))
-
+        ).move((-s * 1.5e3, -s * 2e3 - 350))
 
     c.add_ref(get_cal())
 
@@ -597,24 +596,22 @@ def lc_nonlinear_chip(
                     layer=Layers.metal1,
                     centered=True,
                 )
-            ).move((4e3 + s*50, port.center[1] + 53+15*s))
+            ).move((4e3 + s * 50, port.center[1] + 53 + 15 * s))
 
-        x0 = 4e3 + s*50
-        y0 = port.center[1] + 53-15
+        x0 = 4e3 + s * 50
+        y0 = port.center[1] + 53 - 15
 
         x1 = 2e3 + i * 200
         y1 = -3150
 
         path = [(x0, y0), (x1, y0), (x1, y1)]
-        
+
         cross_section = gf.cross_section.strip(
             width=12,
             layer=Layers.metal1,
         )
 
-        c.add_ref(
-            gf.path.extrude(gf.path.Path(path), cross_section)
-        )
+        c.add_ref(gf.path.extrude(gf.path.Path(path), cross_section))
 
         c.add_ref(
             gf.components.rectangle(
@@ -633,16 +630,14 @@ def lc_nonlinear_chip(
 
         yi = y1 + 1.5e3
 
-        path = [(x0, s*y0), (x0, s*yi), (x1, s*yi), (x1, s*y1)]
-        
+        path = [(x0, s * y0), (x0, s * yi), (x1, s * yi), (x1, s * y1)]
+
         cross_section = gf.cross_section.strip(
             width=100,
             layer=Layers.metal1,
         )
 
-        c.add_ref(
-            gf.path.extrude(gf.path.Path(path), cross_section)
-        )
+        c.add_ref(gf.path.extrude(gf.path.Path(path), cross_section))
 
     if True:
         x0 = 7750
@@ -654,15 +649,13 @@ def lc_nonlinear_chip(
         yi = y1 + 1.3e3
 
         path = [(x0, y0), (x0, yi), (x1, yi), (x1, y1)]
-        
+
         cross_section = gf.cross_section.strip(
             width=12,
             layer=Layers.metal1,
         )
 
-        c.add_ref(
-            gf.path.extrude(gf.path.Path(path), cross_section)
-        )
+        c.add_ref(gf.path.extrude(gf.path.Path(path), cross_section))
 
     t = text(
         text="MZI",
@@ -680,7 +673,7 @@ def lc_nonlinear_chip(
                 layer=(14, 0),
                 centered=True,
             )
-        ).move((s*6e3, -s*850))
+        ).move((s * 6e3, -s * 850))
 
         c.add_ref(
             gf.components.rectangle(
@@ -688,7 +681,7 @@ def lc_nonlinear_chip(
                 layer=(14, 0),
                 centered=True,
             )
-        ).move((s*7e3, -s*700))
+        ).move((s * 7e3, -s * 700))
 
     return c
 

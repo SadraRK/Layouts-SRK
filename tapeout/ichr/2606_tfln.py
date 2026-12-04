@@ -7,7 +7,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.asml import ASML_SHAPE_PATTERN, Reticle
-from layout.core.diagnostics import feature_size_test
+from layout.core.diagnostics import lines_n_gaps
 from layout.core.text import text
 
 # Allow duplicate names since we have a lot of repeated structures for testing
@@ -40,7 +40,7 @@ for pattern, pos in zip(patterns, positions):
     c = gf.import_gds(pattern)
     fin.add_ref(c).move(pos)
 
-fin.add_ref(feature_size_test())
+fin.add_ref(lines_n_gaps())
 fin.add_ref(text("The quick brown fox jumps over the lazy dog 0123456789 @#$%^&*()_+-=~`")).move(
     (0, -10e3)
 )

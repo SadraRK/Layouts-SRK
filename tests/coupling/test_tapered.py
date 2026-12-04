@@ -330,11 +330,11 @@ class TestTaperedFiberCoupler:
             for spec in (
                 _fiber_3d(20),
                 _fiber_3d(60),
-                tapered_fiber_780.keywords["tapered_fiber_spec"],
-                tapered_fiber_1550.keywords["tapered_fiber_spec"],
+                tapered_fiber_780.keywords["taper_spec"],
+                tapered_fiber_1550.keywords["taper_spec"],
             ):
                 windows = _round_windows(
-                    _region(tapered_fiber_coupler(tapered_fiber_spec=spec), Layers.wg_doubleetch)
+                    _region(tapered_fiber_coupler(taper_spec=spec), Layers.wg_doubleetch)
                 )
                 tip = spec().ports["o2"].center[0]
                 offsets.append([bb.center().x - tip for bb in windows])
@@ -379,21 +379,19 @@ class TestTaperedFiberCoupler:
         """A shared child cell must survive later components that use it."""
         # A taper length no other test builds, so this coupler owns its child cells.
         spec = _fiber_3d(37)
-        first = tapered_fiber_coupler(tapered_fiber_spec=spec, label="shared-a")
+        first = tapered_fiber_coupler(taper_spec=spec, label="shared-a")
         before = {lay.name: _area(_region(first, lay)) for lay in DRAWN_LAYERS}
 
         with subtests.test("every layer starts out carrying geometry"):
             assert all(v > 0 for v in before.values()), before
 
         with subtests.test("building a sibling coupler"):
-            tapered_fiber_coupler(tapered_fiber_spec=spec, label="shared-b", bend_side=-1)
+            tapered_fiber_coupler(taper_spec=spec, label="shared-b", bend_side=-1)
             after = {lay.name: _area(_region(first, lay)) for lay in DRAWN_LAYERS}
             assert after == pytest.approx(before)
 
         with subtests.test("building an assembly that flattens the coupler"):
-            tapered_fiber_test(
-                tapered_fiber_spec=partial(tapered_fiber_coupler, tapered_fiber_spec=spec)
-            )
+            tapered_fiber_test(tapered_fiber_spec=partial(tapered_fiber_coupler, taper_spec=spec))
             after = {lay.name: _area(_region(first, lay)) for lay in DRAWN_LAYERS}
             assert after == pytest.approx(before)
 
@@ -405,6 +403,11 @@ class TestTaperedFiberAssemblies:
         spacing = 300
         c = tapered_fiber_test(tapered_fiber_spec=tapered_fiber_1550, spacing_y=spacing)
         wg = _region(c, Layers.wg)
+
+        with subtests.test("it defaults to the 1550 nm coupler"):
+            bare = tapered_fiber_test(spacing_y=spacing)
+            for lay in DRAWN_LAYERS:
+                assert (_region(bare, lay) ^ _region(c, lay)).is_empty(), lay.name
 
         with subtests.test("one guide runs from the lower coupler to the upper one"):
             spanning = [
@@ -453,6 +456,11 @@ class TestTaperedFiberAssemblies:
     def test_tapered_fiber_inout(self, subtests):
         chip_length = 5e3
         c = tapered_fiber_inout(tapered_fiber_spec=tapered_fiber_1550, chip_length=chip_length)
+
+        with subtests.test("it defaults to the 1550 nm coupler"):
+            bare = tapered_fiber_inout(chip_length=chip_length)
+            for lay in DRAWN_LAYERS:
+                assert (_region(bare, lay) ^ _region(c, lay)).is_empty(), lay.name
 
         with subtests.test("the two halves are exact 180 deg rotations of each other"):
             for lay in DRAWN_LAYERS:
@@ -610,11 +618,18 @@ class TestTaperedFiberAssemblies:
             assert same_side_fibers(True).top == pytest.approx(same_side_fibers(300).top, abs=0.01)
 
     def test_tapered_fiber_device_rejects_undrawable_arms(self, subtests):
-        with subtests.test("ports must be two distinct ports of o1-o4"):
-            for names in (("o3", "o3"), ("ur", "ul")):
+        with subtests.test("ports must be a route drawn without a loop"):
+            for names, same_side in (
+                (("o3", "o3"), False),
+                (("ur", "ul"), False),
+                (("o1", "o4"), False),
+                (("o2", "o3"), True),
+                (("o3", "o1"), True),
+            ):
                 with pytest.raises(ValueError, match="ports="):
                     tapered_fiber_device(
                         tapered_fiber_spec1=tapered_fiber_1550,
+                        taper_same_side=same_side,
                         device_spec=directional_coupler,
                         ports=names,
                     )

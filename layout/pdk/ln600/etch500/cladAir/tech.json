@@ -1,7 +1,7 @@
 {
  "schema": "layout.pdk.tech/2",
  "stack": {
-  "film_material": "LN",
+  "film_material": "MgOLN",
   "film_thickness": 0.6,
   "etch_depth": 0.5,
   "sidewall_angle": 30.0,

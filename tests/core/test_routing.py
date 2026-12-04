@@ -78,11 +78,11 @@ def _unit(deg):
 
 
 def _width_at(component, layer, *, x=None, y=None):
-    """Ribbon width measured in a 10 nm axis-aligned sliver at ``x=`` (returns
+    r"""Ribbon width measured in a 10 nm axis-aligned sliver at ``x=`` (returns
     the y-extent) or ``y=`` (returns the x-extent).
 
     Only meaningful where the route runs along the slice normal -- a slanted
-    section measures w/cos(theta)."""
+    section measures :math:`w / \cos\theta`."""
     region = kdb.Region()
     for p in component.get_polygons().get(gf.get_layer(layer), []):
         region.insert(p)

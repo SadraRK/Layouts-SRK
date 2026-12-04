@@ -121,9 +121,9 @@ class TestPhononicTether:
 
     def test_the_beam_overshoots_both_anchors(self, subtests):
         for overshoot, width in ((1.0, 0.25), (2.5, 0.4)):
-            c = phononic_tether(width=width, overshoot=overshoot)
+            c = phononic_tether(width=width, _overshoot=overshoot)
             length = get_phononic_tether_length(
-                partial(phononic_tether, width=width, overshoot=overshoot)
+                partial(phononic_tether, width=width, _overshoot=overshoot)
             )
             box = c.dbbox()
 
@@ -310,6 +310,31 @@ class TestPhononicShieldContinuity:
         with subtests.test("the joint tether sits on the hand-off"):
             centers = [center for center, _ in _gaps(boxes)]
             assert min(abs(np.array(centers) - first)) == pytest.approx(0, abs=2e-3)
+
+    def test_a_path_and_a_length_join_on_one_tether(self, subtests):
+        # Square masses and a fully etched band, so only the tether placement is under test.
+        shield = partial(
+            phononic_shield, tether_spec=partial(phononic_tether, aspect=1), minimal=0, side="left"
+        )
+        second, pitch = 8.5, 1.0
+        for first in (12.0, 19.5, 47.12375):
+            c = gf.Component()
+            c.add_ref(shield(gf.path.straight(length=first), pitch=pitch))
+            c.add_ref(shield(second, pitch=pitch)).move((first, 0))
+
+            boxes = _boxes(_merged(c))
+            gaps = _gaps(boxes)
+            n = int(np.floor(first / pitch)) + int(np.floor(second / pitch))
+
+            with subtests.test("no cell is lost or doubled at the joint", first=first):
+                assert len(boxes) == n
+
+            with subtests.test("every tether along the run is one beam wide", first=first):
+                assert [w for _, w in gaps] == pytest.approx([BEAM] * len(gaps), abs=2e-3)
+
+            with subtests.test("the joint tether sits on the hand-off", first=first):
+                centers = np.array([center for center, _ in gaps])
+                assert min(abs(centers - first)) == pytest.approx(0, abs=2e-3)
 
 
 class TestPhononicTestStructure:

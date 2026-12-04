@@ -35,8 +35,6 @@ Y = np.arange(30) * 2.2e3
 Y -= np.mean(Y)
 
 
-
-
 sqz_lambda1 = [1500, 1520, 1540, 1560, 1580]
 sfg_deltalambda1 = [-10, 0, 10]
 sfg_deltalambda2 = [-30, +10, +30]
@@ -46,18 +44,29 @@ sfg_deltalambda2 = [-30, +10, +30]
 fin = gf.Component("PPLN")
 s = 30
 single_range = (-8e3 - 1500, 8e3 + 500)
-dual_range1 = [(-8e3 - 1500-110, -500-110), (-500+110, 8e3 + 500+110)]
-dual_range2 = [(-8e3 - 1500-110, -500+3e3-110), (-500+3e3+110, 8e3 + 500+110)]
+dual_range1 = [(-8e3 - 1500 - 110, -500 - 110), (-500 + 110, 8e3 + 500 + 110)]
+dual_range2 = [(-8e3 - 1500 - 110, -500 + 3e3 - 110), (-500 + 3e3 + 110, 8e3 + 500 + 110)]
 YY = [
     # Single waveguides
-    (dual_range1, -650, 200),              # 780 + 1550 SQZ -> 519 SQZ 5 x sqz_lambda1 + 3 x sfg1_deltalambda (9mm, 9mm)
-    (dual_range2, 950, 200),               # 780 + 1550 SQZ -> 519 SQZ 5 x sqz_lambda1 + 3 x sfg1_deltalambda (12mm, 6mm)
-    (dual_range2, 650 + 2 * s, -200, 0),   # 1550 -> 780 -> 390 5 x sqz_lambda1 + 3 x sfg1_deltalambda (12mm, 6mm)
-    (single_range, -950 + 2 * s, -200),     # Basic SQZ sqz_lambda1
-
+    (
+        dual_range1,
+        -650,
+        200,
+    ),  # 780 + 1550 SQZ -> 519 SQZ 5 x sqz_lambda1 + 3 x sfg1_deltalambda (9mm, 9mm)
+    (
+        dual_range2,
+        950,
+        200,
+    ),  # 780 + 1550 SQZ -> 519 SQZ 5 x sqz_lambda1 + 3 x sfg1_deltalambda (12mm, 6mm)
+    (
+        dual_range2,
+        650 + 2 * s,
+        -200,
+        0,
+    ),  # 1550 -> 780 -> 390 5 x sqz_lambda1 + 3 x sfg1_deltalambda (12mm, 6mm)
+    (single_range, -950 + 2 * s, -200),  # Basic SQZ sqz_lambda1
     # DFG
-    ((-9.5e3 + 100, 8.5e3 + 100), -350, 0), # Basic SQZ sqz_lambda1
-
+    ((-9.5e3 + 100, 8.5e3 + 100), -350, 0),  # Basic SQZ sqz_lambda1
     # SQZ SFG
     ((-8.5e3, 8.5e3), -50, 0),  # SQZ       # 5 cases sqz_lambda1
     ((-8.5e3, 8.5e3), 200, 0),  # SFG       # 3 cases each time sfg2_deltalambda
@@ -82,7 +91,7 @@ for x in X:
                 etch=0.3,
             )
 
-            if i < 3: # WG
+            if i < 3:  # WG
                 if i == 2:  # 390
                     ppln1 = dict(
                         **ppln,
@@ -90,11 +99,11 @@ for x in X:
                     )
                     ppln2 = dict(
                         **ppln,
-                        lambda1=lambda1/2 + deltalambda1,
-                        lambda2=lambda1/2 + deltalambda1,
+                        lambda1=lambda1 / 2 + deltalambda1,
+                        lambda2=lambda1 / 2 + deltalambda1,
                         order=3,
                     )
-                else:       # 519
+                else:  # 519
                     ppln1 = dict(
                         **ppln,
                         lambda1=lambda1,
@@ -102,14 +111,14 @@ for x in X:
                     ppln2 = dict(
                         **ppln,
                         lambda1=lambda1,
-                        lambda2=lambda1/2 + deltalambda1,
+                        lambda2=lambda1 / 2 + deltalambda1,
                     )
 
                 fin.add_ref(
                     ppln_electrode(
                         range_x=yy[0][0],
                         pad_offset=(yy[2], -15),
-                        name=str(ii)+"a",
+                        name=str(ii) + "a",
                         label_text=ppln1,
                     )
                 ).move((x, y + yy[1]))
@@ -118,7 +127,7 @@ for x in X:
                     ppln_electrode(
                         range_x=yy[0][1],
                         pad_offset=(yy[2], -15),
-                        name=str(ii)+"b",
+                        name=str(ii) + "b",
                         label_text=ppln2,
                     )
                 ).move((x, y + yy[1]))
@@ -127,13 +136,13 @@ for x in X:
                     **ppln,
                     lambda1=lambda1,
                 )
-                if i == 3: # WG
+                if i == 3:  # WG
                     pass
-                if i == 4: # DFG
+                if i == 4:  # DFG
                     pass
-                if i == 5: # SQZ
+                if i == 5:  # SQZ
                     pass
-                if i == 6: # SHG
+                if i == 6:  # SHG
                     ppln = dict(
                         **ppln,
                         lambda2=lambda1 + deltalambda2,
@@ -211,8 +220,7 @@ for side, x in [("L", -23.5e3), ("R", 21.5e3)]:
 
 fin.add_ref(
     marker_square_array(
-        marker_x=21e3,
-        marker_y=21e3,
+        chip_shape=(42e3, 42e3),
         size=50,
         layer=layer,
     )
@@ -221,8 +229,7 @@ fin.add_ref(
 
 fin.add_ref(
     marker_square_array(
-        marker_x=21.5e3,
-        marker_y=21.5e3,
+        chip_shape=(43e3, 43e3),
         size=100,
         layer=layer,
     )
@@ -231,8 +238,7 @@ fin.add_ref(
 
 fin.add_ref(
     marker_square_array(
-        marker_x=22e3,
-        marker_y=22e3,
+        chip_shape=(44e3, 44e3),
         size=200,
         layer=layer,
     )

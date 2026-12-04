@@ -115,7 +115,7 @@ def test_ports_translate_with_their_arm():
 def test_a_2x2_is_published_in_the_library_port_convention(subtests):
     for bias in ({}, {"bias_width": 0.05, "bias_spacing": 0.1}):
         ports = {p.name: p for p in _draw(COUPLER, **bias).ports}
-        with subtests.test("o1-o4 counterclockwise from the lower left", **bias):
+        with subtests.test("o1-o4 clockwise from the lower left", **bias):
             for name, (sx, sy), orientation in (
                 ("o1", (-1, -1), 180),
                 ("o2", (-1, 1), 180),

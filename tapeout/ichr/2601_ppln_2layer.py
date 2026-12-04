@@ -9,7 +9,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.nonlinear.ppln import ppln_electrode_2layer
 
@@ -29,7 +29,7 @@ c.add_ref(gf.components.rectangle(size=(2e4, 3e4), centered=True, layer=(0, 0)))
 # Markers and QRs
 c.add_ref(
     qrcode_array(
-        array_size=(4, 8),
+        array_shape=(4, 8),
         array_pitch=(3e3, 2.5e3),
         array_offset=(-3e3 / 4, 0),
         scale=5,
@@ -39,7 +39,7 @@ c.add_ref(
 )
 c.add_ref(
     qrcode_array(
-        array_size=(4, 8),
+        array_shape=(4, 8),
         array_pitch=(3e3, 2.5e3),
         array_offset=(3e3 / 4, 0),
         scale=5,
@@ -48,8 +48,8 @@ c.add_ref(
     )
 )
 c.add_ref(
-    calipermarker_array(
-        marker_x=5000, marker_y=10000, layer1=Layers.poleelectrode, layer2=Layers.poleelectrodetop
+    marker_caliper_array(
+        chip_shape=(10000, 20000), layer1=Layers.poleelectrode, layer2=Layers.poleelectrodetop
     )
 )
 
@@ -95,4 +95,4 @@ for i, x in enumerate(X):
 # )
 
 
-c.write_gds(fname_out, tolerance=1e-10)
+c.write_gds(fname_out)

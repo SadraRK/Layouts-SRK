@@ -16,9 +16,9 @@ along a *chain* of ports and is stamped by :func:`coupler_pulley` and :func:`cas
 here -- ``l``/``r``/``u``/``d``, ``center_up``/``center_down``, ``base``, ``gap_center`` -- is a
 *placement helper*, there to hang a coupler, an electrode or a mask off; some sit on drawn
 material (:func:`coupler_pulley`'s ``l``/``r`` are the bus strip's own ends) and some float
-free, typed ``port_type="placement"``.  :func:`coupler_pulley`'s ``base`` and
-:func:`cascade`'s ``o1``/``o2`` are the ports that carry a pathlength; every other port here
-reads 0, :func:`racetrack`'s exported ``o1``/``o2`` among them.
+free, typed ``port_type="placement"`` as is the mid-bus ``base``.  :func:`coupler_pulley`'s
+``base`` and :func:`cascade`'s ``o1``/``o2`` are the ports that carry a pathlength; every other
+port here reads 0, :func:`racetrack`'s exported ``o1``/``o2`` among them.
 """
 
 import gdsfactory as gf
@@ -95,7 +95,7 @@ def coupler_pulley(
     bend3.movex(-gap - width)
     bend4.movex(-gap - width)
 
-    c.add_port(name="base", port=bend2.ports["o2"])
+    c.add_port(name="base", port=bend2.ports["o2"].copy(port_type="placement"))
     # "base" is on the bus waveguide; u/d/center_up/gap_center are bbox placement helpers.
     c.ports["base"].info["pathlength"] = float(4 * radius * np.deg2rad(abs(angle)))
 
@@ -193,10 +193,10 @@ def racetrack_ring(
     arm_length: float = 500,
     taper_length: float = 200,
     radius: float = 88,
-    layer=Layers.ring,
     p: float = euler_p,
     device_spec=None,
     num_devices: int = 1,
+    layer=Layers.wg,
 ):
     r"""Closed racetrack ring: two 180 deg Euler bends joined by two straight arms.
 
@@ -224,6 +224,8 @@ def racetrack_ring(
         draws bare arms.
     num_devices : int
         Copies of ``device_spec`` chained into each arm.
+    layer : LayerSpec
+        Waveguide layer.
 
     Returns
     -------

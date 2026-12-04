@@ -11,7 +11,7 @@ import gdsfactory as gf
 from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_cal
-from layout.core.markers import marker_cross_array, marker_ebl, marker_ebl2
+from layout.core.markers import marker_cross_array, marker_dicing, marker_ebl
 from layout.core.ports import Port  # factory: Port(center, orientation, ...), resolves layer tuples
 from layout.core.routing import connect, route0  # extend/bend_*/flipped are gf.Port methods
 from layout.core.text import text
@@ -434,7 +434,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
             .move((-(pm_length - q_switch_length_full) / 2, 1.5 * pad_pitch))
         )
 
-        dev_in = timelens.ports["o6"].bend_east(radius=300, add_to_component=c)
+        dev_in = timelens.ports["o4"].bend_east(radius=300, add_to_component=c)
 
         connect(
             dev_in,
@@ -469,7 +469,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
         route0(
             c,
             ec_top.ports["o2"].extend(taper_length, sm_width, add_to_component=c),
-            timelens.ports["o6"].bend_east(add_to_component=c),
+            timelens.ports["o4"].bend_east(add_to_component=c),
             # bend_width=0.8,
             taper_length=taper_length,
             routing_width=routing_width,
@@ -543,7 +543,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
     # Dispersive element
     bragg_x = 0
     if version == "recycling":
-        bragg_x = timelens.ports["o2"].center[0]  # -200
+        bragg_x = timelens.ports["o1"].center[0]  # -200
         bragg_mir = False
 
     period_span = 0.016  # 30 nm bandwidth
@@ -563,7 +563,7 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
         bragg.mirror_x(x=0)
     dbragg = bragg.ports["o2"].center[1] - bragg.ports["o1"].center[1]
     bragg.move(bragg.ports["o2"].center, (bragg_x, -800 - 0.5 * pad_pitch - abs(dbragg) / 2))
-    out0 = timelens.ports["o2"]
+    out0 = timelens.ports["o1"]
     out0 = out0.bend_left(radius=200, add_to_component=c)
     connect(
         bragg.ports["o1"],
@@ -625,8 +625,8 @@ def YFAv9(scg="300mW_24cm", f0=10e9, qswitch=False):
         taper_length=taper_length,
     )
 
-    mid = timelens.ports["o3"].copy(center=(0, -pad_pitch - 200), orientation=0)
-    route0(c, timelens.ports["o3"], mid, taper_length=taper_length)
+    mid = timelens.ports["o6"].copy(center=(0, -pad_pitch - 200), orientation=0)
+    route0(c, timelens.ports["o6"], mid, taper_length=taper_length)
     route0(
         c,
         ec_bottom.ports["o5"].extend(taper_length, sm_width, add_to_component=c),
@@ -729,27 +729,27 @@ for i, chip in enumerate(chips):
 
     chip.move(chip_shift)
 
-    fin.add_ref(marker_ebl(chip_shape=chip_shape)).move(np.array(chip_shift))
+    fin.add_ref(marker_dicing(chip_shape=chip_shape)).move(np.array(chip_shift))
 
     fin.add_ref(
         marker_cross_array(
-            marker_x=chip_shape[0] / 2 - 5000, marker_y=chip_shape[1] / 2 - 750, layer=Layers.wg
+            chip_shape=(chip_shape[0] - 10000, chip_shape[1] - 1500), layer=Layers.wg
         )
     ).move(np.array(chip_shift))
 
 # fin.add_ref(
 #     marker_square_array(
-#         marker_x=chip_shape[0]/2-500, marker_y=4*chip_shape[1]/2+500, size=10, layer=Layers.wg
+#         chip_shape=(chip_shape[0]-1000, 4*chip_shape[1]+1000), size=10, layer=Layers.wg
 #     )
 # )
 # fin.add_ref(
 #     marker_square_array(
-#         marker_x=chip_shape[0]/2-500, marker_y=4*chip_shape[1]/2+500, size=200, layer=(17,0)
+#         chip_shape=(chip_shape[0]-1000, 4*chip_shape[1]+1000), size=200, layer=(17,0)
 #     )
 # )
 
 
-fin.add_ref(marker_ebl2(chip_shape=(32000, 15000)))
+fin.add_ref(marker_ebl(chip_shape=(32000, 15000)))
 
 
 loss = load_tapeout("2608_loss_1550", shape=(2e3, 3e3))

@@ -151,7 +151,7 @@ def euler_meander(
     Returns
     -------
     gf.Component
-        Port ``o1`` (input) facing down and ``o2`` (output) facing up.
+        Port ``o1`` (output) facing up and ``o2`` (input) facing down.
         ``info["total_length"]`` covers the meander, access bends and horizontal
         offsets but not the two terminal straights; ``info["drawn_total_length"]`` is
         the complete as-drawn centerline length.
@@ -307,8 +307,8 @@ def euler_meander(
         output_straight.connect("o1", output_connection)
         output_connection = output_straight.ports["o2"]
 
-    component.add_port("o1", port=input_connection)
-    component.add_port("o2", port=output_connection)
+    component.add_port("o1", port=output_connection)
+    component.add_port("o2", port=input_connection)
 
     input_bend_length = float(access_bend.info["length"])
     terminal_straight_length = input_straight_length + output_straight_length
@@ -350,9 +350,9 @@ def euler_meander(
                 f"generated length {path.length():.6f} does not match target {target_length:.6f}"
             )
 
-    if component.ports["o1"].orientation != 270:
+    if component.ports["o2"].orientation != 270:
         raise ValueError("input facet does not point downward")
-    if component.ports["o2"].orientation != 90:
+    if component.ports["o1"].orientation != 90:
         raise ValueError("output facet does not point upward")
     if (
         same_x_facets

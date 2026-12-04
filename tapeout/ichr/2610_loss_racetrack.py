@@ -11,7 +11,7 @@ from layout.core import GDS, start_tapeout
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.sweep import sweep
 from layout.coupling.testing import connect_grating_couplers
@@ -22,7 +22,9 @@ from layout.resonators.rings import ring_point
 name = start_tapeout(__file__)
 print(name)
 
-for polarity in ["neg",]:
+for polarity in [
+    "neg",
+]:
     name_ = name
     if polarity == "pos":
         name_ += "_pos"
@@ -47,7 +49,7 @@ for polarity in ["neg",]:
 
     # Alignment marks in case there needs to be an MLA write or something
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(chip_shape[0] - 400, chip_shape[1] - 1000),
             arm_length=100,
             layer1=Layers.wg,
@@ -60,7 +62,7 @@ for polarity in ["neg",]:
     N = 3
 
     gaps = np.arange(M) * 0.1 + 0.6
-    widths = [.8, 1, 1.5]
+    widths = [0.8, 1, 1.5]
 
     invdes_dir = "ln600/etch300/cladSiO2/"
 

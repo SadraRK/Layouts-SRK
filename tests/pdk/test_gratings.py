@@ -75,7 +75,10 @@ def test_arcs_flatten_with_distance_from_the_point_source():
 
 
 def test_beam_term_uses_the_gaussian_phase_front_radius():
-    """R(z) = z(1+(zr/z)^2). grating4 line 48 had the width's ratio here; they differ off z = zr."""
+    r"""The beam term is the phase-front radius :math:`R(z) = z (1 + (z_R / z)^2)`.
+
+    The beam width's ratio differs from it off :math:`z = z_R`.
+    """
     n = 201
     Z = 50.0  # well past zr, where the two diverge
     params = dict(BARE, focus_distance=Z)

@@ -350,7 +350,7 @@ class Reticle:
 
         Parameters
         ----------
-        component : gdsfactory.Component | (width, height)
+        component : gdsfactory.Component OR (float, float)
             Component to add metadata to, or a size to stand in for one.
         name : str
             Patch name, the leading field of the cell name.

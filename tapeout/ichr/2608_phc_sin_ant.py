@@ -24,7 +24,7 @@ import gdsfactory as gf
 # from cavitypipeline.cavities import Cavity, Cavity_Tidy
 # from cavitypipeline.mirrors import construct_mirrors, get_mirror_name, render_mirror
 from layout.core import start_tapeout
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.text import text
 from layout.coupling.grating import grating
@@ -83,7 +83,7 @@ fin.add_ref(
         array_shape=(2, 2), array_pitch=(3400, 1400), pattern_name=name, scale=5, layer=(1, 0)
     )
 )
-fin.add_ref(calipermarker_array((3600, 1800), arm_length=100, layer1=(1, 0), layer2=None))
+fin.add_ref(marker_caliper_array((3600, 1800), arm_length=100, layer1=(1, 0), layer2=None))
 
 # Main fanout
 main_fanout = ["3", "4", "A", "B"]

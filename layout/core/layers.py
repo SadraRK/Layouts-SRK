@@ -21,7 +21,7 @@ class Layers(LayerMap):
     Six families, by leading GDS number: chip outline, labels and alignment
     markers (0-9); waveguide-etch features (10-19); metal and heater
     electrodes (20-29); poling electrodes and their windows (31-39); the
-    adaptive-poling set (41-49); and packaging features (50-59). Every
+    adaptive-poling set (40-49); and packaging features (50-59). Every
     member has purpose 0; non-zero purposes on the same number carry text
     labels.
 
@@ -143,6 +143,7 @@ _LAYER_VIEWS = {
     "polewindow": ("Bisque", "Windows for Poling electrode"),
     "poleetchwindow": ("NavajoWhite", "Etching windows for Poling electrode"),
     "poleelectrodetop": ("Wheat", "Top poling electrode (2-layer)"),
+    "apolemapping": ("LemonChiffon", "Adaptive-poling mapping area"),
     "apolemarker": ("Moccasin", "Adaptive-poling marker"),
     "apoleelectrode": ("PeachPuff", "Adaptive-poling electrode"),
     "apolewindow": ("PapayaWhip", "Windows for adaptive-poling electrode"),

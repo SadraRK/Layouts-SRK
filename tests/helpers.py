@@ -8,6 +8,7 @@ orientations).
 """
 
 import importlib.util
+import re
 from pathlib import Path
 
 import gdsfactory as gf
@@ -56,7 +57,7 @@ def drawn_length(c, layer, width):
 
 
 def overlap_area(c, layer):
-    """Area in um^2 that ``c`` draws more than once on ``layer``: zero unless two shapes stack."""
+    """Area, in square microns, ``c`` draws more than once on ``layer``: zero unless two shapes stack."""
     region = drawn_region(c, layer)
     return (sum(p.area() for p in region.each()) - region.merged().area()) * c.kcl.dbu**2
 
@@ -113,3 +114,23 @@ def assert_orientations(c, mapping, tol=0.5):
     for name, deg in mapping.items():
         actual = c.ports[name].orientation % 360
         assert abs(actual - deg) < tol, f"port {name!r}: orientation {actual} != {deg}"
+
+
+def assert_ports_clockwise(c):
+    """Assert ``c`` numbers its ``o1``, ``o2``, ... ports clockwise from the lower left.
+
+    The walk runs up the west face, east along the north face, down the east face and west
+    along the south face, each port on the face it points out of. Gaps in the numbering
+    are allowed.
+    """
+    numbered = sorted(
+        (p for p in c.ports if re.fullmatch(r"o\d+", p.name)), key=lambda p: int(p.name[1:])
+    )
+
+    def step(p):
+        x, y = p.center
+        return [(2, -y), (1, x), (0, y), (3, -x)][round(p.orientation % 360 / 90) % 4]
+
+    names = [p.name for p in numbered]
+    walk = [p.name for p in sorted(numbered, key=step)]
+    assert walk == names, f"clockwise from the lower left the ports read {walk}"

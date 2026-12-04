@@ -1,4 +1,6 @@
-"""Switching trees of modulators for :math:`1\times N` multiplexing."""
+r"""
+Switching trees of modulators for :math:`1\times N` multiplexing.
+"""
 
 from functools import partial
 
@@ -14,6 +16,7 @@ from layout.core.routing import connect
 from layout.electrooptics.modulators import am
 
 # Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
+
 
 def tree(
     layers=2,
@@ -66,13 +69,13 @@ def tree(
     # The last layer of the stack faces east.
     angle = 180 * ((layers - 1 - adjacent) % 2)
     x = -length / 2
-    y = pitch * layers / 2 # -pitch / 2
+    y = pitch * layers / 2  # -pitch / 2
 
     stack = []
 
     for l in range(layers):
         stack.append([])
-        N = 2 ** l
+        N = 2**l
 
         y -= skip
 
@@ -84,7 +87,7 @@ def tree(
         print(l, angle, y)
 
         if angle == 180:
-            y -= (N+1)*pitch
+            y -= (N + 1) * pitch
 
         for _ in range(N):
             if angle == 180:
@@ -94,16 +97,15 @@ def tree(
             print(int(y))
             stack[l].append(c.add_ref(modulator).rotate(angle).move((x, y)))
 
-
         if angle == 180:
-            y -= (N-1)*pitch
+            y -= (N - 1) * pitch
 
         angle = 180 if (angle == 0) else 0
         # y -= 5*pitch
 
     kwargs = {
-        "radius" : 50,
-        "method" : "ata",
+        "radius": 50,
+        "method": "ata",
     }
 
     # def connect_distance_aware(port1, port2)
@@ -116,7 +118,7 @@ def tree(
             add_to_component=add_to_component,
         )
 
-    for l in range(layers-1):
+    for l in range(layers - 1):
         routes = []
         for i in range(len(stack[l])):
             # if l != layers - 2:
@@ -125,11 +127,13 @@ def tree(
             #     N = 2 ** (l+1) - 1
             #     out1 = N - _out2
             #     out2 = N - _out1
-            for name, out in (("o3", 2*i), ("o4", 2*i+1)):
-                routes.append([
-                    bend_horz(stack[l][i].ports[name]),
-                    bend_horz(stack[l+1][out].ports["o2"]),
-                ])
+            for name, out in (("o3", 2 * i), ("o4", 2 * i + 1)):
+                routes.append(
+                    [
+                        bend_horz(stack[l][i].ports[name]),
+                        bend_horz(stack[l + 1][out].ports["o2"]),
+                    ]
+                )
 
         # A turnaround nests its routes, each wider route stepping its riser out by spacing.
         east = np.cos(np.deg2rad(routes[0][0].orientation)) > 0
@@ -139,8 +143,7 @@ def tree(
             spans = [abs(p1.center[1] - p2.center[1]) for p1, p2 in routes]
             for rank, k in enumerate(np.argsort(spans)):
                 routes[k] = [
-                    p.extend_to(x=x0 + sign * spacing * rank, add_to_component=c)
-                    for p in routes[k]
+                    p.extend_to(x=x0 + sign * spacing * rank, add_to_component=c) for p in routes[k]
                 ]
 
         for p1, p2 in routes:
@@ -169,9 +172,7 @@ def tree(
     if cross_section is not None:
         cross_section = gf.get_cross_section(cross_section)
         signal = cross_section.sections[0]
-        via = gf.components.rectangle(
-            size=(via_size, via_size), layer=Layers.via, centered=True
-        )
+        via = gf.components.rectangle(size=(via_size, via_size), layer=Layers.via, centered=True)
         ends = [side * m.ports["rf1"].center[1] for block in stack for m in block]
         end = side * (max(ends) + pitch)
 

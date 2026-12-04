@@ -1,5 +1,6 @@
 import os
 import sys
+from functools import partial
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
@@ -8,10 +9,17 @@ import gdsfactory as gf
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.markers import marker_cross_array
-from layout.nonlinear.ppln import (
-    pad_electrode_metal,
+from layout.nonlinear.ppln import ppln_electrode
+
+ppln_electrode_metal = partial(
     ppln_electrode,
-    ppln_electrode_metal,
+    max_length=1e4,
+    pad_size=(100, 100),
+    electrode_tip_aspect=1,
+    center_rect_height=7.0,
+)
+pad_electrode_metal = partial(
+    ppln_electrode_metal, electrode_support_y=45, electrode_gap=8, outer_gap=12.5
 )
 
 version = 1
@@ -28,10 +36,10 @@ chip.add_ref(
     gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0, 0))
 )
 chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
-chip.add_ref(marker_cross_array(shape[0] / 2, shape[1] / 2))
+chip.add_ref(marker_cross_array((shape[0], shape[1])))
 #     def marker_cross(center = (0,0), arm_length = 150, arm_width = 2, layer = Layers.globalmarker, label = None):
 
-# chip.add_ref(calipermarker_array(chip_shape=(shape[0]-500, shape[1]+500), layer1=Layers.wg, layer2=(100,0)))
+# chip.add_ref(marker_caliper_array(chip_shape=(shape[0]-500, shape[1]+500), layer1=Layers.wg, layer2=(100,0)))
 
 base_period = 4.5
 wg_width = 1.2

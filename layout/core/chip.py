@@ -9,7 +9,7 @@ from layout.core.layers import Layers
 
 @gf.cell
 def chip(shape, name=None):
-    """Chip outline rectangle.
+    """Chip outline rectangle, centered on the origin as the marker arrays place about it.
 
     Parameters
     ----------
@@ -21,6 +21,6 @@ def chip(shape, name=None):
     """
     c = gf.Component()
 
-    c.add_ref(gf.components.rectangle(size=shape, layer=Layers.outline))
+    c.add_ref(gf.components.rectangle(size=shape, layer=Layers.outline, centered=True))
 
     return c

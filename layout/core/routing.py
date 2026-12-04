@@ -186,7 +186,7 @@ def connect_intersection(
     Returns
     -------
     float
-        Total route path length.  The primitives stamp ``pathlength`` on the
+        Total route path length, in microns.  The primitives stamp ``pathlength`` on the
         ports they draw; the route-level ``o2`` stamp comes from `connect`.
     """
     if "add_to_component" in kwargs:
@@ -2142,7 +2142,8 @@ def connect(
     add_to_component : gf.Component or False, optional
         A ``gf.Component`` references the finished route into it; ``None``
         (default) returns a fresh component; ``False`` returns the route
-        centerline as a ``gf.Path`` (width params ignored, with a warning).
+        centerline as a ``gf.Path`` (``cross_section`` and ``routing_width`` ignored, with
+        a warning).
     **kwargs
         Router-specific options forwarded to the selected router: ``lead``
         (manhattan), ``smoothing`` (spline), ``min_radius`` (circular).  An

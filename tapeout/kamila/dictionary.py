@@ -11,7 +11,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.markers import marker_caliper_array, marker_dicing
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import (
     extend,
@@ -192,9 +192,9 @@ fin.add_ref(
     gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0, 0))
 )
 fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
-fin.add_ref(marker_ebl(shape))
+fin.add_ref(marker_dicing(shape))
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
     )
 )
@@ -212,7 +212,7 @@ for x in [-10500, -3300, 3300, 10500]:
             layer=Layers.poleelectrode,
         )
     )
-# fin.add_ref(calipermarker_array(marker_x=5000, marker_y=10000, layer1=Layers.wg, layer2=(0,0)))
+# fin.add_ref(marker_caliper_array(chip_shape=(10000, 20000), layer1=Layers.wg, layer2=(0,0)))
 
 # Add PPLN
 DY = 500

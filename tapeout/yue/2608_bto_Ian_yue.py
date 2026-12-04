@@ -33,7 +33,7 @@ OUTPUT_FILENAME = "2608_bto_Ian_yue_grating_ring_sweep.gds"
 CHIP_SIZE = (5000.0, 5000.0)
 CHIP_OUTLINE_WIDTH = 1.0
 MARKER_EDGE_INSET = 200.0
-MARKER_ARM_LENGTH = 150.0
+MARKER_ARM_LENGTH = 75.0
 MARKER_ARM_WIDTH = 2.0
 GRATING_TOOTH_BIASES = tuple(np.linspace(-0.1, 0.1, 5, endpoint=True))
 GRATING_GAP_BIASES = tuple(np.linspace(0, 0, 1, endpoint=True))
@@ -187,8 +187,7 @@ def grating_ring_sweep():
     # the ends of the 150 um crosses to the physical boundary.
     c.add_ref(
         marker_cross_array(
-            marker_x=CHIP_SIZE[0] / 2 - MARKER_EDGE_INSET,
-            marker_y=CHIP_SIZE[1] / 2 - MARKER_EDGE_INSET,
+            chip_shape=(CHIP_SIZE[0] - 2 * MARKER_EDGE_INSET, CHIP_SIZE[1] - 2 * MARKER_EDGE_INSET),
             arm_length=MARKER_ARM_LENGTH,
             arm_width=MARKER_ARM_WIDTH,
             layer=Layers.globalmarker,

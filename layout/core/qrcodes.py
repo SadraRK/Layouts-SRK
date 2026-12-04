@@ -122,7 +122,7 @@ def qrcode(
     # The "??" placeholder carries the matrix dimension inside the data.
     N = 0
     stamped = data
-    for _ in range(3):  # Do at most 3 iterations.
+    for _ in range(3):
         q = qr.QRCode(border=0, error_correction=qr.constants.ERROR_CORRECT_H)
         q.add_data(stamped)
         matrix = q.get_matrix()
@@ -228,7 +228,9 @@ def qrcode_array(
 ):
     """Array of QR codes, skipping any placement that overlaps ``component``'s geometry.
 
-    Not a ``@gf.cell``: every call stamps fresh serials, so the cell is named by hand.
+    Not a ``@gf.cell``: every call stamps fresh serials, so the cell is named by hand. The
+    bottom-right site of an array at least two wide and two tall is left empty, so the array's
+    orientation reads from above.
 
     Parameters
     ----------
@@ -317,7 +319,7 @@ def qrcode_array(
     if array_offset is None:
         array_offset = (0.0, 0.0)
 
-    # Now actually place the QRs.
+    # Site offsets in pitch units, centered on the array, top row first.
     XX = np.arange(float(array_shape[0]))
     XX -= np.mean(XX)
     YY = np.arange(float(array_shape[1]))

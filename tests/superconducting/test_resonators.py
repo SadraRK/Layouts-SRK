@@ -2,6 +2,7 @@
 Tests for :mod:`layout.superconducting.resonators`.
 """
 
+import inspect
 from functools import partial
 
 import gdsfactory as gf
@@ -10,7 +11,7 @@ import pytest
 from layout.acoustics.phononics import phononic_shield
 from layout.core.layers import Layers
 from layout.core.text import text
-from layout.electrooptics.rf import coplanar_pads, get_rf_crosssection
+from layout.electrooptics.rf import get_rf_crosssection
 from layout.superconducting.microwave import feed_crosssection
 from layout.superconducting.resonators import (
     ALP_PAD_PITCH,
@@ -255,9 +256,8 @@ class TestResonatorCoupled:
     def test_the_pads_sit_on_the_standard_pitch_and_the_routes_stay_between(self):
         c = resonator_coupled(resonator_spec=self._spec())
 
-        pads = coplanar_pads(
-            width=350, length=500, gap=130, cross_section=feed_crosssection
-        ).dbbox()
+        pad_spec = inspect.signature(resonator_coupled).parameters["pad_spec"].default
+        pads = pad_spec(cross_section=feed_crosssection).dbbox()
         body = self._spec()().dbbox()
         want = (
             pads.moved(0, ALP_PAD_PITCH / 2)

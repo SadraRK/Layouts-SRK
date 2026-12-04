@@ -88,6 +88,11 @@ class TestRf:
             np.testing.assert_allclose(abs(x2), length / 2, atol=1e-3)
             assert x1 * x2 < 0
 
+        with subtests.test("a cross-section without grounds raises, saying why"):
+            for factory in (partial(coplanar_waveguide, length=500), coplanar_pads):
+                with pytest.raises(ValueError, match="not coplanar"):
+                    factory(cross_section="strip")
+
         with subtests.test("rf ports report the trace length; wg helpers stay 0"):
             length = 500
             c = coplanar_waveguide(length=length)
@@ -95,6 +100,11 @@ class TestRf:
             assert c.ports["rf2"].pathlength == pytest.approx(length)
             for name in ("wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur"):
                 assert c.ports[name].pathlength == 0
+
+        with subtests.test("the wg helpers mark a place, so they are not optical ports"):
+            c = coplanar_waveguide(length=500)
+            for name in ("wg1", "wg2", "wg3", "wg4", "ll", "ul", "lr", "ur"):
+                assert c.ports[name].port_type == "placement", name
 
         for name, xs in (
             ("default", get_rf_crosssection()),

@@ -1,7 +1,7 @@
 {
  "schema": "layout.pdk.tech/2",
  "stack": {
-  "film_material": "LN",
+  "film_material": "MgOLN",
   "film_thickness": 0.6,
   "etch_depth": 0.4,
   "sidewall_angle": 30.0,
@@ -13,14 +13,14 @@
   "1300nm": {
    "width": 0.65,
    "radius": 40.0,
-   "neff_slab": 1.712217159,
+   "neff_slab": 1.655794776,
    "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
    "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. radius is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
   },
   "1550nm": {
    "width": 0.85,
    "radius": 40.0,
-   "neff_slab": 1.656497336,
+   "neff_slab": 1.588858077,
    "source": "photonicspipeline-scratchpad/fabrobust-dc/2026-08-06-stack-matrix",
    "note": "width measured on a 50 nm width ladder (MPB, res 20, theta from this tech.json); neff_slab analytic. radius is the radius the magic-width couplers were solved at, not a measured bend-loss limit."
   }

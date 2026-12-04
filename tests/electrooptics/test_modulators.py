@@ -209,14 +209,25 @@ class TestModulators:
 
         with subtests.test("without the loop, only the through path and drives"):
             assert_has_ports(
-                am_pm_pm(coupler_spec2=None), "o1", "o2", "o4", "rf1", "rf2", "rf3", "rf4"
+                am_pm_pm(coupler_spec2=None), "o1", "o2", "o3", "rf1", "rf2", "rf3", "rf4"
             )
 
         with subtests.test("AM section adds instances"):
             assert len(am_pm_pm(am_length=500).insts) > len(am_pm_pm(am_length=0).insts)
 
+        with subtests.test("o2 and o3 mark the electrode; the guide ends are optical"):
+            types = {p.name: p.port_type for p in am_pm_pm().ports if p.name[0] == "o"}
+            assert types == {
+                "o1": "optical",
+                "o2": "placement",
+                "o3": "placement",
+                "o4": "optical",
+                "o5": "optical",
+                "o6": "optical",
+            }
+
         with subtests.test(
-            "coupler_spec2 is the recycler, drawn at the device's pitch and arm width"
+            "coupler_spec2 is the recycler, drawn at the device's distance and arm width"
         ):
             spec = partial(recycler, unbalance_length=3.5e3, fold=1)
             recs = [
@@ -226,7 +237,7 @@ class TestModulators:
             ]
             assert len(recs) == 1
             assert recs[0].info["unbalance_length"] == pytest.approx(3.5e3)
-            assert recs[0].name == spec(pitch=280, unbalance_width=2.0).name
+            assert recs[0].name == spec(distance=280, unbalance_width=2.0).name
 
         with subtests.test("without coupler_spec2 or an AM section, no recycler"):
             for kw in ({"coupler_spec2": None}, {"am_length": 0}):
@@ -267,10 +278,11 @@ class TestModulators:
                 > recycler(unbalance_length=2.0e3).dbbox().height()
             )
 
-        with subtests.test("pitch spaces the couplers"):
+        with subtests.test("distance spaces the couplers"):
             a, b = (
-                recycler(pitch=p).ports["o3"].center[0] - recycler(pitch=p).ports["o1"].center[0]
-                for p in (280, 300)
+                recycler(distance=d).ports["o3"].center[0]
+                - recycler(distance=d).ports["o1"].center[0]
+                for d in (280, 300)
             )
             assert b - a == pytest.approx(20)
 
@@ -375,8 +387,11 @@ class TestModulators:
                 assert time.perf_counter() - start < 0.5, kw
 
     def test_pm_pm(self, subtests):
-        with subtests.test("has o2/o4 ports"):
-            assert_has_ports(pm_pm(), "o2", "o4")
+        with subtests.test("has o1/o3 ports"):
+            assert_has_ports(pm_pm(), "o1", "o3")
+
+        with subtests.test("o3 is the input end, so it stays optical"):
+            assert {p.port_type for p in pm_pm().ports if p.name in ("o1", "o3")} == {"optical"}
 
         with subtests.test("the crossing follows the coplanar_spec's own length"):
             for length in (6e3, 3e4):
@@ -388,11 +403,11 @@ class TestModulators:
             c = pm_pm(coplanar_spec=partial(coplanar, length=6000))
             assert mid_gap_offsets(c, 0.0) == pytest.approx([0.0] * 4, abs=1e-3)
 
-        with subtests.test("o4 publishes the width of the guide drawn at it"):
+        with subtests.test("o3 publishes the width of the guide drawn at it"):
             for width in (0.8, 2.0):
                 c = pm_pm(coplanar_spec=partial(coplanar, length=6000, waveguide_width=width))
-                port = c.ports["o4"]
-                # o4 faces west onto its guide, so cut just east of the face.
+                port = c.ports["o3"]
+                # o3 faces west onto its guide, so cut just east of the face.
                 spans = column(
                     merged_region(c, Layers.wg) + merged_region(c, Layers.ring),
                     port.center[0] + 0.05,

@@ -147,7 +147,7 @@ class TestFill:
 
     def test_outline_bounds_the_fill(self, subtests):
         c = _chip(outline=(400, 400))
-        density = fill(c, WG, WG_KEEPOUT)
+        density = fill(c, WG, WG_KEEPOUT, angle=0)
         x_outline = round(400 / c.kcl.dbu)
         with subtests.test("an outline short of the metal bar stops the fill"):
             assert _shapes(c, WG, True).bbox().right <= x_outline
@@ -179,7 +179,7 @@ class TestFill:
         c = gf.Component()
         c.add_polygon([(0, 0), (200, 0), (200, 120), (0, 120)], layer=Layers.outline)
         for tiling, lyr in (("hatch", (60, 0)), ("grid", (61, 0)), ("brick", (62, 0))):
-            fill(c, lyr, {}, size=(w, h), gap=gap, tiling=tiling)
+            fill(c, lyr, {}, size=(w, h), gap=gap, tiling=tiling, angle=0)
         with subtests.test("hatch alternates orientation in a checkerboard"):
             p = (w + h) / 2 + gap
             sites = _sites(c, (60, 0))
@@ -202,7 +202,7 @@ class TestFill:
                 row = round(y / (h + gap))
                 shift = (w + gap) / 2 * (row % 2)
                 assert (x - shift) / (w + gap) == pytest.approx(round((x - shift) / (w + gap)))
-        fill(c, (63, 0), {}, size=(2, 5), gap=gap, tiling="brick", pattern="cross")
+        fill(c, (63, 0), {}, size=(2, 5), gap=gap, tiling="brick", pattern="cross", angle=0)
         with subtests.test("a cross is a plus of span and arm width on its bounding-box lattice"):
             crosses = list(_shapes(c, (63, 0), True).each())
             assert crosses
@@ -213,7 +213,7 @@ class TestFill:
                 row = round(y / (w + gap))
                 shift = (w + gap) / 2 * (row % 2)
                 assert (x - shift) / (w + gap) == pytest.approx(round((x - shift) / (w + gap)))
-        fill(c, (64, 0), {}, size=(2, 5), gap=gap, tiling="hatch", pattern="cross")
+        fill(c, (64, 0), {}, size=(2, 5), gap=gap, tiling="hatch", pattern="cross", angle=0)
         with subtests.test("a square unit's hatch is the grid offset by half a gap"):
             p = 5 + gap
             sites = _sites(c, (64, 0))
@@ -233,8 +233,8 @@ class TestFill:
         c = gf.Component()
         c.add_polygon([(-a, -a), (a, -a), (a, a), (-a, a)], layer=Layers.outline)
         w, h, gap = 25, 9, 12  # a pitch incommensurate with the tiles puts sites across seams
-        fill(c, (60, 0), {}, size=(w, h), gap=gap, tiling="hatch")
-        fill(c, (61, 0), {}, size=(w, w), gap=gap, tiling="grid")
+        fill(c, (60, 0), {}, size=(w, h), gap=gap, tiling="hatch", angle=0)
+        fill(c, (61, 0), {}, size=(w, w), gap=gap, tiling="grid", angle=0)
         ph, pg = (w + h) / 2 + gap, w + gap
         n = range(math.floor(-a / min(ph, pg)) - 1, math.ceil(a / min(ph, pg)) + 1)
         hatch, grid = set(), set()
@@ -342,7 +342,7 @@ class TestFill:
         ly = kdb.Layout()
         top = ly.create_cell("TOP")
         top.shapes(ly.layer(*Layers.outline)).insert(kdb.Box(0, 0, 100_000, 100_000))
-        fill(top, WG, {}, size=(5, 2.001), gap=0)
+        fill(top, WG, {}, size=(5, 2.001), gap=0, angle=0)
         with subtests.test("hatch units never overlap, even at no gap"):
             fills = _shapes(top, WG, True)
             assert fills.count() > 0

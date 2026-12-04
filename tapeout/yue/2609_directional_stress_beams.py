@@ -22,13 +22,13 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 
 # ---------------------------- User parameters -----------------------------
-STRUCTURE_LAYER = Layers.wg             # GDS 10/0
-OPEN_WINDOW_LAYER = Layers.grating      # GDS 12/0, positive-resist opening
-LABEL_LAYER = Layers.wg_doubleetch      # GDS 11/0
-CENTER_PROTECTION_LAYER = Layers.ring   # GDS 13/0
+STRUCTURE_LAYER = Layers.wg  # GDS 10/0
+OPEN_WINDOW_LAYER = Layers.grating  # GDS 12/0, positive-resist opening
+LABEL_LAYER = Layers.wg_doubleetch  # GDS 11/0
+CENTER_PROTECTION_LAYER = Layers.ring  # GDS 13/0
 
 # Full 360-degree sweep; 360 itself is omitted because it duplicates 0 degrees.
 DIRECTION_STEP_DEG = 10
@@ -38,7 +38,7 @@ HOLDING_SPOT_RADIUS = 30.0
 # Additional radius of the Layer-13 protection disk beyond the holding spot.
 # Set to 0.0 for an exact duplicate of the support circle.
 CENTER_PROTECTION_MARGIN = 10.0
-BEAM_LENGTH = 80.0                     # measured from circle edge
+BEAM_LENGTH = 80.0  # measured from circle edge
 BEAM_INNER_WIDTH = 0.8
 FREE_BEAM_OUTER_WIDTH = 0.2
 CLAMPED_BEAM_OUTER_WIDTHS = (0.2, 0.25, 0.3)
@@ -199,9 +199,7 @@ def radial_stress_pattern(
     pattern.info["beam_length"] = BEAM_LENGTH
     pattern.info["beam_widths"] = [BEAM_INNER_WIDTH, beam_outer_width]
     pattern.info["open_window_margin"] = OPEN_WINDOW_MARGIN
-    pattern.info["center_protection_layer"] = tuple(
-        CENTER_PROTECTION_LAYER
-    )
+    pattern.info["center_protection_layer"] = tuple(CENTER_PROTECTION_LAYER)
     pattern.info["center_protection_margin"] = CENTER_PROTECTION_MARGIN
     return pattern
 
@@ -251,7 +249,7 @@ def build_layout() -> gf.Component:
         )
     )
     top.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(chip_width - 200, chip_height - 100),
             arm_length=30,
             layer1=LABEL_LAYER,
@@ -263,9 +261,7 @@ def build_layout() -> gf.Component:
     top.info["beam_length"] = BEAM_LENGTH
     top.info["beam_inner_width"] = BEAM_INNER_WIDTH
     top.info["free_beam_outer_width"] = FREE_BEAM_OUTER_WIDTH
-    top.info["clamped_beam_outer_widths"] = list(
-        CLAMPED_BEAM_OUTER_WIDTHS
-    )
+    top.info["clamped_beam_outer_widths"] = list(CLAMPED_BEAM_OUTER_WIDTHS)
     top.info["holding_spot_radius"] = HOLDING_SPOT_RADIUS
     top.info["open_window_margin"] = OPEN_WINDOW_MARGIN
     top.info["variants"] = ["free", "clamped", "clamped", "clamped"]

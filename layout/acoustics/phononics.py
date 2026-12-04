@@ -2,7 +2,7 @@
 Phononic crystal shielding for a suspended nanowire.
 
 :func:`phononic_tether` is one unit cell of the crystal -- a beam carrying a chain of
-square masses -- and :func:`phononic_shield` tiles it along a straight run or extrudes
+rectangular masses -- and :func:`phononic_shield` tiles it along a straight run or extrudes
 it along a curve, leaving a band of tethers either side of whatever it suspends.
 :func:`phononic_cap` is that band's terminator, disabled and drawing nothing, and
 :func:`phononic_test` is the lithography test structure for the band. Everything here
@@ -294,8 +294,8 @@ def phononic_shield(
         travel, so ``"right"`` is starboard -- the way a positive ``gf.Section`` offset
         already points.
     minimal : float
-        Margin, in microns, the void is close-cropped to around the tethers and along the
-        opening's edge; 0 voids the full tether length.
+        Width, in microns, of the void kept around each tether and along the edge of the
+        opening; ``0`` etches the whole band between neighboring tethers.
     """
     try:
         sides = {"both": [-1, 1], "right": [1], "left": [-1]}[side]
@@ -342,7 +342,7 @@ def phononic_shield(
     offset = (slab_width + tether_length) / 2
     layer = Layers.wg_doubleetch
 
-    # The slab are subtracting from.
+    # The slab the tethers are cut from.
     cs_from = gf.CrossSection(
         sections=tuple(
             gf.Section(
@@ -378,7 +378,7 @@ def phononic_shield(
 
         or_dilateds = _along(path, dilateds, n)
 
-        # The slab are subtracting from.
+        # The slab the tethers are cut from.
         offset = (slab_width + minimal) / 2
         cs_narrow = gf.CrossSection(
             sections=tuple(

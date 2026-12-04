@@ -68,6 +68,7 @@ class TestGenericLayerAliases:
 
         expected = {
             "aligncheck": "DEEPTRENCH",
+            "apolemapping": "VIAC",
             "apolemarker": "M1",
             "apolewindow": "VIA2",
             "dieetch": "GE",

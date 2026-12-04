@@ -12,7 +12,7 @@ from layout.acoustics.phononics import jack_tether_small, phononic_shield
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_alp, get_cal, get_harq, get_mj
-from layout.core.markers import calipermarker
+from layout.core.markers import marker_caliper
 from layout.core.qrcodes import add_coordinate_qrcode
 from layout.core.sweep import sweep
 from layout.core.text import text
@@ -84,7 +84,7 @@ rows_edge = max(p.points[:, 0].max() for p in path[1:-1]) + METAL_HALF  # bulbs'
 along = np.r_[0, np.cumsum(np.hypot(*np.diff(head, axis=0).T))]
 leg = np.argmin(np.abs(head[:, 1] + band_y) + 1e6 * (np.abs(np.gradient(head[:, 0])) > 1e-6))
 leg_edge = head[leg, 0] - np.interp(X[-1] - along[leg], X, WIDTH / 2 + GAP + GROUND)
-vernier = calipermarker(arm_length=50, layer1=Layers.wg, layer2=Layers.wg_doubleetch)
+vernier = marker_caliper(arm_length=50, layer1=Layers.wg, layer2=Layers.wg_doubleetch)
 vernier_x = (rows_edge + leg_edge) / 2
 STR_TETHER = "P=2umS"  # straight-run pitch, then the small tether, as the PnC resonators
 lines = ("AM", "PM", "a=1000nm", STR_TETHER, "w=200nm", "l=202mm")
@@ -168,7 +168,7 @@ for variant, optics in VARIANTS.items():
         widened.extend_to(y=edge, add_to_component=fin)
 
     for outer, places in VERNIERS.items():
-        marker = calipermarker(arm_length=50, layer1=Layers.wg, layer2=outer)
+        marker = marker_caliper(arm_length=50, layer1=Layers.wg, layer2=outer)
         for place in places:
             fin.add_ref(marker).move(place)
 

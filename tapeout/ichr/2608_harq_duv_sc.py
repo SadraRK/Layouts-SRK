@@ -12,7 +12,7 @@ import numpy as np
 from layout.acoustics.phononics import phononic_cap, phononic_shield, phononic_test
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.sweep import sweep
 from layout.core.text import text
@@ -137,7 +137,7 @@ def resonator_pair_chip(
 
     for i in range(len(layers) - 1):
         c.add_ref(
-            calipermarker_array(
+            marker_caliper_array(
                 chip_shape=(5000 + 500 - 500 * i, 2000),
                 arm_length=50,
                 layer1=layers[i],

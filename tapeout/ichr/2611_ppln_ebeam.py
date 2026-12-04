@@ -8,7 +8,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.asml import Reticle, Wafer
-from layout.core.markers import calipermarker_array, marker_square_array, marker_ebl2
+from layout.core.markers import marker_caliper_array, marker_square_array, marker_ebl
 from layout.core.layers import Layers
 from layout.core.qrcodes import qrcode_array
 from layout.core.text import text
@@ -38,7 +38,9 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
     )
     c.add_ref(
         gf.components.rectangle(
-            size=(shape[0] - 2 * inset, shape[1] - 2 * inset), centered=True, layer=Layers.apolemapping
+            size=(shape[0] - 2 * inset, shape[1] - 2 * inset),
+            centered=True,
+            layer=Layers.apolemapping,
         )
     )
     c.add_label(
@@ -65,14 +67,14 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
     # Markers
     more_inset = 3e3
     c.add_ref(
-        marker_ebl2(
+        marker_ebl(
             chip_shape=(shape[0] - inset - more_inset, 5e3),
             layer=Layers.apolemarker,
         )
     )
     if shape[1] > 20e3:
         c.add_ref(
-            marker_ebl2(
+            marker_ebl(
                 chip_shape=(shape[0] - inset - more_inset, 15e3),
                 layer=Layers.apolemarker,
             )
@@ -80,7 +82,7 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
 
     # Omitted so that we don't have to cover with layer 17.
     # c.add_ref(
-    #     calipermarker_array(
+    #     marker_caliper_array(
     #         chip_shape=(shape[0] - inset - more_inset, shape[1] - inset - more_inset),
     #         layer1=Layers.apolemarker,
     #     )
@@ -123,23 +125,24 @@ def ebeam_die(shape=(40e3, 30e3), name=name, chip_name="A"):
         )
     ).move(lower_right)
 
-    if True:    # Output all die
+    if True:  # Output all die
         c.write_gds(os.path.join(GDS, f"{full_name}.gds"), with_metadata=False)
 
     return c
+
 
 @gf.cell()
 def ppln_test():
     c = gf.Component()
 
-    period_ = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5]   # 8
+    period_ = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5]  # 8
     duty_ = [0.3, 0.4, 0.5, 0.6]
     # electrode_gap_ = 12.5
     electrode_support_y_ = [32, 64]
 
-    X = np.arange(4) * 1200.
+    X = np.arange(4) * 1200.0
     X -= np.mean(X)
-    Y = np.arange(16) * 500.
+    Y = np.arange(16) * 500.0
     Y -= np.mean(Y)
 
     for i, x in enumerate(X):
@@ -159,9 +162,10 @@ def ppln_test():
                     range_x=(0, 1e3),
                     name=f"Dev {i}, {j}\nperiod={period}\nduty={duty}\ngap={electrode_support_y}",
                 )
-            ).move((x-400, y))
+            ).move((x - 400, y))
 
     return c
+
 
 for case in ["2um", "10um", "400", "800"]:
     this_name = name + "_" + case
@@ -186,8 +190,7 @@ for case in ["2um", "10um", "400", "800"]:
 
     if case == "10um":
         for s in [-1, 1]:
-            for (x, y) in [(22.5, -35), (42.5, 0), (22.5, 35)]:
-                fin.add_ref(ppln_test()).move((s*x*1e3, y*1e3))
-
+            for x, y in [(22.5, -35), (42.5, 0), (22.5, 35)]:
+                fin.add_ref(ppln_test()).move((s * x * 1e3, y * 1e3))
 
     fin.write_gds(os.path.join(GDS, f"{this_name}.gds"), with_metadata=False)

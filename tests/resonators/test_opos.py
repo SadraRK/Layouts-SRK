@@ -13,7 +13,7 @@ from layout import pdk
 from layout.core.layers import Layers
 from layout.devices.couplers import directional_coupler_straight
 from layout.resonators.opos import mux_rep, opo
-from tests.helpers import assert_has_ports, assert_valid_component
+from tests.helpers import assert_has_ports, assert_ports_clockwise, assert_valid_component
 
 
 def _region(c, layer=Layers.wg):
@@ -82,10 +82,8 @@ PDK_MUX = partial(
 )
 
 
-@pytest.fixture(scope="module")
-def mux():
-    """The 2x2 every :func:`mux_rep` default is built from."""
-    return directional_coupler_straight()
+#: A 2x2 whose ports sit closer together than a dumped end swings.
+TIGHT = partial(directional_coupler_straight, radius=20, bend_angle=2)
 
 
 @pytest.fixture(scope="module")
@@ -135,7 +133,7 @@ class TestMuxElements:
 class TestMuxRep:
     """layout.resonators.opos.mux_rep"""
 
-    def test_two_muxes_span_the_requested_join(self, subtests, mux):
+    def test_two_muxes_span_the_requested_join(self, subtests):
         c = mux_rep()
         assert_valid_component(c)
 
@@ -149,10 +147,10 @@ class TestMuxRep:
             assert longer.dbbox().width() - c.dbbox().width() == pytest.approx(100, abs=2e-3)
 
         with subtests.test("span is two muxes plus the tapers and the straight"):
-            mux_length = mux.dbbox().width()
+            mux_length = directional_coupler_straight().dbbox().width()
             assert c.dbbox().width() == pytest.approx(2 * mux_length + 2 * 100 + 200, abs=2e-3)
 
-    def test_the_join_is_drawn_at_the_requested_width(self, subtests, mux):
+    def test_the_join_is_drawn_at_the_requested_width(self, subtests):
         for width in (1.6, 2.4):
             c = mux_rep(width=width)
             with subtests.test("a mid-span cut is one guide of that width", width=width):
@@ -164,14 +162,14 @@ class TestMuxRep:
                 grown = mux_rep(width=width, length=400)
                 assert _area(grown) - _area(c) == pytest.approx(200 * width, abs=1e-2)
 
-    def test_the_two_muxes_mirror_each_other(self, mux):
+    def test_the_two_muxes_mirror_each_other(self):
         """The pair faces east-west, so the drawn ribbon is its own mirror image."""
         c = mux_rep()
         r = _region(c)
         mirrored = r.transformed(kdb.Trans(kdb.Trans.M90))
         assert (r ^ mirrored).area() * c.kcl.dbu**2 < 1e-4 * _area(c)
 
-    def test_cross_joins_the_guide_opposite_the_export(self, subtests, mux):
+    def test_cross_joins_the_guide_opposite_the_export(self, subtests):
         """An adiabatic mux hands the exported mode to the other guide.
 
         With ``cross``, the join lands on that guide, so the exported ``o1``/``o2``
@@ -188,6 +186,18 @@ class TestMuxRep:
             assert rails["o1"] == rails["o2"]
             assert rails["oo1"] != rails["oo2"]
 
+        for small_join in (False, True):
+            for cross in (False, True):
+                with subtests.test(
+                    "every dumped end turns away from the other guide",
+                    small_join=small_join,
+                    cross=cross,
+                ):
+                    c = mux_rep(
+                        mux_spec=TIGHT, small_join=small_join, cross=cross, terminate_visible=True
+                    )
+                    assert len(_rails(c)) == 3
+
     def test_small_join_exports_the_narrow_guide(self, subtests, pdk_mux):
         widths = {p.name: p.width for p in pdk_mux.ports}
         assert widths["o1"] != pytest.approx(widths["o2"])
@@ -202,7 +212,11 @@ class TestMuxRep:
             assert c.ports["o1"].width == pytest.approx(widths["o2"])
             assert c.ports["oo1"].width == pytest.approx(widths["o1"])
 
-    def test_west_ports_face_out_and_end_the_drawn_guide(self, subtests, mux):
+        with subtests.test("a bias bound into mux_spec reaches the mux"):
+            c = mux_rep(mux_spec=partial(PDK_MUX, bias_width=0.1))
+            assert c.ports["o1"].width == pytest.approx(widths["o1"] + 0.1)
+
+    def test_west_ports_face_out_and_end_the_drawn_guide(self, subtests):
         c = mux_rep()
         assert_has_ports(c, "o1", "o2", "oo1", "oo2")
         region = _region(c)
@@ -215,7 +229,7 @@ class TestMuxRep:
                 assert _rail_of(c, rails, *port.center) is not None
                 assert not _beyond(c, port, 2.0, region)
 
-    def test_terminate_visible_radiates_the_west_stubs(self, subtests, mux):
+    def test_terminate_visible_radiates_the_west_stubs(self, subtests):
         plain = mux_rep()
         terminated = mux_rep(terminate_visible=True)
         stub = plain.ports["oo1"]
@@ -232,7 +246,7 @@ class TestMuxRep:
 class TestOpo:
     """layout.resonators.opos.opo"""
 
-    def test_ports_are_the_only_free_ends(self, subtests, mux):
+    def test_ports_are_the_only_free_ends(self, subtests):
         c = opo()
         assert_valid_component(c)
         assert_has_ports(c, "o1", "o2", "oo1", "oo2")
@@ -250,7 +264,10 @@ class TestOpo:
             assert where["oo1"] == where["oo2"]
             assert where["o1"] != where["oo1"]
 
-    def test_the_mux_dumps_pass_straight_through(self, subtests, mux):
+        with subtests.test("o1 and o2 run clockwise from the lower left"):
+            assert_ports_clockwise(c)
+
+    def test_the_mux_dumps_pass_straight_through(self, subtests):
         c = opo()
         inner = mux_rep()
         for name in ("oo1", "oo2"):
@@ -274,7 +291,7 @@ class TestOpo:
             matched = opo(mux_wg_spec=rep, bend_width=rep().ports["o1"].width)
             assert base.dbbox().width() - matched.dbbox().width() == pytest.approx(40, abs=0.5)
 
-    def test_a_terminated_mux_cannot_be_closed(self, mux):
+    def test_a_terminated_mux_cannot_be_closed(self):
         """``opo`` passes the mux dumps through, so the mux must still export them."""
         with pytest.raises(KeyError, match="oo1"):
             opo(mux_wg_spec=partial(mux_rep, terminate_visible=True))

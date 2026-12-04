@@ -23,7 +23,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from tapeout.yue.tapered_local import (
     edge_coupler,
     tapered_fiber_3d,
@@ -266,7 +266,7 @@ def build_layout() -> gf.Component:
         ((chip_shape[0] - 1000, chip_shape[1] - 2500), 80),
     ):
         fin.add_ref(
-            calipermarker_array(
+            marker_caliper_array(
                 chip_shape=marker_chip_shape,
                 arm_length=arm_length,
                 layer1=MARKER_LAYER,

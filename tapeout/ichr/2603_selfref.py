@@ -11,13 +11,13 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.markers import marker_caliper_array, marker_dicing
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import (
     extend,
     route0,
 )
-from layout.nonlinear.ppln import ppln_electrode
+from layout.nonlinear.ppln import pad_offset_default, ppln_electrode
 from layout.resonators.racetracks import racetrack
 from layout.resonators.rings import ring_point
 
@@ -107,9 +107,12 @@ def racetrack_ppln(
     # ppln = ppln()
 
     for port in ["u", "d"]:
-        c.add_ref(ppln(pad_offset_x=(-200 if port == "u" else 200), name=name + f"_{port}")).move(
-            (0, racetrack_ref.ports[port].center[1])
-        )
+        c.add_ref(
+            ppln(
+                pad_offset=((-200 if port == "u" else 200), pad_offset_default[1]),
+                name=name + f"_{port}",
+            )
+        ).move((0, racetrack_ref.ports[port].center[1]))
 
     c.add_ports(racetrack_ref.ports)
 
@@ -192,9 +195,9 @@ fin.add_ref(
     gf.components.rectangle(size=(shape[0] + 1e4, shape[1] + 1e4), centered=True, layer=(0, 0))
 )
 fin.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
-fin.add_ref(marker_ebl(shape))
+fin.add_ref(marker_dicing(shape))
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
     )
 )
@@ -203,7 +206,7 @@ fin.add_ref(
 for x in [-10500, -3300, 3300, 10500]:
     fin.add_ref(
         qrcode_array(
-            array_size=(1, 7),
+            array_shape=(1, 7),
             array_pitch=(3e3, 3.35e3),
             array_offset=(x, 0),
             scale=5,
@@ -211,7 +214,7 @@ for x in [-10500, -3300, 3300, 10500]:
             layer=Layers.poleelectrode,
         )
     )
-# fin.add_ref(calipermarker_array(marker_x=5000, marker_y=10000, layer1=Layers.wg, layer2=(0,0)))
+# fin.add_ref(marker_caliper_array(chip_shape=(10000, 20000), layer1=Layers.wg, layer2=(0,0)))
 
 # Add PPLN
 DY = 500
@@ -242,7 +245,7 @@ if True:
         example = selfref_set(
             width=width,
             ppln_length=5e3,
-            pad_offset_x=(-200 if j % 2 == 0 else 200),
+            pad_offset=((-200 if j % 2 == 0 else 200), pad_offset_default[1]),
             period=(base_period * period * (1 + chirp / 2), base_period * period * (1 - chirp / 2)),
             name=name,  # + f"_{i % 2}",
         )

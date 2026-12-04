@@ -21,7 +21,6 @@ import numpy as np
 from gdsfactory import logger
 
 from layout.devices.couplers import crossing, directional_coupler, directional_coupler_straight
-from layout.devices.interferometers import mzi
 from layout.core.routing import (
     _connect_intersection_strict,
     _FallbackToAta,
@@ -29,7 +28,6 @@ from layout.core.routing import (
     connect,
     connect_intersection,
 )
-from layout.devices.couplers import crossing, directional_coupler
 from layout.electrooptics.rf import coplanar, get_electrode_length
 
 # Importing layout.core installs the port helpers (extend, bend_*, ...) on every gf.Port.
@@ -144,9 +142,8 @@ def am(
 ):
     """Amplitude modulator: a balanced :func:`~layout.devices.interferometers.mzi` whose arms run down one electrode.
 
-    Each coupler is a :func:`~layout.devices.couplers.directional_coupler_straight` fanned out
-    to the electrode's gap spacing, and the arms run straight between the electrode's ``wg*``
-    ports.
+    The single balanced stage of :func:`am_cascaded`: each coupler is fanned out to the
+    electrode's gap spacing, and the arms run straight between the electrode's ``wg*`` ports.
 
     Parameters
     ----------
@@ -166,40 +163,17 @@ def am(
         The :func:`~layout.devices.interferometers.mzi` optical ports, so a 2x2-2x2 ``am`` is
         itself a ``coupler_spec``; ``rf1``/``rf2`` drive the electrode.
     """
-    coupler_spec2 = coupler_spec2 or coupler_spec
-    cpw = coplanar_spec()
-    span = cpw.ports["wg3"].center[0] - cpw.ports["wg1"].center[0]
-    dy = cpw.ports["wg2"].center[1] - cpw.ports["wg1"].center[1]
-
-    # Fan out the face each coupler turns to the arms; mzi mirrors an output 1x2.
-    face2 = -1 if "o4" in gf.get_component(coupler_spec2).ports else 1
-    fan = partial(directional_coupler_straight, dy=dy, angle_out=angle_out)
-    fan1 = partial(fan, coupler_spec, sides=(1,))
-    fan2 = partial(fan, coupler_spec2, sides=(face2,))
-    reach1 = fan1().ports["ur"].center[0]
-    reach2 = face2 * fan2().ports["ul" if face2 < 0 else "ur"].center[0]
-
+    specs = [coupler_spec, coupler_spec2 or coupler_spec]
     c = gf.Component()
-    interferometer = c.add_ref(
-        mzi(
-            coupler_spec=fan1,
-            coupler_spec2=fan2,
-            unbalance_length=None,
-            distance=span + reach1 + reach2,
-            bend_kwargs={"routing_width": 2},
+    ref = c.add_ref(
+        am_cascaded(
+            coupler_spec=specs,
+            coplanar_spec=coplanar_spec,
+            unbalance_length=0,
+            angle_out=angle_out,
         )
     )
-    pm = c.add_ref(cpw).move(((reach1 - reach2) / 2, 0))
-    bent = {}
-    for p in interferometer.ports:
-        xy = (round(p.center[0], 3), round(p.center[1], 3))
-        if xy not in bent:
-            turn = np.sign(p.center[1]) * np.sign(np.cos(np.deg2rad(p.orientation)))
-            bent[xy] = p.bend_by(turn * angle_out, add_to_component=c) if angle_out else p
-        c.add_port(p.name, port=bent[xy])
-    c.add_port("rf1", port=pm.ports["rf1"])
-    c.add_port("rf2", port=pm.ports["rf2"])
-
+    c.add_ports(ref.ports)
     return c
 
 
@@ -208,6 +182,7 @@ def am_cascaded(
     coupler_spec=directional_coupler,
     coplanar_spec=coplanar,
     unbalance_length=(1e3, 2e3),
+    angle_out=0,
 ):
     """Cascade of unbalanced Mach-Zehnders whose arms share one electrode.
 
@@ -228,6 +203,10 @@ def am_cascaded(
     unbalance_length : float OR list of float
         Each stage's extra path, in microns, one stage per entry. Positive draws the trombone
         on the upper arm, negative on the lower, ``0`` none.
+    angle_out : float
+        Outward turn, in degrees, of the couplers' ports: the arm ports before the fan-out,
+        and the outer ports, which leave at that angle as ``directional_coupler``'s do. A
+        coupler whose ports are horizontal, such as a PDK coupler, needs one.
 
     Returns
     -------
@@ -258,7 +237,7 @@ def am_cascaded(
         if 0 < k < n and not two_by_two:
             raise ValueError(f"am_cascaded: coupler {k} sits between two stages and must be a 2x2")
         sides = (1,) if k == 0 or not two_by_two else (-1,) if k == n else (-1, 1)
-        ref = c.add_ref(directional_coupler_straight(spec, dy=dy, sides=sides))
+        ref = c.add_ref(directional_coupler_straight(spec, dy=dy, sides=sides, angle_out=angle_out))
         west = ("ur", "lr") if k == n and not two_by_two else ("ul", "ll")
         if k == n and not two_by_two:
             ref.mirror_x()
@@ -309,9 +288,13 @@ def am_cascaded(
         (ref, name) for ref, names in ends for name in (names if "ul" in ref.ports else ("o1",))
     ]
     for k, (ref, name) in enumerate(outer):
-        c.add_port(f"o{k + 1}", port=ref.ports[name])
+        p = ref.ports[name]
+        if angle_out:
+            turn = np.sign(p.center[1]) * np.sign(np.cos(np.deg2rad(p.orientation)))
+            p = p.bend_by(turn * angle_out, add_to_component=c)
+        c.add_port(f"o{k + 1}", port=p)
         if name != "o1":
-            c.add_port(name, port=ref.ports[name])
+            c.add_port(name, port=p)
 
     return c
 
@@ -519,7 +502,7 @@ def _draw_recycling_delay(
 def recycler(
     coupler_spec=directional_coupler,
     unbalance_length=2.8e3,
-    pitch=300,
+    distance=300,
     unbalance_width=None,
     fold=0,
     cap_side=1,
@@ -535,8 +518,9 @@ def recycler(
     unbalance_length : float
         Drawn length of the delay arm over the short arm, in microns. Positive draws the
         delay above the couplers, negative below; the short arm takes the other side.
-    pitch : float
-        Center-to-center coupler spacing, in microns.
+    distance : float
+        Center-to-center coupler separation, in microns, as in
+        :func:`~layout.devices.interferometers.mzi`.
     unbalance_width : float, optional
         Width of the delay arm, in microns. ``None`` takes the coupler's port width.
     fold : int
@@ -566,9 +550,9 @@ def recycler(
     dc = coupler_spec(bend_angle=12)
 
     side = 1 if unbalance_length >= 0 else -1
-    x0 = -pitch if fold < 0 else 0
+    x0 = -distance if fold < 0 else 0
     dc1 = c.add_ref(dc).move((x0, 0))
-    dc2 = c.add_ref(dc).move((x0 + pitch, 0))
+    dc2 = c.add_ref(dc).move((x0 + distance, 0))
 
     # The short arm, on the side away from the delay.
     short1, short2 = (
@@ -644,17 +628,18 @@ def am_pm_pm(
     pad_pitch : float
         Center-to-center electrode spacing, in microns.
     coupler_spec2 : ComponentSpec
-        Output of the amplitude section, called with ``pitch`` and ``unbalance_width``;
-        unused amplitude-section light returns through it to ``o3``. ``None`` leaves the
+        Output of the amplitude section, called with ``distance`` and ``unbalance_width``;
+        unused amplitude-section light returns through it to ``o6``. ``None`` leaves the
         amplitude-section arms open.
 
     Returns
     -------
     gf.Component
-        ``o2`` the through output. ``o4`` is the input end when ``am_length=0`` and
-        otherwise marks the upper electrode's ``wg2``, as ``o1`` marks its ``wg1``. With
-        ``coupler_spec2``, ``o5``/``o6`` are the input coupler's free ports and ``o3`` the
-        dump. ``rf1``/``rf2`` drive the upper electrode and ``rf3``/``rf4`` the lower.
+        ``o1`` the through output. ``o3`` is the input end when ``am_length=0`` and
+        otherwise marks the upper electrode's ``wg2``, as ``o2`` marks its ``wg1``; a marker
+        is typed ``placement``. With ``coupler_spec2``, ``o4``/``o5`` are the input coupler's
+        free ports and ``o6`` the dump. ``rf1``/``rf2`` drive the upper electrode and
+        ``rf3``/``rf4`` the lower.
     """
     if am_length == 0:
         coupler_spec2 = None
@@ -678,18 +663,18 @@ def am_pm_pm(
     connect_intersection(c, pm2.ports["wg2"].flipped(), c2wg4.flipped(), routing_width=2)
     connect_intersection(c, pm2.ports["wg1"].flipped(), pm2.ports["wg3"].flipped(), routing_width=2)
 
-    connect_intersection(c, pm1.ports["wg4"], X.ports["o1"])
-    connect_intersection(c, X.ports["o3"], c2wg4)
+    connect_intersection(c, pm1.ports["wg4"], X.ports["o3"])
+    connect_intersection(c, X.ports["o1"], c2wg4)
     connect_intersection(c, X.ports["o2"], c1wg3)
     connect_intersection(c, X.ports["o4"], pm2.ports["wg3"])
 
     # Input (might be connected to AM later)
     p1 = pm1.ports["wg2"]
-    c.add_port("o4", port=p1 if am_length else p1.copy(width=0.8))
+    c.add_port("o3", port=p1 if am_length else p1.copy(width=0.8, port_type="optical"))
 
     # Main output
     p2 = pm2.ports["wg1"]
-    c.add_port("o2", port=p2)
+    c.add_port("o1", port=p2.copy(port_type="optical"))
 
     for i, pm in enumerate((pm1, pm2)):
         for j in (1, 2):
@@ -698,7 +683,7 @@ def am_pm_pm(
     if am_length == 0:
         # Top PM arms
         p3 = pm1.ports["wg3"].copy()
-        pa = c.ports["o4"].flipped()
+        pa = c.ports["o3"].flipped()
         pb = pm1.ports["wg4"].flipped()
         pc = pm1.ports["wg1"].flipped()
         pd = p3.flipped()
@@ -765,10 +750,10 @@ def am_pm_pm(
                 (np.array(p3.center) + np.array(p1.center)) / 2 + np.array([250, 0])
             )
 
-            recycling_pitch = dc_positions_recycling[2] - dc_positions_recycling[1]
-            rec = c.add_ref(coupler_spec2(pitch=recycling_pitch, unbalance_width=am_lr.width)).move(
-                (-length / 2 + am_length + dc_positions_recycling[1], 0.5 * pad_pitch)
-            )
+            recycling_distance = dc_positions_recycling[2] - dc_positions_recycling[1]
+            rec = c.add_ref(
+                coupler_spec2(distance=recycling_distance, unbalance_width=am_lr.width)
+            ).move((-length / 2 + am_length + dc_positions_recycling[1], 0.5 * pad_pitch))
 
             connect_bend = partial(gf.components.bend_euler, radius=300)
 
@@ -776,16 +761,16 @@ def am_pm_pm(
             connect_intersection(c, p3, dc0.ports["o2"], bend=connect_bend)
             connect_intersection(c, p1, dc0.ports["o1"], bend=connect_bend)
 
+            c.add_port("o4", port=dc0.ports["o3"])
             c.add_port("o5", port=dc0.ports["o4"])
-            c.add_port("o6", port=dc0.ports["o3"])
 
             # AM connections 2
             connect_intersection(c, am_lr.flipped(), rec.ports["o2"], bend=connect_bend)
             connect_intersection(c, am_ur.flipped(), rec.ports["o1"], bend=connect_bend)
 
-            # After delay line: one pitch past the second coupler's west face
+            # After delay line: one separation past the second coupler's west face
             connect_bend = partial(gf.components.bend_euler, radius=400)
-            port_after = rec.ports["o1"].translated(2 * recycling_pitch, 0)
+            port_after = rec.ports["o1"].translated(2 * recycling_distance, 0)
 
             connect_intersection(c, rec.ports["o4"], port_after, bend=connect_bend)
 
@@ -796,15 +781,15 @@ def am_pm_pm(
             connect_intersection(c, port_dump, rec.ports["o3"])
 
             dump = gf.Port(
-                "o3",
+                "o6",
                 center=(X.ports["o4"].center[0] + 20, pm2.ports["wg3"].center[1] + 300),
                 width=port_dump.width,
                 orientation=90,
                 layer=arm_layer,
             )
-            c.add_port("o3", port=dump.flipped())
+            c.add_port("o6", port=dump.flipped())
             connect_intersection(c, dump, port_dump.flipped())
 
-        c.add_port("o1", port=pm1.ports["wg1"])
+        c.add_port("o2", port=pm1.ports["wg1"])
 
     return c

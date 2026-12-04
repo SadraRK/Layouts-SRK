@@ -239,7 +239,7 @@ def get_intersection(port1, port2):
 
     Parameters
     ----------
-    port1, port2 : Port | (point, direction)
+    port1, port2 : Port OR (point, direction)
         Duck-typed: a Port, or a ``(point, direction)`` ray where the point
         is a Port or 2-vector and the direction is an angle, 2-vector or
         Port.
@@ -638,18 +638,17 @@ def bend_towards(
     port after the bend; with no drawing target (see *add_to_component*) the
     output port is computed arithmetically and no geometry is created anywhere
     (dry run).
-    The output port preserves the input port's name.
 
-    If the port already faces *orientation* (modulo 360 degrees) the input port is
-    returned unchanged and no geometry is added.
+    If the port already faces *orientation* (modulo 360 degrees) a copy of the input port
+    is returned and no geometry is added.
 
     Parameters
     ----------
-    orientation : float | (dx, dy) | Port
+    orientation : float OR (float, float) OR Port
         Target direction: an angle in degrees (0 = east, 90 = north,
         180 = west, 270 = south), a 2-vector, or another Port (its
         orientation is used).
-    bend : callable | float, optional
+    bend : callable OR float, optional
         Factory that produces a bend component when called with ``angle``,
         ``width`` / ``cross_section``, and ``layer``.  Duck-typed: a bare
         number means "the default Euler bend with this radius".  ``None``

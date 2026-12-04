@@ -22,7 +22,7 @@ ELEMENT = {  # a pdk focusing_grating payload; teeth are (gap, tooth)
     "wavelength": 0.78,
     "wg_width": 0.4,
     "support_width": 0.0,
-    "layer_name": "wg",
+    "layer": "wg",
 }
 
 
@@ -64,15 +64,6 @@ def _first_period(c, y=0.0005):
     return xs[3] - xs[2], xs[4] - xs[3]  # past the taper and the fill it sits on
 
 
-def _drawn_layers(component):
-    """GDS layers the component actually puts geometry on."""
-    return [
-        str(component.kcl.layout.get_info(index))
-        for index in component.kcl.layout.layer_indexes()
-        if not kdb.Region(component.kdb_cell.begin_shapes_rec(index)).is_empty()
-    ]
-
-
 class TestGratings:
     """layout.coupling.grating"""
 
@@ -92,10 +83,6 @@ class TestGratings:
                 bb2.width(), rel=1e-3
             ) or bb1.height() != pytest.approx(bb2.height(), rel=1e-3)
 
-        with subtests.test("bias_tooth and bias_gap build"):
-            for kw in (dict(bias_tooth=0.05), dict(bias_gap=0.02)):
-                assert_valid_component(grating(period=0.8, **kw))
-
         with subtests.test("each bias lands on its own half, so either lengthens the period"):
             for period in (0.8, 1.0):
                 for bias_tooth in (-0.1, 0, 0.05):
@@ -113,25 +100,48 @@ class TestGratings:
                             atol=2e-3,
                         )
 
+        with subtests.test("bias_period splits evenly between tooth and gap"):
+            for bias_period in (-0.1, 0.05):
+                for bias_tooth, bias_gap in ((0, 0), (0.05, -0.02)):
+                    tooth, gap = _first_period(
+                        grating(bias_period=bias_period, bias_tooth=bias_tooth, bias_gap=bias_gap)
+                    )
+                    np.testing.assert_allclose(
+                        [tooth, gap],
+                        [0.4 + bias_period / 2 + bias_tooth, 0.4 + bias_period / 2 + bias_gap],
+                        atol=2e-3,
+                    )
+
         with subtests.test("nothing is drawn off the waveguide layer"):
             assert list(grating().layers) == [tuple(Layers.wg)]
 
-        with subtests.test(
-            "n_periods, taper_length, taper_angle, wavelength and layer_slab "
-            "are accepted but draw the same teeth"
-        ):
-            base = _region(grating(), Layers.wg)
+        with subtests.test("n_periods, taper_length, taper_angle and wavelength are forwarded"):
             for kwargs in (
                 {"n_periods": 30},
                 {"taper_length": 60},
                 {"taper_angle": 45},
                 {"wavelength": 1.31},
             ):
-                assert (base ^ _region(grating(**kwargs), Layers.wg)).is_empty(), kwargs
-            # A forwarded slab would add a layer, not change the waveguide.
-            assert sorted(_drawn_layers(grating(layer_slab=Layers.globalmarker))) == sorted(
-                _drawn_layers(grating())
-            )
+                settings = dict(n_periods=12, taper_length=20, taper_angle=20, wavelength=1.55)
+                settings.update(kwargs)
+                ref = gf.Component()
+                ref.add_ref(
+                    gf.components.grating_coupler_elliptical_uniform(
+                        period=0.8,
+                        bias_gap=0,
+                        layer_slab=None,
+                        cross_section=gf.cross_section.strip(width=0.8, layer=Layers.wg),
+                        **settings,
+                    )
+                ).move((-24, 0))
+                drawn = _region(grating(**kwargs), Layers.wg)
+                assert (drawn ^ _region(ref, Layers.wg)).is_empty(), kwargs
+                assert not (drawn ^ _region(grating(), Layers.wg)).is_empty(), kwargs
+
+        with subtests.test("layer_slab draws a slab on its layer"):
+            slab = grating(layer_slab=Layers.globalmarker)
+            assert not _region(slab, Layers.globalmarker).is_empty()
+            assert (_region(slab, Layers.wg) ^ _region(grating(), Layers.wg)).is_empty()
 
 
 class TestGratingLoopback:
@@ -218,6 +228,10 @@ class TestRenderFocusingGrating:
             assert list(moved.layers) == [tuple(Layers.grating)]
             assert moved.ports["o1"].layer == gf.get_layer(Layers.grating)
             assert (_region(moved, Layers.grating) ^ _region(default, Layers.wg)).area() == 0
+
+        with subtests.test("the payload's own layer is the drawn layer"):
+            stored = render_focusing_grating({**ELEMENT, "layer": "grating"}, num_points=20)
+            assert list(stored.layers) == [tuple(Layers.grating)]
 
         with subtests.test("a width override reopens the taper without moving the teeth"):
             default = render_focusing_grating(ELEMENT, num_points=64)

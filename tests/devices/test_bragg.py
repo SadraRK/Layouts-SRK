@@ -11,6 +11,7 @@ from layout.devices.bragg import bragg_ramped_chirped, dispersive_element
 from tests.helpers import (
     assert_has_ports,
     assert_orientations,
+    assert_ports_clockwise,
     assert_valid_component,
     drawn_region,
 )
@@ -112,17 +113,26 @@ class TestBragg:
 
         with subtests.test("outcoupling=updown ports vertical"):
             c = dispersive_element(outcoupling="updown")
-            for name in ("o1", "o2"):
+            for name in ("ll", "ul"):
                 ori = c.ports[name].orientation % 360
                 assert ori in (90, 270) or abs(ori - 90) < 10 or abs(ori - 270) < 10
 
         with subtests.test("pathlengths pair up across the coupler"):
             c = dispersive_element()
-            pl = {name: c.ports[name].pathlength for name in ("o1", "o2", "o3", "o4")}
-            assert pl["o1"] == pytest.approx(pl["o4"])  # lower arm + its Bragg
-            assert pl["o2"] == pytest.approx(pl["o3"])  # upper arm + its Bragg
+            pl = {name: c.ports[name].pathlength for name in ("ll", "ul", "ur", "lr")}
+            assert pl["ll"] == pytest.approx(pl["lr"])  # lower arm + its Bragg
+            assert pl["ul"] == pytest.approx(pl["ur"])  # upper arm + its Bragg
             # every waveguide contains a full Bragg plus the coupler arm
             bragg_length = bragg_ramped_chirped().ports["o2"].pathlength
             assert min(pl.values()) > bragg_length > 0
-            # "testing" outcoupling draws two bends on o1 vs one small one on o2
-            assert pl["o1"] > pl["o2"]
+            # "testing" outcoupling draws two bends on ll vs one small one on ul
+            assert pl["ll"] > pl["ul"]
+
+        for outcoupling in (None, "left", "updown", "testing"):
+            with subtests.test(
+                "o1-o4 run clockwise and alias the corners", outcoupling=outcoupling
+            ):
+                c = dispersive_element(outcoupling=outcoupling)
+                assert_ports_clockwise(c)
+                numbered = {tuple(c.ports[f"o{i}"].center) for i in range(1, 5)}
+                assert numbered == {tuple(c.ports[k].center) for k in ("ll", "ul", "ur", "lr")}

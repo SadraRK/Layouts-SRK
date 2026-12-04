@@ -6,7 +6,8 @@ Composites take their grating as a ``grating_spec`` callable (customize with
 under-etch fattening the tooth, and ``bias_gap``, an over-etch widening the space -- not the
 ``bias_width``/``bias_spacing`` pair the waveguide components use; either grating bias alone
 lengthens the period, so a sweep of one bias is a period sweep and gdsfactory's
-period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b`` here.
+period-preserving ``bias_gap=b`` is ``bias_gap=b, bias_tooth=-b`` here.  ``bias_period=b`` is
+``bias_tooth=bias_gap=b/2``.
 """
 
 import warnings
@@ -28,6 +29,7 @@ def grating(
     period=0.8,
     bias_tooth=0,
     bias_gap=0,
+    bias_period=0,
     width=0.8,
     layer=Layers.wg,
     n_periods=12,
@@ -41,14 +43,22 @@ def grating(
     Parameters
     ----------
     period : float
-        Design pitch, in microns; the drawn one is ``period + bias_tooth + bias_gap``.
+        Design pitch, in microns; the drawn one is
+        ``period + bias_period + bias_tooth + bias_gap``.
     bias_tooth, bias_gap : float
         The grating bias pair described in the module docstring, in microns.
+    bias_period : float
+        Pitch offset, in microns, split evenly between tooth and gap.
     width : float
         Waveguide width at ``o1``, in microns.
-    n_periods, taper_length, taper_angle, wavelength, layer_slab
-        Accepted but not forwarded: the grating is drawn at 12 periods, a 20 micron flare
-        at 20 degrees, 1.55 microns and no slab, whatever they are set to.
+    n_periods : int
+        Number of teeth.
+    taper_length, taper_angle : float
+        Flare length, in microns, and flare angle, in degrees.
+    wavelength : float
+        Design wavelength that sets the ellipse curvature, in microns.
+    layer_slab : LayerSpec or None
+        Layer of the slab under the grating; ``None`` draws none.
 
     Returns
     -------
@@ -59,13 +69,13 @@ def grating(
 
     ref = c.add_ref(
         gf.components.grating_coupler_elliptical_uniform(
-            period=period + bias_tooth + bias_gap,
-            n_periods=12,
-            taper_length=20,
-            taper_angle=20,
-            wavelength=1.55,
+            period=period + bias_period + bias_tooth + bias_gap,
+            n_periods=n_periods,
+            taper_length=taper_length,
+            taper_angle=taper_angle,
+            wavelength=wavelength,
             bias_gap=(bias_gap - bias_tooth) / 2,
-            layer_slab=None,
+            layer_slab=layer_slab,
             cross_section=gf.cross_section.strip(width=width, layer=layer),
         )
     ).move((-24, 0))
@@ -170,7 +180,7 @@ def grating_loopback(
 
 
 def _focusing_grating_geometry(params, bias_tooth=0, bias_gap=0, num_points=64):
-    r"""``(polys, port)`` from stored grating parameters. Mirror of the pp ``grating_geometry``.
+    r"""``(polys, port)`` from stored grating parameters.
 
     Runs along ``+x`` from a 180-facing port at ``y = 0``, the frame :func:`grating` and the
     gdsfactory couplers use, so either can stand in for the other as a ``grating_spec``.
@@ -296,7 +306,7 @@ def render_focusing_grating(
     params : dict
         Stored ``focusing_grating`` element payload (``teeth``, ``neff_slab``,
         ``focus_distance``, ``wg_width``, ``wavelength``, ...). Of its optional keys,
-        ``layer_name`` is the waveguide layer. The taper widens linearly from ``wg_width``
+        ``layer`` is the waveguide layer. The taper widens linearly from ``wg_width``
         over ``adiabat``, out to the half-width the cone has reached where the fill
         begins. A rail of width ``support_width`` at each end of the arcs ties the teeth
         to the fill region so the resist cannot collapse, and ``support_inset`` moves it
@@ -313,7 +323,7 @@ def render_focusing_grating(
     num_points : int
         Points sampled across each parabolic arc.
     layer : LayerSpec, optional
-        Overrides the element's own ``layer_name``.
+        Overrides the element's own ``layer``.
     width : float, optional
         Overrides the element's stored ``wg_width``, the waveguide width at the taper's
         narrow end, in microns. The cone is re-solved from it, so the taper still opens to the
@@ -342,7 +352,7 @@ def render_focusing_grating(
     )
 
     if layer is None:
-        device_layer = get_layer(params.get("layer_name", Layers.wg))
+        device_layer = get_layer(params.get("layer", Layers.wg))
     else:
         device_layer = layer
 

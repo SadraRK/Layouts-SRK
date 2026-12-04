@@ -27,7 +27,7 @@ from gdsfactory.technology.layer_stack import LogicalLayer
 
 from layout.core import layers
 
-# Technology folders sit directly under this package (a dir is a PDK iff it has a tech.json).
+# Root of the technology tree; a dir at any depth is a PDK iff it holds a tech.json.
 LIBRARY = Path(__file__).parent
 
 _TECH_SCHEMA = "layout.pdk.tech/2"
@@ -108,7 +108,7 @@ _STACK_KEYS = {
 }
 _WAVELENGTH_KEYS = {"width", "radius", "neff_slab", "source", "note"}
 
-#: Corner of a 2x2 device -> the numbered port there, counterclockwise from the lower left.
+#: Corner of a 2x2 device -> the numbered port there, clockwise from the lower left.
 _CORNERS = {"ll": "o1", "ul": "o2", "ur": "o3", "lr": "o4"}
 
 #: The 2 nm grid every port width sits on, in microns.
@@ -364,7 +364,7 @@ def _check_ribbons(ribbons, name):
         if ribbon["ports"] != expected:
             raise ValueError(
                 f"Element {name!r}: ribbon ports {ribbon['ports']} should be {expected}; ports "
-                "run o1, o2, ... counterclockwise from the lower left."
+                "run o1, o2, ... clockwise from the lower left."
             )
 
 
@@ -426,6 +426,17 @@ def _ensure_active_pdk():
         gf.gpdk.PDK.activate()
 
 
+def _technology_name(pdk_name):
+    """A technology folder, given as a ``str`` or ``Path``, as one cell-name token.
+
+    A folder inside :data:`LIBRARY` is named by its path from there, however it is spelled.
+    """
+    path = (LIBRARY / pdk_name).resolve()
+    if path.is_relative_to(LIBRARY.resolve()):
+        pdk_name = path.relative_to(LIBRARY.resolve()).as_posix()
+    return re.sub(r"[/\\:]", "_", str(pdk_name).strip("/\\"))
+
+
 def load_component(pdk_name, name, **kwargs):
     """Build a library element as a ``gf.Component``, optionally litho-biased.
 
@@ -448,14 +459,14 @@ def load_component(pdk_name, name, **kwargs):
     -------
     gf.Component
         Cached by ``<pdk>_<element>[_<options>]`` cell name, so library files must not
-        change in-process. A ribbon device carries ``o1``, ``o2``, ... counterclockwise from
+        change in-process, and a same-named cell already in the layout -- one imported from
+        an earlier GDS, say -- is returned as it is, unread and unchecked. A ribbon device carries ``o1``, ``o2``, ... clockwise from
         the lower left, each with its guide's ``pathlength``; a 2x2 adds the ``ll``/``ul``/
         ``ur``/``lr`` aliases. A grating carries ``o1``.
     """
     # Ahead of the cache: a zero-valued option leaves no trace in the cell name.
     _check_knobs(kwargs, _KNOBS[parse_element(name)["type"]], name)
-    technology = re.sub(r"[/\\:]", "_", str(pdk_name).strip("/\\"))
-    cell_name = f"{technology}_{name}{_cache_suffix(kwargs)}"
+    cell_name = f"{_technology_name(pdk_name)}_{name}{_cache_suffix(kwargs)}"
     try:
         return gf.Component(base=gf.kcl[cell_name].base)  # kcl yields a KCell; re-wrap it
     except (KeyError, ValueError):
@@ -469,7 +480,7 @@ def load_component(pdk_name, name, **kwargs):
         from layout.coupling import grating  # lazy: grating imports this module back
 
         params = data["geometry"]["focusing_grating"]
-        params = {**params, "layer_name": params["layer"], "wavelength": data["wavelength"][0]}
+        params = {**params, "wavelength": data["wavelength"][0]}
         component = grating.render_focusing_grating(params, **kwargs)
     component.name = cell_name
     return component
@@ -625,9 +636,10 @@ def build_pdk(pdk_name):
         cross_sections.setdefault("strip", *cross_sections.values())
     if "strip" not in cross_sections:
         warnings.warn(
-            "PDK {!r} binds no plain 'strip': it declares {} routing wavelengths, so route with "
-            "an explicit cross-section ({}) or gdsfactory's generic strip -- 0.5 um wide, R=10 "
-            "um, on {} rather than wg, unfabricable here -- is what you get.".format(
+            "PDK {!r} binds no plain 'strip': it declares {} routing wavelengths, so a gdsfactory "
+            "component or route needs an explicit cross-section ({}) or gets gdsfactory's generic "
+            "strip -- 0.5 um wide, R=10 um, on {} rather than wg, unfabricable here. Layout's "
+            "optical factories and routers take no width or radius from it.".format(
                 pdk_name,
                 len(cross_sections),
                 ", ".join(sorted(cross_sections)) or "none",
@@ -650,7 +662,7 @@ def build_pdk(pdk_name):
         folder,
     )
     return gf.Pdk(
-        name=pdk_name.replace("/", "_"),  # a nested tech name is a path, not a cell name
+        name=_technology_name(pdk_name),
         base_pdks=[gf.gpdk.get_generic_pdk()],
         layer_stack=build_layer_stack(tech.get("stack")),
         cross_sections=cross_sections,

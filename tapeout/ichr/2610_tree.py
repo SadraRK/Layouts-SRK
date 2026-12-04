@@ -11,7 +11,7 @@ from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.logos import get_cal, get_mj
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import connect
 from layout.core.sweep import sweep
@@ -275,13 +275,19 @@ def tree_chip(name, dc_spec, grating_spec, gap):
         y = max(p.center[1], y_u + 60) if side > 0 else p.center[1]
         pad = fin.add_ref(pads).rotate(-90 * side).move((p.center[0], y))
         if y != p.center[1]:
-            connect(p, pad.ports["rf1"], method="linear", cross_section=electrode, add_to_component=fin)
+            connect(
+                p, pad.ports["rf1"], method="linear", cross_section=electrode, add_to_component=fin
+            )
 
     # Dice crosses inset 1 mm x 200 um from the corners, just above the input coupler; wg-to-metal1
     # verniers 2 mm x 200 um in.
-    fin.add_ref(calipermarker_array((W - 2e3, H - 400), layer1=Layers.wg, layer2=None, arm_length=100))
     fin.add_ref(
-        calipermarker_array((W - 4e3, H - 400), layer1=Layers.wg, layer2=Layers.metal1, arm_length=75)
+        marker_caliper_array((W - 2e3, H - 400), layer1=Layers.wg, layer2=None, arm_length=100)
+    )
+    fin.add_ref(
+        marker_caliper_array(
+            (W - 4e3, H - 400), layer1=Layers.wg, layer2=Layers.metal1, arm_length=75
+        )
     )
 
     # Chip name on wg and on metal1 under the input line's top run, a Cal between the middle

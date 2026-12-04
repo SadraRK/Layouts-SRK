@@ -26,7 +26,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from layout.core import GDS
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.acoustics.phononics import phononic_tether
 from tapeout.yue.tapered_local import (
     edge_coupler,
@@ -41,20 +41,20 @@ from tapeout.yue.tether_variants import TETHER_FACTORIES
 # 1. MASK LAYERS AND FABRICATION TONES
 # =============================================================================
 
-NEGATIVE_RESIST_LAYER = Layers.wg       # GDS 10/0: negative-resist fine mask
+NEGATIVE_RESIST_LAYER = Layers.wg  # GDS 10/0: negative-resist fine mask
 # Temporary construction layer used to route and position the meander. It is
 # removed recursively before the final GDS is written.
 MEANDER_CONSTRUCTION_LAYER = (999, 0)
 # This device intentionally repurposes literal GDS 2/0 as its second EBL,
 # positive-resist full-etch mask around the PNC features.
 FULL_ETCH_LAYER = Layers.globalmarker  # GDS 2/0: surrounding MLA open mask
-PNC_EBL_LAYER = Layers.wg_doubleetch   # GDS 11/0: negative-resist PNC
+PNC_EBL_LAYER = Layers.wg_doubleetch  # GDS 11/0: negative-resist PNC
 PNC_NARROW_END_EXTENSION = 0.5
 LAYER2_LAYER10_COPY_DELAY = 0.5
 POSITIVE_RESIST_LAYER = FULL_ETCH_LAYER  # GDS 2/0: shared MLA open mask
-MARKER_LAYER = FULL_ETCH_LAYER           # GDS 2/0: markers and labels
-RIDGE_LAYER = Layers.mc                  # GDS 15/0: ridge taper
-RIDGE_PROTECTION_LAYER = Layers.mc2      # GDS 16/0: ridge protection
+MARKER_LAYER = FULL_ETCH_LAYER  # GDS 2/0: markers and labels
+RIDGE_LAYER = Layers.mc  # GDS 15/0: ridge taper
+RIDGE_PROTECTION_LAYER = Layers.mc2  # GDS 16/0: ridge protection
 RIDGE_PROTECTION_MARGIN = 0.2
 
 
@@ -172,6 +172,7 @@ MLA_CHANNEL_START_OFFSET = POSITIVE_WINDOW_END_EXTENSION
 # 6. PHONONIC-CRYSTAL SUPPORT COMPONENTS
 # =============================================================================
 
+
 @gf.cell
 def phononic_meander_support(
     width: float = REVIEW_TETHER_CONNECTION_WIDTH,
@@ -235,13 +236,9 @@ def phononic_meander_shield(
     section_start = 0
     for index in range(1, len(section_types)):
         if section_types[index] != section_types[section_start]:
-            section_ranges.append(
-                (section_start, index, bool(section_types[section_start]))
-            )
+            section_ranges.append((section_start, index, bool(section_types[section_start])))
             section_start = index
-    section_ranges.append(
-        (section_start, len(section_types), bool(section_types[section_start]))
-    )
+    section_ranges.append((section_start, len(section_types), bool(section_types[section_start])))
 
     tether = phononic_tether(
         width=width,
@@ -249,9 +246,7 @@ def phononic_meander_shield(
         gaps=gaps,
         overshoot=overshoot,
     )
-    tether_length = float(
-        tether.ports["a2"].center[0] - tether.ports["a1"].center[0]
-    )
+    tether_length = float(tether.ports["a2"].center[0] - tether.ports["a1"].center[0])
     cell_extent = max(float(max(segments)), width)
     cell_half_length = cell_extent / 2 + 1e-3
 
@@ -290,27 +285,20 @@ def phononic_meander_shield(
             len(lengths) - 1,
         )
         segment_index = max(segment_index, 0)
-        segment_fraction = (
-            path_position - cumulative_lengths[segment_index]
-        ) / lengths[segment_index]
-        center = (
-            points[segment_index]
-            + segment_fraction * vectors[segment_index]
-        )
+        segment_fraction = (path_position - cumulative_lengths[segment_index]) / lengths[
+            segment_index
+        ]
+        center = points[segment_index] + segment_fraction * vectors[segment_index]
         tangent = (
             vectors[segment_index] / lengths[segment_index]
             if tangent_override is None
             else tangent_override / np.linalg.norm(tangent_override)
         )
         normal = np.array([-tangent[1], tangent[0]])
-        tangent_angle = float(
-            np.degrees(np.arctan2(tangent[1], tangent[0]))
-        )
+        tangent_angle = float(np.degrees(np.arctan2(tangent[1], tangent[0])))
         for side in (-1, 1):
             anchor = center + side * normal * slab_width / 2
-            full_cells.add_ref(tether).rotate(
-                tangent_angle + side * 90
-            ).move(tuple(anchor))
+            full_cells.add_ref(tether).rotate(tangent_angle + side * 90).move(tuple(anchor))
         support_positions.append(float(path_position))
 
     # A single shared PNC is placed exactly at every straight/bend boundary.
@@ -321,14 +309,8 @@ def phononic_meander_shield(
         section_end_length = cumulative_lengths[stop]
         section_length = section_end_length - section_start_length
         requested_pitch = bend_pitch if is_bend else pitch
-        start_clearance = (
-            requested_pitch if start > 0 else cell_half_length
-        )
-        end_clearance = (
-            requested_pitch
-            if stop < len(lengths)
-            else cell_half_length
-        )
+        start_clearance = requested_pitch if start > 0 else cell_half_length
+        end_clearance = requested_pitch if stop < len(lengths) else cell_half_length
         usable_start = section_start_length + start_clearance
         usable_end = section_end_length - end_clearance
         if usable_end < usable_start:
@@ -445,9 +427,7 @@ def phononic_taper_shield(
         gaps=gaps,
         overshoot=overshoot,
     )
-    tether_length = float(
-        tether.ports["a2"].center[0] - tether.ports["a1"].center[0]
-    )
+    tether_length = float(tether.ports["a2"].center[0] - tether.ports["a1"].center[0])
     cell_extent = max(float(max(segments)), tether_width)
     cell_half_length = cell_extent / 2 + 1e-3
 
@@ -458,18 +438,10 @@ def phononic_taper_shield(
     # cell remains centered exactly at the 3 um taper endpoint but is no
     # longer cut in half by the end of the surrounding positive-resist band.
     band_end_extension = cell_half_length
-    band_x = np.concatenate(
-        ([-band_end_extension], x, [cutoff_x + band_end_extension])
-    )
-    band_inner_edge = np.concatenate(
-        ([inner_edge[0]], inner_edge, [inner_edge[-1]])
-    )
-    band_outer_edge = np.concatenate(
-        ([outer_edge[0]], outer_edge, [outer_edge[-1]])
-    )
-    upper_polygon = list(
-        zip(band_x, band_inner_edge, strict=True)
-    ) + list(
+    band_x = np.concatenate(([-band_end_extension], x, [cutoff_x + band_end_extension]))
+    band_inner_edge = np.concatenate(([inner_edge[0]], inner_edge, [inner_edge[-1]]))
+    band_outer_edge = np.concatenate(([outer_edge[0]], outer_edge, [outer_edge[-1]]))
+    upper_polygon = list(zip(band_x, band_inner_edge, strict=True)) + list(
         zip(band_x[::-1], band_outer_edge[::-1], strict=True)
     )
     lower_polygon = [(xi, -yi) for xi, yi in upper_polygon]
@@ -480,16 +452,10 @@ def phononic_taper_shield(
     support_positions = np.arange(pitch, cutoff_x + 1e-9, pitch)
     for support_x in support_positions:
         support_u = support_x / length
-        support_weight = (
-            6 * support_u**5 - 15 * support_u**4 + 10 * support_u**3
-        )
+        support_weight = 6 * support_u**5 - 15 * support_u**4 + 10 * support_u**3
         support_width = width1 + (width2 - width1) * support_weight
-        cuts.add_ref(tether).rotate(90).move(
-            (support_x, support_width / 2)
-        )
-        cuts.add_ref(tether).rotate(-90).move(
-            (support_x, -support_width / 2)
-        )
+        cuts.add_ref(tether).rotate(90).move((support_x, support_width / 2))
+        cuts.add_ref(tether).rotate(-90).move((support_x, -support_width / 2))
 
     component = gf.Component()
     # Layer 2 remains continuous across the taper and does not reveal PNC
@@ -510,9 +476,7 @@ def phononic_taper_shield(
     component.add_ref(pnc_cells)
     component.info["cutoff_width"] = cutoff_width
     component.info["cutoff_x"] = float(cutoff_x)
-    component.info["support_positions"] = [
-        float(value) for value in support_positions
-    ]
+    component.info["support_positions"] = [float(value) for value in support_positions]
     component.info["pnc_ebl_layer"] = tuple(pnc_layer)
     component.info["pnc_mla_layer"] = tuple(layer)
     component.info["pnc_ebl_tone"] = "negative_solid_pnc"
@@ -524,6 +488,7 @@ def phononic_taper_shield(
 # =============================================================================
 # 7. SUPPORT-ISLAND AND ADIABATIC-TAPER COMPONENTS
 # =============================================================================
+
 
 def rectangular_surround_slot() -> gf.Component:
     """Return the positive 5 um frame around the support island."""
@@ -585,10 +550,7 @@ def tapered_fiber_adiabatic(
         widths = np.concatenate(([width1, width1], widths[1:]))
 
     upper = [(float(xi), float(wi / 2)) for xi, wi in zip(x, widths)]
-    lower = [
-        (float(xi), float(-wi / 2))
-        for xi, wi in zip(x[::-1], widths[::-1])
-    ]
+    lower = [(float(xi), float(-wi / 2)) for xi, wi in zip(x[::-1], widths[::-1])]
     component = gf.Component()
     component.add_polygon(upper + lower, layer=layer)
     component.add_port(
@@ -626,10 +588,7 @@ def two_layer_tapered_fiber(
     1 um to the tether width.
     """
     if not 0 < ridge_taper_length <= POST_PNC_TAPER_LENGTH:
-        raise ValueError(
-            "ridge_taper_length must satisfy 0 < length <= "
-            "POST_PNC_TAPER_LENGTH"
-        )
+        raise ValueError("ridge_taper_length must satisfy 0 < length <= POST_PNC_TAPER_LENGTH")
     component = gf.Component()
 
     # The first transition is intentionally not drawn on Layer 10 because its
@@ -691,8 +650,7 @@ def two_layer_tapered_fiber(
         overshoot=PHONONIC_SUPPORT_OVERSHOOT,
     )
     release_band_width = float(
-        release_tether.ports["a2"].center[0]
-        - release_tether.ports["a1"].center[0]
+        release_tether.ports["a2"].center[0] - release_tether.ports["a1"].center[0]
     )
     transition_x = np.linspace(
         0.0,
@@ -700,21 +658,13 @@ def two_layer_tapered_fiber(
         ADIABATIC_TAPER_POINTS,
     )
     transition_u = transition_x / RIDGE_TAPER_LENGTH
-    transition_weight = (
-        6 * transition_u**5
-        - 15 * transition_u**4
-        + 10 * transition_u**3
-    )
+    transition_weight = 6 * transition_u**5 - 15 * transition_u**4 + 10 * transition_u**3
     release_x = PNC_TAPER_LENGTH + transition_x
     start_inner = PNC_TAPER_END_WIDTH / 2
     start_outer = start_inner + release_band_width
-    release_target_half_y = SLAB_EXTENSION_START_WIDTH / 2 + (
-        POSITIVE_WINDOW_MARGIN
-    )
+    release_target_half_y = SLAB_EXTENSION_START_WIDTH / 2 + (POSITIVE_WINDOW_MARGIN)
     release_inner = start_inner * (1 - transition_weight)
-    release_outer = start_outer + (
-        release_target_half_y - start_outer
-    ) * transition_weight
+    release_outer = start_outer + (release_target_half_y - start_outer) * transition_weight
     upper_release = list(zip(release_x, release_inner, strict=True)) + list(
         zip(release_x[::-1], release_outer[::-1], strict=True)
     )
@@ -732,9 +682,9 @@ def two_layer_tapered_fiber(
     )
     copy_u = copy_x_local / POST_PNC_TAPER_LENGTH
     copy_weight = 6 * copy_u**5 - 15 * copy_u**4 + 10 * copy_u**3
-    copy_width = PNC_TAPER_END_WIDTH + (
-        SLAB_EXTENSION_START_WIDTH - PNC_TAPER_END_WIDTH
-    ) * copy_weight
+    copy_width = (
+        PNC_TAPER_END_WIDTH + (SLAB_EXTENSION_START_WIDTH - PNC_TAPER_END_WIDTH) * copy_weight
+    )
     copy_x = PNC_TAPER_LENGTH + copy_x_local
     copy_upper = [
         (float(x_value), float(width_value / 2))
@@ -773,17 +723,14 @@ def two_layer_tapered_fiber(
     # sides of the waveguide.
     support_u = SUPPORT_TIP_POSITION / PNC_TAPER_LENGTH
     support_weight = 6 * support_u**5 - 15 * support_u**4 + 10 * support_u**3
-    local_slab_width = SLAB_EXTENSION_END_WIDTH + (
-        PNC_TAPER_END_WIDTH - SLAB_EXTENSION_END_WIDTH
-    ) * support_weight
+    local_slab_width = (
+        SLAB_EXTENSION_END_WIDTH + (PNC_TAPER_END_WIDTH - SLAB_EXTENSION_END_WIDTH) * support_weight
+    )
     support_size = (
         SUPPORT_TIP_WIDTH,
         SUPPORT_TIP_LENGTH + SUPPORT_TIP_OVERLAP,
     )
-    support_center_y = (
-        local_slab_width / 2
-        + (SUPPORT_TIP_LENGTH - SUPPORT_TIP_OVERLAP) / 2
-    )
+    support_center_y = local_slab_width / 2 + (SUPPORT_TIP_LENGTH - SUPPORT_TIP_OVERLAP) / 2
     if add_support_tips:
         for side in (-1, 1):
             support = component.add_ref(
@@ -806,25 +753,17 @@ def two_layer_tapered_fiber(
     component.info["profile"] = "two_layer_quintic_adiabatic"
     component.info["pnc_taper_length"] = PNC_TAPER_LENGTH
     component.info["post_pnc_taper_length"] = POST_PNC_TAPER_LENGTH
-    component.info["slab_extension_length"] = (
-        PNC_TAPER_LENGTH + POST_PNC_TAPER_LENGTH
-    )
+    component.info["slab_extension_length"] = PNC_TAPER_LENGTH + POST_PNC_TAPER_LENGTH
     component.info["slab_taper_length"] = SLAB_TAPER_LENGTH
     component.info["ridge_taper_length"] = ridge_taper_length
     component.info["support_tip_size"] = list(support_size)
     component.info["support_tip_position"] = SUPPORT_TIP_POSITION
     component.info["support_tips_added"] = add_support_tips
-    component.info["phononic_taper_support_added"] = (
-        add_phononic_taper_support
-    )
+    component.info["phononic_taper_support_added"] = add_phononic_taper_support
     component.info["layer10_max_taper_width"] = PNC_TAPER_END_WIDTH
-    component.info["layer2_end_distance"] = (
-        PNC_TAPER_LENGTH + RIDGE_TAPER_LENGTH
-    )
+    component.info["layer2_end_distance"] = PNC_TAPER_LENGTH + RIDGE_TAPER_LENGTH
     component.info["layer2_end_y_size"] = 2 * release_target_half_y
-    component.info["layer2_layer10_copy_delay"] = (
-        LAYER2_LAYER10_COPY_DELAY
-    )
+    component.info["layer2_layer10_copy_delay"] = LAYER2_LAYER10_COPY_DELAY
     component.info["slab_widths_at_extension"] = [
         SLAB_EXTENSION_END_WIDTH,
         PNC_TAPER_END_WIDTH,
@@ -840,6 +779,7 @@ def two_layer_tapered_fiber(
 # =============================================================================
 # 8. COUPLER ASSEMBLY AND SHARED MLA MASK
 # =============================================================================
+
 
 def make_tapered_coupler(
     tether_connection_width: float,
@@ -881,9 +821,7 @@ def make_tapered_coupler(
         alignment_tick_window_layer=POSITIVE_RESIST_LAYER,
         alignment_tick_window_width=ALIGNMENT_TIP_WINDOW_WIDTH,
         alignment_tick_window_length=ALIGNMENT_TIP_WINDOW_LENGTH,
-        alignment_tick_window_inward_shift=(
-            ALIGNMENT_TIP_WINDOW_INWARD_SHIFT
-        ),
+        alignment_tick_window_inward_shift=(ALIGNMENT_TIP_WINDOW_INWARD_SHIFT),
         alignment_tick_x_offset=SLAB_EXTENSION_LENGTH,
         glue_layers=(POSITIVE_RESIST_LAYER, Layers.via),
         oxide_open_layer=POSITIVE_RESIST_LAYER,
@@ -897,9 +835,7 @@ def make_tapered_coupler(
         oxide_open_duplicate_length=2000.0,
         oxide_open_duplicate_start_width=LAYER14_CHANNEL_START_WIDTH,
         oxide_open_duplicate_start_at_taper_end=False,
-        oxide_open_duplicate_start_offset=(
-            SLAB_EXTENSION_LENGTH + LAYER14_CHANNEL_START_OFFSET
-        ),
+        oxide_open_duplicate_start_offset=(SLAB_EXTENSION_LENGTH + LAYER14_CHANNEL_START_OFFSET),
     )
 
 
@@ -948,9 +884,7 @@ def add_shared_mla_window(
     ):
         angle = radians(orientation)
         outward = np.array([-cos(angle), -sin(angle)])
-        release_start = np.asarray(center, dtype=float) + (
-            release_start_distance * outward
-        )
+        release_start = np.asarray(center, dtype=float) + (release_start_distance * outward)
         clip_center = release_start + clip_length / 2 * outward
         clip = layer12_start_regions.add_ref(
             gf.components.rectangle(
@@ -975,11 +909,7 @@ def add_shared_mla_window(
     ridge_protection.flatten()
     ridge_layer = tuple(RIDGE_LAYER)
     ridge_protection.remove_layers(
-        [
-            layer
-            for layer in ridge_protection.layers
-            if tuple(layer) != ridge_layer
-        ]
+        [layer for layer in ridge_protection.layers if tuple(layer) != ridge_layer]
     )
     ridge_protection.offset(
         layer=ridge_layer,
@@ -1025,12 +955,8 @@ def add_shared_mla_window(
     result.info["positive_resist_layer"] = positive_layer
     result.info["positive_window_margin"] = float(margin)
     result.info["positive_window_end_extension"] = float(end_extension)
-    result.info["layer2_transition_endpoint_distance"] = (
-        release_start_distance
-    )
-    result.info["layer2_release_target_y_size"] = (
-        SLAB_EXTENSION_START_WIDTH + 2 * margin
-    )
+    result.info["layer2_transition_endpoint_distance"] = release_start_distance
+    result.info["layer2_release_target_y_size"] = SLAB_EXTENSION_START_WIDTH + 2 * margin
     result.info["layer2_adiabatic_taper_length"] = RIDGE_TAPER_LENGTH
     result.info["ridge_protection_layer"] = tuple(RIDGE_PROTECTION_LAYER)
     result.info["ridge_protection_margin"] = RIDGE_PROTECTION_MARGIN
@@ -1040,6 +966,7 @@ def add_shared_mla_window(
 # =============================================================================
 # 9. TOP-LEVEL DEVICE SWEEP AND PLACEMENT
 # =============================================================================
+
 
 def build_layout() -> gf.Component:
     """Build three review devices sweeping only meander straight length."""
@@ -1060,7 +987,7 @@ def build_layout() -> gf.Component:
     ):
         # Smaller first-layer reference marker.
         fin.add_ref(
-            calipermarker_array(
+            marker_caliper_array(
                 chip_shape=marker_chip_shape,
                 arm_length=arm_length,
                 arm_width=LAYER10_MARKER_ARM_WIDTH,
@@ -1071,7 +998,7 @@ def build_layout() -> gf.Component:
         )
         # Larger second-layer marker centered on the Layer-10 marker.
         fin.add_ref(
-            calipermarker_array(
+            marker_caliper_array(
                 chip_shape=marker_chip_shape,
                 arm_length=arm_length + MLA_MARKER_SIZE_INCREASE,
                 arm_width=MLA_MARKER_ARM_WIDTH,
@@ -1165,13 +1092,9 @@ def build_layout() -> gf.Component:
         # The taper connection remains at the same x for every length, so it
         # is not a useful bend-alignment reference. Use the left edge of the
         # actual Layer-11 PNC region, which follows the left Euler bend.
-        left_pnc_bend_x = float(
-            device.bbox(layer=gf.get_layer(PNC_EBL_LAYER)).left
-        )
+        left_pnc_bend_x = float(device.bbox(layer=gf.get_layer(PNC_EBL_LAYER)).left)
         device_x_shift = LEFT_BEND_ALIGNMENT_X - left_pnc_bend_x
-        placed_device = fin.add_ref(
-            add_shared_mla_window(device, window_source)
-        )
+        placed_device = fin.add_ref(add_shared_mla_window(device, window_source))
         placed_device.move((device_x_shift, y_position))
         device_x_shifts.append(float(device_x_shift))
         left_pnc_bend_x_before_alignment.append(left_pnc_bend_x)
@@ -1191,9 +1114,7 @@ def build_layout() -> gf.Component:
         )
         detail_label.move(
             (
-                device_x_shift
-                - S_BEND_HALF_LENGTH
-                + DETAIL_LABEL_X_OFFSET,
+                device_x_shift - S_BEND_HALF_LENGTH + DETAIL_LABEL_X_OFFSET,
                 y_position + DETAIL_LABEL_Y_OFFSET,
             )
         )
@@ -1201,14 +1122,10 @@ def build_layout() -> gf.Component:
     fin.info["device_count"] = device_count
     fin.info["left_bend_alignment_x"] = LEFT_BEND_ALIGNMENT_X
     fin.info["device_x_shifts"] = device_x_shifts
-    fin.info["left_pnc_bend_x_before_alignment"] = (
-        left_pnc_bend_x_before_alignment
-    )
+    fin.info["left_pnc_bend_x_before_alignment"] = left_pnc_bend_x_before_alignment
     fin.info["ebl_subfield_size"] = EBL_SUBFIELD_SIZE
     fin.info["ebl_subfield_columns"] = 3
-    fin.info["tether_connection_widths"] = [
-        REVIEW_TETHER_CONNECTION_WIDTH
-    ]
+    fin.info["tether_connection_widths"] = [REVIEW_TETHER_CONNECTION_WIDTH]
     fin.info["tether_variant"] = TETHER_VARIANT
     fin.info["slab_taper_length"] = SLAB_TAPER_LENGTH
     fin.info["ridge_taper_length"] = RIDGE_TAPER_LENGTH
@@ -1223,21 +1140,13 @@ def build_layout() -> gf.Component:
     fin.info["slab_extension_length"] = SLAB_EXTENSION_LENGTH
     fin.info["pnc_taper_length"] = PNC_TAPER_LENGTH
     fin.info["post_pnc_taper_length"] = POST_PNC_TAPER_LENGTH
-    fin.info["support_anchor_periods"] = [
-        REVIEW_SUPPORT_ANCHOR_PERIOD
-    ]
+    fin.info["support_anchor_periods"] = [REVIEW_SUPPORT_ANCHOR_PERIOD]
     fin.info["support_bend_period"] = REVIEW_SUPPORT_BEND_PERIOD
-    fin.info["pnc_taper_support_cutoff_width"] = (
-        PNC_TAPER_SUPPORT_CUTOFF_WIDTH
-    )
-    fin.info["meander_bend_center_radius"] = (
-        S_BEND_COMPACT_180_RADIUS
-    )
+    fin.info["pnc_taper_support_cutoff_width"] = PNC_TAPER_SUPPORT_CUTOFF_WIDTH
+    fin.info["meander_bend_center_radius"] = S_BEND_COMPACT_180_RADIUS
     fin.info["meander_euler_fraction"] = S_BEND_EULER_P
     fin.info["meander_turn_count"] = 2
-    fin.info["meander_straight_lengths"] = list(
-        MEANDER_STRAIGHT_LENGTHS
-    )
+    fin.info["meander_straight_lengths"] = list(MEANDER_STRAIGHT_LENGTHS)
     fin.info["slab_extension_widths"] = [
         SLAB_EXTENSION_END_WIDTH,
         PNC_TAPER_END_WIDTH,
@@ -1252,9 +1161,7 @@ def build_layout() -> gf.Component:
         ALIGNMENT_TIP_WINDOW_LENGTH,
     ]
     fin.info["alignment_tip_slab_junction_offset"] = SLAB_EXTENSION_LENGTH
-    fin.info["sweep_parameters"] = [
-        [float(length)] for length in sweep_parameters
-    ]
+    fin.info["sweep_parameters"] = [[float(length)] for length in sweep_parameters]
     fin.info["sweep_parameter_names"] = [
         "meander_straight_length_um",
     ]
@@ -1282,9 +1189,7 @@ def build_layout() -> gf.Component:
     fin.info["tether_pad_scale"] = TETHER_PAD_SCALE
     fin.info["support_rectangle_size"] = list(SUPPORT_RECTANGLE_SIZE)
     fin.info["support_surround_slot_width"] = SUPPORT_SURROUND_SLOT_WIDTH
-    fin.info["meander_support_type"] = (
-        "periodic_phononic_crystal_outer_slab"
-    )
+    fin.info["meander_support_type"] = "periodic_phononic_crystal_outer_slab"
     fin.info["phononic_connection_style"] = "solid_negative_resist_pnc"
     fin.info["phononic_support_segments"] = list(PHONONIC_SUPPORT_SEGMENTS)
     fin.info["phononic_support_gap"] = PHONONIC_SUPPORT_GAPS
@@ -1293,12 +1198,8 @@ def build_layout() -> gf.Component:
     fin.info["mla_channel_angle"] = MLA_CHANNEL_ANGLE
     fin.info["layer14_channel_angle"] = LAYER14_CHANNEL_ANGLE
     fin.info["mla_channel_start_width"] = MLA_CHANNEL_START_WIDTH
-    fin.info["layer14_channel_start_width"] = (
-        LAYER14_CHANNEL_START_WIDTH
-    )
-    fin.info["layer14_channel_start_offset"] = (
-        LAYER14_CHANNEL_START_OFFSET
-    )
+    fin.info["layer14_channel_start_width"] = LAYER14_CHANNEL_START_WIDTH
+    fin.info["layer14_channel_start_offset"] = LAYER14_CHANNEL_START_OFFSET
     fin.info["mla_channel_start_offset"] = MLA_CHANNEL_START_OFFSET
     fin.info["positive_channel_length"] = POSITIVE_CHANNEL_LENGTH
     fin.info["tether_rectangle_slot"] = False

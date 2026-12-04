@@ -125,7 +125,7 @@ def tapered_fiber_3d(
 
 @gf.cell
 def tapered_fiber_coupler(
-    tapered_fiber_spec=tapered_fiber_3d,
+    taper_spec=tapered_fiber_3d,
     tapered_fiber_angle=1.5,
     tapered_fiber_length=5e3,
     bend_radius=40,
@@ -141,6 +141,8 @@ def tapered_fiber_coupler(
 
     Parameters
     ----------
+    taper_spec : ComponentFactory
+        Fiber-coupling part plus its converter, :func:`tapered_fiber_3d` by default.
     tapered_fiber_angle : float
         Drawn taper angle of the fiber, in degrees.
     tapered_fiber_length : float
@@ -162,7 +164,7 @@ def tapered_fiber_coupler(
     c = gf.Component()
 
     # Fiber taper.
-    taper = c.add_ref(tapered_fiber_spec())
+    taper = c.add_ref(taper_spec())
 
     # Output bend and taper
     radius = abs(bend_radius)
@@ -261,9 +263,38 @@ def tapered_fiber_coupler(
     return c
 
 
+# 780 nm tapered fiber coupler
+tapered_fiber_780 = partial(
+    tapered_fiber_coupler,
+    taper_spec=partial(
+        tapered_fiber_3d,
+        taper_spec=partial(
+            tapered_fiber_linear,
+            width1=0.5,
+            width2=0.2,
+            length=20,
+        ),
+    ),
+)
+
+# 1550 nm tapered fiber coupler
+tapered_fiber_1550 = partial(
+    tapered_fiber_coupler,
+    taper_spec=partial(
+        tapered_fiber_3d,
+        taper_spec=partial(
+            tapered_fiber_linear,
+            width1=0.7,
+            width2=0.2,
+            length=50,
+        ),
+    ),
+)
+
+
 @gf.cell
 def tapered_fiber_test(
-    tapered_fiber_spec,
+    tapered_fiber_spec=tapered_fiber_1550,
     spacing_y=300,
     tapered_fiber_angle=10,
 ):
@@ -308,35 +339,6 @@ def tapered_fiber_test(
     return c
 
 
-# 780 nm tapered fiber coupler
-tapered_fiber_780 = partial(
-    tapered_fiber_coupler,
-    tapered_fiber_spec=partial(
-        tapered_fiber_3d,
-        taper_spec=partial(
-            tapered_fiber_linear,
-            width1=0.5,
-            width2=0.2,
-            length=20,
-        ),
-    ),
-)
-
-# 1550 nm tapered fiber coupler
-tapered_fiber_1550 = partial(
-    tapered_fiber_coupler,
-    tapered_fiber_spec=partial(
-        tapered_fiber_3d,
-        taper_spec=partial(
-            tapered_fiber_linear,
-            width1=0.7,
-            width2=0.2,
-            length=50,
-        ),
-    ),
-)
-
-
 @gf.cell
 def tapered_fiber_device(
     tapered_fiber_spec1=None,
@@ -377,10 +379,9 @@ def tapered_fiber_device(
         4-port device to splice between the two fiber arms. Its two unused ports are
         routed to their own edge couplers as diagnostics.
     ports : (str, str), optional
-        The device ports spliced to fiber 1 and fiber 2: two distinct ports of ``o1``-``o4``.
-        Defaults to ``("o4", "o1")`` with ``taper_same_side`` -- a coupler's bar path along
-        the lower guide -- else ``("o2", "o4")``, its cross path; ``("o2", "o3")`` takes the
-        bar path along the upper guide.
+        The device ports spliced to fiber 1 and fiber 2. With ``taper_same_side`` only
+        ``("o4", "o1")``, a coupler's bar path along the lower guide; else ``("o2", "o4")``,
+        its cross path (the default), or ``("o2", "o3")``, the bar path along the upper guide.
     **kwargs
         Forwarded to both fiber-coupler specs.
 
@@ -395,7 +396,7 @@ def tapered_fiber_device(
         For a combination whose arms are never drawn: ``device_spec`` needs both
         fibers, and omitting ``tapered_fiber_spec1`` needs ``tapered_fiber_spec2`` to
         wire the west edge coupler across to, and rules out ``taper_same_side``. Also
-        for ``ports`` that are not two distinct ports of ``o1``-``o4``.
+        for any other ``ports``.
     """
     if device_spec is not None:
         missing = [
@@ -506,11 +507,11 @@ def tapered_fiber_device(
     if device_spec is not None:
         device_position = chip_length / 2 - 1e3
         dev = c.add_ref(device_spec())
-        if ports is None:
-            ports = ("o4", "o1") if taper_same_side else ("o2", "o4")
+        routes = (("o4", "o1"),) if taper_same_side else (("o2", "o4"), ("o2", "o3"))
+        ports = routes[0] if ports is None else tuple(ports)
+        if ports not in routes:
+            raise ValueError(f"ports={ports!r} must be one of {routes}")
         port1, port2 = ports
-        if port1 == port2 or not {port1, port2} <= {"o1", "o2", "o3", "o4"}:
-            raise ValueError(f"ports={ports!r} must name two distinct ports of o1-o4")
         anchor = dev.ports[port2 if taper_same_side else port1].center
         dev.move((-anchor[0] - device_position, -anchor[1] + (taper_same_side or 0)))
 
@@ -560,7 +561,7 @@ def tapered_fiber_device(
 
 @gf.cell
 def tapered_fiber_inout(
-    tapered_fiber_spec,
+    tapered_fiber_spec=tapered_fiber_1550,
     edge_coupler_spec=edge_coupler,
     chip_length=5e3,
     tapered_fiber_angle=5,

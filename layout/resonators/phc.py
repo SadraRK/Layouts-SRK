@@ -288,7 +288,7 @@ def cavity_resolution_test():
             w,
             G,
             name=code,
-            layer=layer,  # {name}
+            layer=layer,
         )
         tg = 3.0
         tl = 0.5

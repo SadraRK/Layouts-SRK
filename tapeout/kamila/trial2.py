@@ -7,7 +7,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.markers import marker_caliper_array, marker_dicing
 from layout.core.routing import (
     bend_east,
     bend_west,
@@ -99,9 +99,9 @@ chip.add_ref(
     gf.components.rectangle(size=(shape[0] + 0.5e4, shape[1] + 0.5e4), centered=True, layer=(0, 0))
 )
 chip.add_ref(gf.components.rectangle(size=shape, centered=True, layer=(0, 0)))
-chip.add_ref(marker_ebl(shape))
+chip.add_ref(marker_dicing(shape))
 chip.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         chip_shape=(shape[0] - 500, shape[1] + 500), layer1=Layers.wg, layer2=(100, 0)
     )
 )

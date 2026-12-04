@@ -31,7 +31,7 @@ def test_load_element_refuses_a_malformed_file(tmp_lib, subtests):
     nan["ribbons"][0]["xyw"][3][2] = float("nan")
     still = ribbons([0.0], x0=0.0, x1=0.0)
     cases = {
-        "a 2x2 in pp numbering": ("dc_1550nm_swapped", swapped, {}, "counterclockwise"),
+        "a 2x2 in pp numbering": ("dc_1550nm_swapped", swapped, {}, r"\bclockwise"),
         "a ribbon running east to west": ("taper_1550nm_back", backward, {}, "west to east"),
         "an unknown key": ("dc_1550nm_extra", ribbons([0.0]), {"uncertainty": {}}, "unknown"),
         "another schema": (

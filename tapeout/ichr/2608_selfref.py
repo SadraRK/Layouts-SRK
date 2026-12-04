@@ -9,7 +9,7 @@ import tqdm
 from layout.core import GDS, load_tapeout, start_tapeout
 from layout.core.layers import Layers
 from layout.core.logos import get_alp
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.routing import connect
 from layout.core.text import text
@@ -30,7 +30,7 @@ y = 0
 
 # Dice
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         (30e3, 16e3),
         layer1=Layers.wg,
         layer2=None,
@@ -40,7 +40,7 @@ fin.add_ref(
 
 # Align
 fin.add_ref(
-    calipermarker_array(
+    marker_caliper_array(
         (30e3 - 5e3, 15e3),
         layer1=Layers.wg,
         layer2=None,
@@ -500,14 +500,14 @@ for j, (i, y0) in tqdm.tqdm(
 # Poling
 if False:
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (30e3, 20e3),
             layer1=Layers.poleelectrode,
             layer2=Layers.polewindow,
         )
     )
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             (10e3, 20e3),
             layer1=Layers.poleelectrode,
             layer2=Layers.polewindow,

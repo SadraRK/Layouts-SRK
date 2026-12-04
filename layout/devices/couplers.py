@@ -11,8 +11,9 @@ A 2x2 device numbers its four ports and aliases each to the corner it sits in::
 junction (:func:`y_junction`) is ``o1`` (stem, west) plus ``o2``/``o3`` (upper/lower
 branches, east) aliased ``ur``/``lr``.  Everything usable as a ``coupler_spec`` --
 :func:`directional_coupler`, a 2x2 PDK element (:func:`layout.pdk.load_component`), ``mzi``
--- honors it, so the pieces are interchangeable; :func:`crossing` is an X on its own
-counter-clockwise numbering, and :func:`sagnac` is a loop mirror closed on one.
+-- honors it, so the pieces are interchangeable, and :func:`sagnac` is a loop mirror closed on
+one. :func:`crossing` numbers its arms clockwise too, ``o1`` west, ``o2`` north, ``o3`` east,
+``o4`` south.
 
 A coupler that draws its own guides -- :func:`crossing`, :func:`crossing_bent`,
 :func:`y_junction`, :func:`directional_coupler` and the two that wrap it -- reports in
@@ -46,7 +47,7 @@ def crossing(
 ):
     """Waveguide X-crossing: two guides widened where they cross at right angles.
 
-    Ports run counter-clockwise from east -- ``o1``/``o3`` are the ends of one
+    Ports run clockwise from west -- ``o1``/``o3`` are the ends of one
     straight-through guide, ``o2``/``o4`` of the other -- and each reports the
     full ``base_length`` span of its own guide.
 
@@ -88,15 +89,15 @@ def crossing(
     c.add_polygon(list(zip(x, y)), layer=layer)
     c.add_polygon(list(zip(y, x)), layer=layer)
 
-    for i in range(4):
+    for i, orientation in enumerate((180, 90, 0, 270)):
         port = c.add_port(
             name=f"o{i + 1}",
             center=(
-                np.cos(i * np.pi / 2) * base_length / 2,
-                np.sin(i * np.pi / 2) * base_length / 2,
+                np.cos(np.deg2rad(orientation)) * base_length / 2,
+                np.sin(np.deg2rad(orientation)) * base_length / 2,
             ),
             width=base_width,
-            orientation=i * 90,
+            orientation=orientation,
             layer=layer,
         )
         # Each port spans the whole crossing (o1-o3, o2-o4), so it reports that length.
@@ -111,16 +112,17 @@ def crossing_bent(
 ):
     """*crossing_spec* turned 45 degrees, each arm bent back onto the vertical.
 
-    ``o1``/``o2`` leave north and ``o3``/``o4`` south; every port reports the
-    crossing plus both of its guide's fan-out bends.
+    ``o2``/``o3`` leave north and ``o1``/``o4`` south, in the 2x2 corner order; every port
+    reports the crossing plus both of its guide's fan-out bends. It keeps :func:`crossing`'s
+    port numbers, so it stands in for it as a ``crossing_spec``.
     """
     c = gf.Component()
     cross = c.add_ref_off_grid(crossing_spec()).drotate(45)
 
     # All four fan-out bends share one arc length; measure it off the first.
-    p1 = cross.ports["o1"].bend_north(add_to_component=c)
+    p1 = cross.ports["o1"].bend_south(add_to_component=c)
     p2 = cross.ports["o2"].bend_north(add_to_component=c)
-    p3 = cross.ports["o3"].bend_south(add_to_component=c)
+    p3 = cross.ports["o3"].bend_north(add_to_component=c)
     p4 = cross.ports["o4"].bend_south(add_to_component=c)
 
     base = cross.ports["o1"]

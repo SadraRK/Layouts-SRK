@@ -52,7 +52,7 @@ Each guide's rows become `w + bias_width` wide, and `bias_spacing` moves the gui
 
 ### Ports
 
-A ribbon device's ports are its guides' ends, `o1`, `o2`, ... counterclockwise from the lower left: with N guides ranked by the `y` of their west ends, an order their east ends must keep, guide k (k = 1 lowest) runs from `o<k>` in the west to `o<2N+1-k>` in the east. A 2x2 is therefore numbered as `directional_coupler` is, and also carries the aliases `ll`/`ul`/`ur`/`lr`, so a loaded coupler or mux stands in for it as a `coupler_spec`. A file numbered otherwise is refused. Each port is its row's `w` rounded to 2 nm wide, and its `pathlength` is the length of its guide's centerline, the polyline through the rows' `(x, y)`.
+A ribbon device's ports are its guides' ends, `o1`, `o2`, ... clockwise from the lower left: with N guides ranked by the `y` of their west ends, an order their east ends must keep, guide k (k = 1 lowest) runs from `o<k>` in the west to `o<2N+1-k>` in the east. A 2x2 is therefore numbered as `directional_coupler` is, and also carries the aliases `ll`/`ul`/`ur`/`lr`, so a loaded coupler or mux stands in for it as a `coupler_spec`. A file numbered otherwise is refused. Each port is its row's `w` rounded to 2 nm wide, and its `pathlength` is the length of its guide's centerline, the polyline through the rows' `(x, y)`.
 
 ## Adding a device
 
@@ -136,15 +136,15 @@ One per stack folder, and a folder is a technology iff it has one (schema `layou
 ```json
 {
  "schema": "layout.pdk.tech/2",
- "stack": {"film_material": "LN", "film_thickness": 0.6, "etch_depth": 0.3, "sidewall_angle": 30.0,
+ "stack": {"film_material": "MgOLN", "film_thickness": 0.6, "etch_depth": 0.3, "sidewall_angle": 30.0,
   "cladding_material": "SiO2", "cladding_thickness": 0.8, "box_thickness": 4.7},
  "wavelengths": {"1064nm": {"width": 0.6, "radius": 40.0, "neff_slab": 1.90, "source": "...", "note": "..."}}
 }
 ```
 
-`stack` holds exactly the knobs `build_layer_stack` reads, all required. `wavelengths` is keyed by the same token the element names use, and each entry may hold `width` and `radius` (`gf.cross_section.strip`'s routing width and radius), `neff_slab`, `source` and `note`. A value that was never measured is left out rather than filled with a placeholder.
+`stack` holds exactly the knobs `build_layer_stack` reads, all required. `film_material` is `MgOLN` for every lithium niobate film: 5 % MgO-doped, the film on the wafers and the one the library's LN indices model ([Gayer 2008](https://doi.org/10.1007/s00340-008-2998-2)). `wavelengths` is keyed by the same token the element names use, and each entry may hold `width` and `radius` (`gf.cross_section.strip`'s routing width and radius), `neff_slab`, `source` and `note`. The stored `radius` is a constant-curvature radius, while gdsfactory's Euler bends (`p=0.5`) take it as the floorplan radius and turn tighter in the middle: 0.67 to 0.71 of it for bends up to 90 deg, 0.91 at 180 deg. A value that was never measured is left out rather than filled with a placeholder.
 
-`build_pdk` registers one `strip_<wl>` cross-section per entry giving both `width` and `radius`, plus a plain `strip` when the stack defines exactly one -- otherwise routing that does not name `strip_<wl>` silently falls back to `gdsfactory`'s generic 0.5 um / R=10 um strip, which no stack here can fabricate.
+`build_pdk` registers one `strip_<wl>` cross-section per entry giving both `width` and `radius`, plus a plain `strip` when the stack defines exactly one -- otherwise a `gdsfactory` component or route that does not name `strip_<wl>` silently falls back to `gdsfactory`'s generic 0.5 um / R=10 um strip, which no stack here can fabricate. Layout's optical factories name no cross-section, and its routers take the width from the ports and the radius from `radius=`, so activating a PDK changes nothing layout draws.
 
 The element reader checks that an element's wavelength is one the stack declares. That check is **skipped entirely when a stack has no `wavelengths` map**, so a stack without one accepts an element designed for any wavelength.
 
@@ -166,7 +166,7 @@ Tokens read left-to-right from *what the device is* toward *how it was made*, an
 | `f<feature>` | minimum feature, as a **lower bound** | `f200` = 0.20 um: nothing in the device is narrower than 200 nm | the element has no minimum feature to guarantee |
 | `pol` | polarization designed / guided | `TE` / `TM` / `TETM` | grating couplers (TE by design) |
 | `bw<band>` | design bandwidth | `bw100` = 0.10 um | `bw = 0` (single-frequency) |
-| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant), `fabtol` (tolerant over the fabrication box it records), `adiabatic` (a mux built as an adiabatic coupler) and `r<nm>` (a coupler's fan-out bend radius, on a variant of a plain build) are the ones the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric, never a word that spells a slot token (`te`, `magic`, `f200`); reuse before inventing | a plain build (`tolerance = none`) |
+| `qualifier` | descriptor first (what it does), then variant (how this build differs) | `hmulti` (height-tolerant), `fabtol` (tolerant over the fabrication box it records), `adiabatic` (a mux built as an adiabatic coupler) `r<nm>` (a coupler's fan-out bend radius, on a variant of a plain build) and `w<nm>` (a grating's 4w free-space beam footprint at the chip surface) are the ones the library uses; `5050` / `te0tm0` / `compact` are reserved spellings with no files yet. Lowercase alphanumeric, never a word that spells a slot token (`te`, `magic`, `f200`); reuse before inventing | a plain build (`tolerance = none`) |
 
 Trailing qualifiers carry a device-specific descriptor and then a variant, in that order -- a coupler's splitting ratio then its bend style (`dc_1550nm_5050_compact`), a rotator's mode pair (`rot_1550nm_te0tm0`), a taper's robustness variant (`tf_1300nm_f200_TE_hmulti`). Only the last names a file that exists; the other two show the scheme.
 

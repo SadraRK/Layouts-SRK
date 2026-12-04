@@ -11,7 +11,7 @@ import gdsfactory as gf
 
 from layout.core import start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array, marker_ebl
+from layout.core.markers import marker_caliper_array, marker_dicing
 from layout.core.routing import extend, route0
 from layout.nonlinear.ppln import ppln_electrode
 from layout.resonators.racetracks import racetrack
@@ -180,15 +180,15 @@ def lcoln_adapt_chip(
     y_pos += 400
 
     c.add_ref(gf.components.rectangle(size=sub_shape, centered=True, layer=(0, 0)))
-    c.add_ref(marker_ebl((sub_shape[0] + 1000, sub_shape[1])))
+    c.add_ref(marker_dicing((sub_shape[0] + 1000, sub_shape[1])))
     c.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(sub_shape[0] - 5000, sub_shape[1] - 1000),
             layer1=Layers.wg,
             layer2=Layers.metal1,
         )
     )
-    # c.add_ref(calipermarker_array(chip_shape=(sub_shape[0]-20000, sub_shape[1]-1000), layer1=Layers.wg, layer2=(100,0)))
+    # c.add_ref(marker_caliper_array(chip_shape=(sub_shape[0]-20000, sub_shape[1]-1000), layer1=Layers.wg, layer2=(100,0)))
 
     global ppln_device
 
@@ -257,7 +257,7 @@ for i, y in enumerate(y_pos):
 #         pattern_name=fname, # + "\nlayer=bot",
 #         layer=Layers.poleelectrode,
 #     ))
-# fin.add_ref(calipermarker_array(marker_x=5000, marker_y=10000, layer1=Layers.wg, layer2=(0,0)))
+# fin.add_ref(marker_caliper_array(chip_shape=(10000, 20000), layer1=Layers.wg, layer2=(0,0)))
 
 # Add PPLN
 DY = 500

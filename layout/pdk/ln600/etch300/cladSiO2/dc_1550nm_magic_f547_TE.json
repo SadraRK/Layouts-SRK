@@ -21,18 +21,17 @@
   "theta": 60.0,
   "min_feature": 0.5468099824,
   "trench": 0.4031798561,
-  "a_device_null": 0.5675442641
+  "a_device_null": 0.61157026
  },
  "performance": [
   {"at": {"wavelength": 1.55}, "bar": 0.5, "cross": 0.5},
-  {"at": {"wavelength": 1.55}, "dcross_da": -0.3141508816},
-  {"at": {"wavelength": 1.55, "a": 0.24681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.34681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.44681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.54681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.64681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.74681}, "cross": 0.5},
-  {"at": {"wavelength": 1.55, "a": 0.84681}, "cross": 0.5}
+  {"at": {"wavelength": 1.55}, "dcross_da": -0.21946074},
+  {"at": {"wavelength": 1.55, "a": 0.49681}, "cross": 0.51549326},
+  {"at": {"wavelength": 1.55, "a": 0.54681}, "cross": 0.49851531},
+  {"at": {"wavelength": 1.55, "a": 0.59681}, "cross": 0.49354719},
+  {"at": {"wavelength": 1.55, "a": 0.64681}, "cross": 0.49407191},
+  {"at": {"wavelength": 1.55, "a": 0.69681}, "cross": 0.50296484},
+  {"at": {"wavelength": 1.55, "a": 0.74681}, "cross": 0.52184033}
  ],
  "provenance": {"version": "0.0.4", "date": "2026-08-11"},
  "geometry": {

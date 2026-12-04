@@ -8,7 +8,7 @@ import gdsfactory as gf
 
 from layout.core import GDS, start_tapeout
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.coupling.tapered import (
     tapered_fiber_3d,
     tapered_fiber_coupler,
@@ -41,7 +41,7 @@ for yy in [-5000, 5000]:
 
     # Alignment marks in case there needs to be an MLA write or something
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(chip_shape[0] - 1000, chip_shape[1] - 1000),
             arm_length=50,
             layer1=Layers.wg,
@@ -49,7 +49,7 @@ for yy in [-5000, 5000]:
         )
     ).move((0, y))
     fin.add_ref(
-        calipermarker_array(
+        marker_caliper_array(
             chip_shape=(chip_shape[0] - 4000, chip_shape[1] - 1000),
             arm_length=80,
             layer1=Layers.wg,
@@ -69,7 +69,7 @@ tapers = {
 couplers = {
     key: partial(
         tapered_fiber_coupler,
-        tapered_fiber_spec=partial(tapered_fiber_3d, taper_spec=spec),
+        taper_spec=partial(tapered_fiber_3d, taper_spec=spec),
         label=key,
     )
     for key, spec in tapers.items()

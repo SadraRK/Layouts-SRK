@@ -12,7 +12,7 @@ from layout.core.diagnostics import lines_n_gaps
 from layout.core.fill import fill
 from layout.core.layers import Layers
 from layout.core.logos import get_cal, get_mj
-from layout.core.markers import calipermarker_array
+from layout.core.markers import marker_caliper_array
 from layout.core.qrcodes import qrcode_array
 from layout.core.sweep import sweep
 from layout.coupling.testing import connect_grating_couplers
@@ -25,7 +25,9 @@ name = start_tapeout(__file__)
 print(name)
 
 for race in [False, True]:
-    for fill_ in [None,]: # "fill", "solid"]:
+    for fill_ in [
+        None,
+    ]:  # "fill", "solid"]:
         name_ = name
         if race:
             name_ += "_racetrack"
@@ -57,7 +59,7 @@ for race in [False, True]:
 
         # Alignment marks in case there needs to be an MLA write or something
         fin.add_ref(
-            calipermarker_array(
+            marker_caliper_array(
                 chip_shape=(chip_shape[0] - 400, chip_shape[1] - 1000),
                 arm_length=100,
                 layer1=Layers.wg,
@@ -81,7 +83,9 @@ for race in [False, True]:
 
                 lengths = np.array([2e3, 4e3, 8e3])
 
-                for j in [0,]: #range(2):
+                for j in [
+                    0,
+                ]:  # range(2):
                     # Rings
                     fin.add_ref(
                         sweep(
@@ -91,7 +95,7 @@ for race in [False, True]:
                                     racetrack,
                                     # width=1.0,
                                     arm_width=2.0,
-                                    radius=150 - 10*j,
+                                    radius=150 - 10 * j,
                                     # bus_length=50,
                                 ),
                                 shift_grating_x=0,
@@ -100,7 +104,10 @@ for race in [False, True]:
                                 bend_kwargs=dict(radius=50, taper_length=10),
                             ),
                             pitch=(1e3 / 3, 1e3 / 3),
-                            sweep=(None, {"length": lengths - 200 * j},), # {"width": widths}),
+                            sweep=(
+                                None,
+                                {"length": lengths - 200 * j},
+                            ),  # {"width": widths}),
                             label=name_ + ("\nsmall=" + f"{j}" + f"wavelength={wl}"),
                         )
                     ).move((0, 1e3 * (i - 1)))
@@ -110,7 +117,7 @@ for race in [False, True]:
             N = 3
 
             gaps = np.arange(M) * 0.1 + 0.6
-            widths = [.8, 1, 1.5]
+            widths = [0.8, 1, 1.5]
 
             for i, (wl, invdes_file) in enumerate(files.items()):
                 invdes = partial(load_component, invdes_dir, invdes_file)
@@ -162,7 +169,9 @@ for race in [False, True]:
         fin.add_ref(get_mj(width=150, layer=label_layer)).move((-1e3 / 6, 0))
 
         fin.add_ref(lines_n_gaps(support=+1, length=50, gap=0.6)).rotate(90).move((5 * 1e3 / 6, 50))
-        fin.add_ref(lines_n_gaps(support=-1, length=50, gap=0.6)).rotate(90).move((-5 * 1e3 / 6, 50))
+        fin.add_ref(lines_n_gaps(support=-1, length=50, gap=0.6)).rotate(90).move(
+            (-5 * 1e3 / 6, 50)
+        )
 
         fin.add_ref(lines_n_gaps(support=+1, length=50)).rotate(90).move((5 * 1e3 / 6, -55))
         fin.add_ref(lines_n_gaps(support=-1, length=50)).rotate(90).move((-5 * 1e3 / 6, -55))
@@ -185,7 +194,7 @@ for race in [False, True]:
             fill(fin, Layers.label)
         if fill_ is "solid":
             fill(
-                fin, 
+                fin,
                 Layers.label,
                 keepout=5.0,
                 size=(5.0, 5.0),

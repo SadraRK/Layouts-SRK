@@ -3,6 +3,7 @@ Tests for tech.json loading, layer resolution, schema checks, and the library.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -101,6 +102,21 @@ def test_an_entry_without_width_and_radius_binds_nothing(tmp_path):
 def test_single_wavelength_stack_binds_plain_strip(tmp_path):
     one = _technology(tmp_path, "one", {"1550nm": {"width": 0.8, "radius": 100.0}})
     assert pdk.build_pdk(one).get_cross_section("strip").width == pytest.approx(0.8)
+
+
+def test_a_pdk_is_named_as_its_cells_are_prefixed(tmp_path, subtests):
+    one = _technology(tmp_path, "one", {"1550nm": {"width": 0.8, "radius": 100.0}})
+    for given in ("ln600/etch300/cladSiO2", Path("ln600/etch300/cladSiO2")):
+        with subtests.test("a nested name, as str or Path", given=repr(given)):
+            assert pdk.build_pdk(given).name == "ln600_etch300_cladSiO2"
+    with subtests.test("an absolute folder leaves no separator or drive colon"):
+        assert not set("/\\:") & set(pdk.build_pdk(one).name)
+    with subtests.test("a library folder spelled as an absolute path names the same cells"):
+        given = pdk.LIBRARY / "ln600/etch300/cladSiO2"
+        assert pdk.build_pdk(given).name == "ln600_etch300_cladSiO2"
+        stem = "dc_1064nm_magic_f385_TE"
+        absolute = pdk.load_component(given, stem)
+        assert absolute.name == pdk.load_component("ln600/etch300/cladSiO2", stem).name
 
 
 def test_committed_library_cross_sections_are_designed():

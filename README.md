@@ -2,8 +2,6 @@
 
 Group layout library using `gdsfactory`.
 
-Wouldn't it be dumb if everyone wrote their own layout code independently? Let's not do that anymore.
-
 The `tapeout` folder holds each project's tapeout scripts, for reference. Some of the older
 ones may not run against the current `gdsfactory` or `layout`, but they still show how a mask
 was built.
@@ -84,6 +82,7 @@ Then `Reticle.from_gds` imports the results and assembles a `Wafer` out of them 
 a GDS and an ASML job file, using [ASML_JobCreator](https://github.com/demisjohn/ASML_JobCreator) as a dependency.
 
 ```python
+import gdsfactory as gf
 from layout.core.asml import Reticle, Wafer
 from layout.core.layers import Layers
 
@@ -142,6 +141,7 @@ An error about installing `gdspy` may appear. Try either fix, then install the p
 2. Install the Microsoft C++ build tools, selecting the "Desktop development with C++" workload.
 
 Once everything is installed, check that `gdsfactory` is version 9; other versions break the API.
+`pip install -e ".[test]"` and `pytest` run the suite.
 
 ## Try generating a layout
 

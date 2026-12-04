@@ -10,7 +10,7 @@ import gdsfactory as gf
 from layout.core import GDS, load_tapeout
 from layout.core.asml import Reticle
 from layout.core.layers import Layers
-from layout.core.markers import calipermarker
+from layout.core.markers import marker_caliper
 
 gf.gpdk.PDK.activate()
 
@@ -197,7 +197,7 @@ def single_marker(marker=True):
     )
 
     if marker:
-        c.add_ref(calipermarker(layer1=Layers.wg, layer2=None))
+        c.add_ref(marker_caliper(arm_length=100, layer1=Layers.wg, layer2=None))
     else:
         c.add_ref(
             gf.components.rectangle(

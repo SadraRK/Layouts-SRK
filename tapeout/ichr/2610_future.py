@@ -7,7 +7,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 from layout.core import GDS, start_tapeout
 from layout.core.text import text
-from layout.core.markers import marker_ebl, marker_ebl2, marker_square_array, marker_cross_array
+from layout.core.markers import marker_dicing, marker_ebl, marker_square_array, marker_cross_array
 from layout.core.routing import route0, connect  # extend/bend_*/flipped are gf.Port methods
 from layout.core.ports import Port  # factory: Port(center, orientation, ...), resolves layer tuples
 from layout.core.logos import get_cal, get_mj

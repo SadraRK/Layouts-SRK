@@ -50,7 +50,8 @@
  },
  "notes": [
   "fab slopes dcross_d* are cross power per micron of a, e and wavelength with L_c frozen, one axis at a time: central secants over one pixel (100 nm in a, 50 nm in e) and +-20 nm in wavelength, whose a and e responses are visibly curved; the a, e and wavelength rows give the cross power at each corner. Film thickness h is not cornered on the device; the straight section's h error is -0.004 (res 20), -0.003 (res 40) cross per 10 nm. Width CD is nulled at the coupling pitch only, not through the fans.",
-  "R 40 is the Euler fans' minimum radius, below the stack's declared 60 um routing radius; the phase-only supermode model reads the fans from straight-guide modes, so bend radiation is priced separately (2026-10-29-dc/fan_r.py). The first 50:50 crossing at d 1.2 needs R <~ 45 um. Dn, margin and L_c_xsec are res 20, the device's resolution; the res 40 check moves Dn by under 0.5%. fan_share is 1 - L_c/L_c_xsec. No FDTD check."
+  "R 40 is the Euler fans' minimum radius, below the stack's declared 60 um routing radius; the phase-only supermode model reads the fans from straight-guide modes, so bend radiation is priced separately (2026-10-29-dc/fan_r.py). The first 50:50 crossing at d 1.2 needs R <~ 45 um. Dn, margin and L_c_xsec are res 20, the device's resolution; the res 40 check moves Dn by under 0.5%. fan_share is 1 - L_c/L_c_xsec. No FDTD check.",
+  "No TM figure: the phase-only supermode model gives none, and conversion to TM is unpriced. At 1550 nm the smallest index gap between a TE supermode and a TM mode along this element's fan is 0.044, at the coupling pitch, against 0.072 for dc_1550nm_TE_bw100, which converts 5 to 6 % to TM at R 40 (EME and FDTD). A smaller gap points to more conversion, though the gap alone does not price it (cached n_eff of 2026-11-02-magic/results/magic_fan_*.h5)."
  ],
  "geometry": {
   "ribbons": [

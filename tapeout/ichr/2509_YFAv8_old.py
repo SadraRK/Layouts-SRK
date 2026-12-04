@@ -1,7 +1,6 @@
 import os
 
 import numpy as np
-from functools import partial
 
 from layout.core import GDS, start_tapeout
 from layout.electrooptics.rf import coplanar, coplanar_pads, coplanar_waveguide, get_rf_crosssection
@@ -42,9 +41,8 @@ def YFAv8(version="recycling"):
     # elif version == "q-switch":
     #     timelens = c.add_ref(am_pm_pm(crossing_spec=crossing_tapered))
 
-    bragg = c.add_ref(
-        dispersive_element()
-    ).move("o1", (-1e4, -1*pad_pitch))
+    bragg = c.add_ref(dispersive_element())
+    bragg.move(bragg.ports["ll"].center, (-1e4, -1*pad_pitch))
 
     supercontinuum = c.add_ref(
         gf.components.spiral_racetrack(
@@ -56,8 +54,8 @@ def YFAv8(version="recycling"):
     ).move((-1e4+300, -1.5*pad_pitch))
 
     # Device connections
-    route0(c, timelens.ports["o2"].rotate(180), bragg.ports["o2"])
-    route0(c, supercontinuum.ports["o2"], bragg.ports["o1"])
+    route0(c, timelens.ports["o1"].flipped(), bragg.ports["ul"])
+    route0(c, supercontinuum.ports["o2"], bragg.ports["ll"])
 
     # Edge couplers
     ec_width = 3
@@ -65,7 +63,7 @@ def YFAv8(version="recycling"):
     ec_cs = gf.cross_section.strip(width=ec_width, layer=Layers.wg)
 
     ec_bottom0 = gf.Port(
-        name="bottom", center=(timelens.ports["o3"].center[0]-400, ec_length-chip_shape[1]/2),
+        name="bottom", center=(timelens.ports["o6"].center[0]-400, ec_length-chip_shape[1]/2),
         orientation=-90, width=ec_width, layer=Layers.wg
     )
     ec_top0 = gf.Port(
@@ -73,18 +71,17 @@ def YFAv8(version="recycling"):
         orientation=90, width=ec_width, layer=Layers.wg
     )
 
-    straight = partial(gf.components.straight, length=ec_length, cross_section=ec_cs)
-    ec_bottom = c.add_ref(gf.components.straight_array(n=4, spacing=50, straight=straight)).connect("o2", ec_bottom0)
-    ec_top = c.add_ref(gf.components.straight_array(n=2, spacing=50, straight=straight)).connect("o2", ec_top0)
+    ec_bottom = c.add_ref(gf.components.straight_array(n=4, spacing=50, length=ec_length, cross_section=ec_cs)).connect("o2", ec_bottom0)
+    ec_top = c.add_ref(gf.components.straight_array(n=2, spacing=50, length=ec_length, cross_section=ec_cs)).connect("o2", ec_top0)
 
     # Edge coupler connections
     taper_length=200
-    route0(c, ec_bottom.ports["o4"], timelens.ports["o3"], taper_length=taper_length)
-    route0(c, ec_bottom.ports["o3"], bragg.ports["o3"], taper_length=taper_length)
-    route0(c, ec_bottom.ports["o2"], bragg.ports["o4"], taper_length=taper_length)
+    route0(c, ec_bottom.ports["o4"], timelens.ports["o6"], taper_length=taper_length)
+    route0(c, ec_bottom.ports["o3"], bragg.ports["ur"], taper_length=taper_length)
+    route0(c, ec_bottom.ports["o2"], bragg.ports["lr"], taper_length=taper_length)
     route0(c, ec_bottom.ports["o1"], supercontinuum.ports["o1"], taper_length=taper_length)
 
-    route0(c, ec_top.ports["o2"], timelens.ports["o6"], taper_length=taper_length)
+    route0(c, ec_top.ports["o2"], timelens.ports["o4"], taper_length=taper_length)
     route0(c, ec_top.ports["o1"], timelens.ports["o5"], taper_length=taper_length)
 
     # Logos

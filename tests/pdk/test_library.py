@@ -11,7 +11,7 @@ import pytest
 from kfactory import kdb
 
 from layout import pdk
-from tests.helpers import drawn_region
+from tests.helpers import drawn_region, net_at
 
 
 def _elements():
@@ -38,6 +38,21 @@ def test_every_element_renders(subtests):
             component = pdk.load_component(tech, stem)
             assert sum(len(v) for v in component.get_polygons(merge=False).values()) > 0
             rendered += 1
+
+        if component is not None and len(data["geometry"].get("ribbons", ())) == 2:
+            with subtests.test(
+                "a two-guide element is a 2x2: o1 under o2, o4 under o3, o1-o4 one guide",
+                tech=tech,
+                element=stem,
+            ):
+                ports = component.ports
+                assert ports["o1"].center[1] < ports["o2"].center[1]
+                assert ports["o4"].center[1] < ports["o3"].center[1]
+                assert ports["o1"].center[0] < ports["o4"].center[0]
+                guides = drawn_region(component, ports["o1"].layer).merged()
+                nets = {n: net_at(guides, *ports[n].center) for n in ("o1", "o2", "o3", "o4")}
+                assert all(net is not None for net in nets.values())
+                assert nets["o1"] == nets["o4"] != nets["o2"] == nets["o3"]
 
         if component is None or "focusing_grating" not in data["geometry"]:
             continue

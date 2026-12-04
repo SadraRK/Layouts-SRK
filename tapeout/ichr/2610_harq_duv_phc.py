@@ -10,7 +10,7 @@ import tqdm
 import gdsfactory as gf
 
 from layout.core import GDS, load_tapeout
-from layout.core.markers import calipermarker
+from layout.core.markers import marker_caliper
 from layout.core.layers import Layers
 from layout.core.asml import ASML_SHAPE_PATTERN, FIELD_SHAPE, MARGIN, Reticle
 
@@ -112,7 +112,7 @@ if True:
     # Two columns
     PAIR_COLUMNS = 2
     # PAIR_PITCH = (12000, 3500)
-    PAIR_PITCH = (13000+200, 3500)
+    PAIR_PITCH = (13000 + 200, 3500)
     PAIR_BASE = (-PAIR_PITCH[0] / 2, -PAIR_PITCH[1] * 3)
 
     devices = device_pairs(load_devices())  # [-2:]
@@ -160,12 +160,12 @@ y1 = -11500
 
 loss_devices = [
     # Postion, shape/object, Name
-    [(-1500,    y1), (3e3,4e3), "2610_loss_fill.gds"],
-    [(-5500,    y1), (5e3,4e3), "2612_loss_racetrack_fill.gds"],
-    [(1500,     y1), (3e3,4e3), "2610_loss_solid.gds"],
-    [(5500,     y1), (5e3,4e3), "2612_loss_racetrack_solid.gds"],
-    [(-1e3,     10800), (3e3,4e3), "2610_loss.gds"],
-    [(0,        7800), (5e3,4e3), "2612_loss_racetrack.gds"],
+    [(-1500, y1), (3e3, 4e3), "2610_loss_fill.gds"],
+    [(-5500, y1), (5e3, 4e3), "2612_loss_racetrack_fill.gds"],
+    [(1500, y1), (3e3, 4e3), "2610_loss_solid.gds"],
+    [(5500, y1), (5e3, 4e3), "2612_loss_racetrack_solid.gds"],
+    [(-1e3, 10800), (3e3, 4e3), "2610_loss.gds"],
+    [(0, 7800), (5e3, 4e3), "2612_loss_racetrack.gds"],
 ]
 
 if real:
@@ -173,7 +173,9 @@ if real:
         loss_devices[i][1] = load_tapeout(loss_devices[i][2], shape=loss_devices[i][1])
 
 for i in range(len(loss_devices)):
-    fin.add_ref(metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])).move(loss_devices[i][0])
+    fin.add_ref(
+        metadata(loss_devices[i][1], loss_devices[i][2], layer=[Layers.wg, Layers.label])
+    ).move(loss_devices[i][0])
 
 # Reserved in the center region between the PnC columns: six 2 x 1 mm modulator slivers
 # above the trees, and the rest of the region for PhC.
@@ -281,7 +283,7 @@ for wavelength, y in (("1550", -3500), ("1000", -7500)):
 
 #     if marker:
 #         c.add_ref(
-#             calipermarker(layer1=Layers.wg, layer2=None)
+#             marker_caliper(arm_length=100, layer1=Layers.wg, layer2=None)
 #         )
 #     else:
 #         c.add_ref(
