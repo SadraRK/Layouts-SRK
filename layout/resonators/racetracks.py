@@ -1,11 +1,11 @@
 r"""
 Racetrack resonators and the pulley coupler they are built from.
 
-:func:`racetrack` is the entry point: an Euler-bend racetrack
-(:func:`nonuniform_ring_racetrack_v4`) cut to a target round-trip length and side-coupled
-through a :func:`coupler_pulley` bend; :func:`racetrack_split` keeps one half of it. :func:`cascade` links several copies of a device end to
-end along the arm.  Circular rings live in :mod:`layout.resonators.rings` and spiral loops in
-:mod:`layout.resonators.spiral`.
+:func:`racetrack` is the entry point: an Euler-bend :func:`racetrack_ring` cut to a target
+round-trip length and side-coupled to a bus, either through a :func:`coupler_pulley` bend or
+along its lower arm; :func:`racetrack_split` keeps one half of it. :func:`cascade` links
+several copies of a device end to end along the arm.  Circular rings live in
+:mod:`layout.resonators.rings` and spiral loops in :mod:`layout.resonators.spiral`.
 
 **Length bookkeeping.**  A racetrack has no through path, so the two channels of
 :mod:`layout.core.ports` split cleanly here.  The drawn round-trip length lives on
@@ -26,21 +26,18 @@ import numpy as np
 from gdsfactory import logger
 from gdsfactory.typings import ComponentFactory, LayerSpec
 from kfactory import kdb
-from numpy import pi
+from scipy.optimize import brentq
 
 from layout.core.constants import c0, n_group_ln
 from layout.core.layers import Layers
-from layout.core.routing import connect_intersection  # extend/bend_* are gf.Port methods
+from layout.core.ports import Port  # also installs extend/bend_by/flipped on gf.Port
+from layout.core.routing import connect_intersection
 
-# Racetrack defaults.
-Euler_ratio = 0.5  # Euler bend ``p``: fraction of the bend spent on the clothoid.
+euler_p = 0.5  # Euler bend ``p``: fraction of the bend spent on the clothoid.
 
 # Ring whose optical FSR matches the RF drive FSR, from FSR = c0 / (n_g L).
-NL_RFFSR0 = 30.7 * 1.01  # Target FSR, GHz.
-NL_Matchpath = c0 / n_group_ln / ((NL_RFFSR0) * 1e9) * 1e6  # Matched round-trip length, um.
-
-
-# Helper functions converted from PHIDL to gdsfactory
+rf_fsr = 30.7 * 1.01  # Target FSR, in GHz.
+rf_matched_length = c0 / n_group_ln / (rf_fsr * 1e9) * 1e6  # Matched round-trip length, in um.
 
 
 @gf.cell
@@ -105,7 +102,7 @@ def coupler_pulley(
     # The strip ends, from the arc chain: a bbox extreme is a tangent point, not an endpoint.
     c.add_port(name="l", port=bend1.ports["o1"])
     c.add_port(name="r", port=bend4.ports["o2"])
-    placement = dict(width=width, layer=layer, port_type="placement")
+    placement = {"width": width, "layer": layer, "port_type": "placement"}
     c.add_port(name="u", center=[c.xmax - width / 2, c.ymax], orientation=90, **placement)
     c.add_port(name="d", center=[c.xmax - width / 2, c.ymin], orientation=270, **placement)
     c.add_port(name="center_up", center=[0.0, 0.0], orientation=90, **placement)
@@ -190,14 +187,14 @@ def cascade(
 
 
 @gf.cell
-def nonuniform_ring_racetrack_v4(
+def racetrack_ring(
     bend_width: float = 1.2,
     arm_width: float = 1.2,
-    ring_x_len: float = 500,
+    arm_length: float = 500,
     taper_length: float = 200,
     radius: float = 88,
     layer=Layers.ring,
-    p: float = 1,
+    p: float = euler_p,
     device_spec=None,
     num_devices: int = 1,
 ):
@@ -211,9 +208,9 @@ def nonuniform_ring_racetrack_v4(
     ----------
     bend_width, arm_width : float
         Waveguide width, in microns, through the bends and along the arms.
-    ring_x_len : float
-        Straight run of each arm between the tapers, in microns; an arm spans
-        *ring_x_len* plus twice *taper_length*.
+    arm_length : float
+        Straight run of each arm at ``arm_width`` between the tapers, in microns, centered
+        on ``x = 0``; an arm spans ``arm_length`` plus twice ``taper_length``.
     taper_length : float
         Length of each width taper joining an arm to a bend, in microns.
     radius : float
@@ -221,12 +218,12 @@ def nonuniform_ring_racetrack_v4(
     p : float
         Clothoid fraction of the Euler bend.
     device_spec : ComponentFactory, optional
-        Factory for a device to splice into both arms, chained *num_devices* deep through
+        Factory for a device to splice into both arms, chained ``num_devices`` deep through
         :func:`cascade` and mirrored on the upper arm to keep the ring symmetric about its
         own centerline; the routes then run from the bend ends to the device ports. None
         draws bare arms.
     num_devices : int
-        Copies of *device_spec* chained into each arm.
+        Copies of ``device_spec`` chained into each arm.
 
     Returns
     -------
@@ -236,7 +233,6 @@ def nonuniform_ring_racetrack_v4(
     """
     c = gf.Component()
 
-    # Curved sections (Euler bends)
     bend = gf.components.bend_euler_all_angle(
         radius=radius, angle=180, p=p, width=bend_width, layer=layer
     )
@@ -245,64 +241,63 @@ def nonuniform_ring_racetrack_v4(
 
     dy = (bend1.ysize - bend_width) / 2
 
-    bend1.rotate(180).move((-ring_x_len / 2 - taper_length, dy))
-    bend2.move((ring_x_len / 2 + taper_length, -dy))
+    bend1.rotate(180).move((-arm_length / 2 - taper_length, dy))
+    bend2.move((arm_length / 2 + taper_length, -dy))
 
     c.flatten()
 
-    # Connect the arms
     loop_length = 2 * float(bend.info.length)
     pairs = [(bend1.ports["o1"], bend2.ports["o2"]), (bend2.ports["o1"], bend1.ports["o2"])]
 
-    # A test device, if any, goes through cascade and onto both arms.
     if device_spec is not None and num_devices > 0:
-        test_device = cascade(device_spec=device_spec, num_devices=num_devices)
+        device = cascade(device_spec=device_spec, num_devices=num_devices)
 
-        if "o1" not in test_device.ports or "o2" not in test_device.ports:
-            raise ValueError(
-                "nonuniform_ring_racetrack_v4: the device_spec cascade must expose 'o1' and 'o2'"
-            )
+        if "o1" not in device.ports or "o2" not in device.ports:
+            raise ValueError("racetrack_ring: the device_spec cascade must expose 'o1' and 'o2'")
 
-        p1 = np.array(test_device.ports["o1"].center, dtype=float)
-        p2 = np.array(test_device.ports["o2"].center, dtype=float)
+        p1 = np.array(device.ports["o1"].center, dtype=float)
+        p2 = np.array(device.ports["o2"].center, dtype=float)
         port_distance = p1 - p2
 
         if port_distance[1] != 0:
-            raise ValueError("test_device ports 'o1' and 'o2' must be horizontally aligned")
+            raise ValueError(
+                "racetrack_ring: device ports 'o1' and 'o2' must be horizontally aligned"
+            )
 
         arm_span = abs(pairs[0][0].center[0] - pairs[0][1].center[0])
         if np.abs(port_distance[0]) > arm_span:
-            raise ValueError("test_device ports 'o1' and 'o2' must be within the racetrack length")
+            raise ValueError("racetrack_ring: device ports 'o1' and 'o2' must fit within the arm")
 
         # The device carries its own drawn length; fall back to its port spacing.
-        device_length = float(test_device.info.get("length", abs(port_distance[0])))
+        device_length = float(device.info.get("length", abs(port_distance[0])))
 
         # Both arms get one, the upper copy mirrored so the ring stays symmetric.
         for pair, flip in zip(pairs, (True, False)):
-            test_ref = c.add_ref(test_device)
+            device_ref = c.add_ref(device)
             if flip:
-                test_ref.mirror_y()
+                device_ref.mirror_y()
 
             # Center the device (or the chain of them) on the arm it interrupts.
             port_center = (
-                np.array(test_ref.ports["o1"].center, dtype=float)
-                + np.array(test_ref.ports["o2"].center, dtype=float)
+                np.array(device_ref.ports["o1"].center, dtype=float)
+                + np.array(device_ref.ports["o2"].center, dtype=float)
             ) / 2
-            test_ref.move((-port_center[0], pair[0].center[1] - port_center[1]))
-
-            interloper_ports = [test_ref.ports["o1"], test_ref.ports["o2"]]
+            device_ref.move((-port_center[0], pair[0].center[1] - port_center[1]))
 
             # Hand each arm end the device port on its own side, else the two routes cross.
-            interloper_ports.sort(
-                key=lambda p, end=pair[0]: np.linalg.norm(np.array(p.center) - np.array(end.center))
+            ends = sorted(
+                [device_ref.ports["o1"], device_ref.ports["o2"]],
+                key=lambda q, end=pair[0]: np.linalg.norm(
+                    np.array(q.center) - np.array(end.center)
+                ),
             )
 
             loop_length += device_length
             loop_length += connect_intersection(
-                c, pair[0], interloper_ports[0], taper_length=taper_length, routing_width=arm_width
+                c, pair[0], ends[0], taper_length=taper_length, routing_width=arm_width
             )
             loop_length += connect_intersection(
-                c, interloper_ports[1], pair[1], taper_length=taper_length, routing_width=arm_width
+                c, ends[1], pair[1], taper_length=taper_length, routing_width=arm_width
             )
     else:
         for pair in pairs:
@@ -310,14 +305,14 @@ def nonuniform_ring_racetrack_v4(
                 c, pair[0], pair[1], taper_length=taper_length, routing_width=arm_width
             )
 
-    logger.debug("nonuniform_ring_racetrack_v4 loop_length={:.4f}", loop_length)
+    logger.debug("racetrack_ring loop_length={:.4f}", loop_length)
 
     bb = c.bbox()  # Force bounding box calculation for correct port placement
     xmin, ymin, xmax, ymax = bb.p1.x, bb.p1.y, bb.p2.x, bb.p2.y
 
-    # Add ports: l/r span the drawn extent, u/d ride the arm centerlines.
+    # l/r span the drawn extent, u/d ride the arm centerlines.
     arm_y = float(bend1.ports["o1"].center[1])
-    placement = dict(layer=layer, port_type="placement")
+    placement = {"layer": layer, "port_type": "placement"}
     c.add_port(
         name="l", center=[xmin, (ymax + ymin) / 2], width=bend_width, orientation=90, **placement
     )
@@ -329,7 +324,6 @@ def nonuniform_ring_racetrack_v4(
         name="center_down", center=[0.0, 0.0], width=bend_width, orientation=270, **placement
     )
 
-    # Exact drawn round-trip length; the ports above are floating placement helpers (pathlength 0).
     c.info["length"] = float(loop_length)
 
     return c
@@ -338,53 +332,67 @@ def nonuniform_ring_racetrack_v4(
 @gf.cell
 def racetrack(
     bend_width: float = 0.96,
-    arm_width: "float | None" = 1.6,
-    bus_width: "float | None" = 0.8,
+    arm_width: float | None = 1.6,
+    bus_width: float | None = 0.8,
     gap: float = 1.04,
     radius: float = 150,
-    length: "float | None" = None,
+    length: float | None = None,
     taper_length: float = 100,
     coupler_length: float = 35,
+    straight_coupling: float | None = None,
+    s_bend_offset: float = 50,
     deep_etch: bool = False,
     also_via: bool = True,
-    device_spec: "ComponentFactory | None" = None,
+    device_spec: ComponentFactory | None = None,
     num_devices: int = 1,
     layer: LayerSpec = Layers.wg,
 ):
-    """Euler-curve racetrack ring resonator with a pulley bus coupler.
+    """Euler-curve racetrack ring resonator side-coupled to a bus.
 
-    Adapted from Chunho, with many of the original variable names. The ring is
-    built by :func:`nonuniform_ring_racetrack_v4` (straight arms joining two 180 deg
-    Euler bends) sized so its round-trip length matches *length*, and coupled
-    to a bus waveguide through a :func:`coupler_pulley` bend.
+    Adapted from Chunho. The ring is a :func:`racetrack_ring` sized so its round-trip
+    length matches ``length``. The bus wraps the left bend as a :func:`coupler_pulley`,
+    or, with ``straight_coupling``, runs parallel to the lower arm, tapers to ``bus_width``
+    beside the ring's own tapers and s-bends ``s_bend_offset`` away from it on two Euler
+    bends of ``radius``.
 
     Parameters
     ----------
     bend_width : float
         Waveguide width, in microns, through the two Euler bends and, when
-        *arm_width* or *bus_width* is None, the fallback width for those sections too.
+        ``arm_width`` or ``bus_width`` is None, the fallback width for those sections too.
     arm_width : float, optional
-        Waveguide width of the ring's straight arms, in microns. None uses
-        *bend_width*.
+        Waveguide width of the ring's straight arms, in microns, and of the bus where it
+        runs along the arm with ``straight_coupling``. None uses ``bend_width``.
     bus_width : float, optional
-        Waveguide width of the bus/pulley coupler, in microns. None uses
-        *bend_width*.
+        Waveguide width of the bus, in microns. None uses ``bend_width``.
     gap : float
-        Bus-to-ring gap at the tangency point mid-coupler, in microns. The ring bend is
-        Euler and the bus circular, so the gap opens up either side of that point.
+        Bus-to-ring edge gap, in microns. For the pulley it is set at the tangency point
+        mid-coupler and opens up either side, the ring bend being Euler and the bus
+        circular. With ``straight_coupling`` a negative gap puts the bus inside the ring.
     radius : float
-        Bend radius, in microns: the ring's Euler bends and the pulley coupler's
-        circular arcs.
+        Bend radius, in microns: the ring's Euler bends and the bus bends.
     length : float, optional
         Target round-trip length of the ring, in microns. None uses the
-        module-level ``NL_Matchpath`` (RF-FSR-matched length).
+        module-level ``rf_matched_length`` (RF-FSR-matched length).
     taper_length : float
-        Length of each taper joining the ring's arms and bends, in microns.
+        Length of each taper joining the ring's arms and bends, in microns; with
+        ``straight_coupling``, also of the bus taper from ``arm_width`` to ``bus_width``
+        at each end of the coupling run.
     coupler_length : float
-        Sets the pulley angle, *coupler_length* over *radius* in radians. Each of the
-        coupler's four arcs runs this long, in microns, so the drawn bus is four times
-        *coupler_length*.
-        The bus is not concentric with the ring, so the coupling grows only weakly with it.
+        Length of the coupling section, in microns. For the pulley it sets the angle,
+        ``coupler_length`` over ``radius`` in radians, of each of the four arcs, so the
+        drawn bus is four times ``coupler_length``; the bus is not concentric with the ring,
+        so the coupling grows only weakly with it. With ``straight_coupling`` it is the
+        length of the straight run parallel to the arm.
+    straight_coupling : float, optional
+        Couples along the lower arm instead of through the pulley, placing the straight run
+        within the arm's ``arm_width`` section: 1 (or True) at its -x end, 0 centered, -1 at
+        its +x end, and values between interpolated, so 0.5 centers it a quarter of the way
+        in from the -x end, less a quarter of ``coupler_length``. At 1 and -1 the bus tapers
+        span the ring's. None uses the pulley.
+    s_bend_offset : float
+        Lateral distance, in microns, each straight-coupler s-bend carries the bus away from
+        the arm.
     deep_etch : bool or float
         Adds air-cladding double-etch (and via) windows around the ring. A float
         scales the window width as a fraction of the ring, anchored on its right.
@@ -392,120 +400,137 @@ def racetrack(
         Includes the via window alongside the double-etch one.
     device_spec : ComponentFactory, optional
         Factory for an interrupter device inserted into both ring arms (see
-        :func:`nonuniform_ring_racetrack_v4`). None omits it.
+        :func:`racetrack_ring`). None omits it.
     num_devices : int
-        Number of *device_spec* copies chained into each arm.
+        Number of ``device_spec`` copies chained into each arm.
     layer : LayerSpec
         Layer for the ring and bus waveguides.
 
     Returns
     -------
     gf.Component
-        Racetrack resonator with bus ports ``o1``/``o2`` and ring placement
-        helpers ``u``/``d``. The ring's drawn round-trip length is on
-        ``info["length"]``; ``o1``/``o2`` report pathlength 0 although the bus
-        between them draws four times *coupler_length*.
+        Racetrack resonator with bus ports ``o1``/``o2`` and ring placement helpers
+        ``u``/``d``. With the pulley, ``o1`` and ``o2`` are the upper and lower ends of
+        the bus on the -x side; with ``straight_coupling``, its -x and +x ends. The ring's
+        drawn round-trip length is on ``info["length"]``; ``o1``/``o2`` report pathlength 0.
+
+    Raises
+    ------
+    ValueError
+        If ``length`` leaves no room for the arms, the straight coupler is longer than the
+        arm, ``straight_coupling`` is outside [-1, 1], or two 90 deg bends of ``radius``
+        cannot reach ``s_bend_offset``.
     """
     if arm_width is None:
         arm_width = bend_width
     if bus_width is None:
         bus_width = bend_width
+    if length is None:
+        length = rf_matched_length
 
     c = gf.Component()
 
-    RT_radius = radius
-
-    if length is None:
-        length = NL_Matchpath
-
-    # AsymAM
-    coupler_angle = coupler_length / RT_radius / pi * 180  # Pulley angle, in degrees.
-    ring_y_len1 = 0
-    init_ring_x_len1 = (length - ring_y_len1 * 2 - RT_radius * 2 * pi) / 2
-
-    # Each 180 deg euler bend runs long by this much versus the pi*R assumed above.
-    euler_excess = (
-        float(
-            gf.components.bend_euler_all_angle(angle=180, radius=RT_radius, p=Euler_ratio).info[
-                "length"
-            ]
-        )
-        - pi * RT_radius
+    # Each arm carries half of what the two bends and four tapers leave of the loop.
+    bend_length = float(
+        gf.components.bend_euler_all_angle(angle=180, radius=radius, p=euler_p).info["length"]
     )
-    init_ring_path_length = 2 * init_ring_x_len1 + 2 * pi * RT_radius + 4 * taper_length
-    path_diff = length - init_ring_path_length
-    ring_x_len1 = init_ring_x_len1 + path_diff / 2 - euler_excess
+    arm_length = length / 2 - bend_length - 2 * taper_length
 
-    if ring_x_len1 < 0:
+    if arm_length < 0:
         raise ValueError(
-            f"racetrack: ring_x_len1={ring_x_len1:.4f} < 0, length={length:.4f}, "
-            f"taper_length={taper_length:.4f}, radius={RT_radius:.4f}"
+            f"racetrack: arm_length={arm_length:.4f} < 0, length={length:.4f}, "
+            f"taper_length={taper_length:.4f}, radius={radius:.4f}"
         )
 
-    logger.debug(
-        "racetrack ring_x_len1={:.4f} coupler_angle={:.4f} target={:.4f}",
-        ring_x_len1,
-        coupler_angle,
-        length,
-    )
+    logger.debug("racetrack arm_length={:.4f} target={:.4f}", arm_length, length)
 
-    # Create nonuniform racetrack ring
-    ring1 = nonuniform_ring_racetrack_v4(
+    ring = racetrack_ring(
         bend_width=bend_width,
         arm_width=arm_width,
-        ring_x_len=ring_x_len1,
+        arm_length=arm_length,
         taper_length=taper_length,
-        radius=RT_radius,
+        radius=radius,
         layer=layer,
-        p=Euler_ratio,
         device_spec=device_spec,
         num_devices=num_devices,
     )
-    ring1_ref = c.add_ref(ring1)
+    ring_ref = c.add_ref(ring)
 
-    # Create pulley coupler
-    coupler = coupler_pulley(
-        width=bus_width,
-        radius=RT_radius,
-        angle=coupler_angle,
-        gap=0,
-        layer=layer,
-    )
-    coupler_wg1 = c.add_ref(coupler)
-    coupler_wg1.connect(
-        "base",
-        ring1_ref.ports["l"],
-        allow_width_mismatch=True,
-        allow_layer_mismatch=True,
-        allow_type_mismatch=True,
-    )
-    coupler_wg1.movex(-gap - bus_width / 2)
+    if straight_coupling is None:
+        coupler = coupler_pulley(
+            width=bus_width,
+            radius=radius,
+            angle=np.rad2deg(coupler_length / radius),
+            gap=0,
+            layer=layer,
+        )
+        bus = c.add_ref(coupler)
+        bus.connect(
+            "base",
+            ring_ref.ports["l"],
+            allow_width_mismatch=True,
+            allow_layer_mismatch=True,
+            allow_type_mismatch=True,
+        )
+        bus.movex(-gap - bus_width / 2)
+        ends = [bus.ports["l"], bus.ports["r"]]
+    else:
+        # Lateral reach of one Euler bend of radius R turning by theta, as racetrack_ring draws it.
+        def reach(angle):
+            return gf.path.euler(radius=radius, angle=angle, p=euler_p, use_eff=True).points[-1][1]
 
-    c.add_port(name="o1", port=coupler_wg1.ports["l"])
-    c.add_port(name="o2", port=coupler_wg1.ports["r"])
-    c.add_port(name="u", port=ring1_ref.ports["u"])
-    c.add_port(name="d", port=ring1_ref.ports["d"])
+        if (
+            coupler_length > arm_length
+            or abs(straight_coupling) > 1
+            or 2 * reach(90) < s_bend_offset
+        ):
+            raise ValueError(
+                f"racetrack: straight_coupling={straight_coupling} needs |straight_coupling| <= 1, "
+                f"coupler_length={coupler_length:.4f} <= arm_length={arm_length:.4f} "
+                f"and s_bend_offset={s_bend_offset} <= {2 * reach(90):.4f} at radius={radius}"
+            )
+        # +1 below the lower arm, -1 above it, inside the ring.
+        side = -1 if gap < 0 else 1
+        x = -float(straight_coupling) * (arm_length - coupler_length) / 2
+        y = float(ring_ref.ports["d"].center[1]) - side * (abs(gap) + arm_width)
+        start = Port((x - coupler_length / 2, y), 0, width=arm_width, layer=layer)
+        end = start.extend(coupler_length, add_to_component=c)
+        # Two opposite bends of the same turn carry the bus twice one bend's reach.
+        angle = brentq(lambda a: 2 * reach(a) - s_bend_offset, 1e-6, 90)
+        ends = []
+        for port, turn in ((start.flipped(), side), (end, -side)):
+            port = port.extend(taper_length, new_width=bus_width, add_to_component=c)
+            port = port.bend_by(turn * angle, radius=radius, add_to_component=c)
+            ends.append(port.bend_by(-turn * angle, radius=radius, add_to_component=c))
 
-    # Rings report their round-trip length here.
-    c.info["length"] = float(ring1.info["length"])
+    for name, end in zip(("o1", "o2"), ends):
+        c.add_port(
+            name=name,
+            center=end.center,
+            orientation=end.orientation,
+            width=bus_width,
+            layer=layer,
+        )
+    c.add_port(name="u", port=ring_ref.ports["u"])
+    c.add_port(name="d", port=ring_ref.ports["d"])
 
-    # Air cladded version
+    c.info["length"] = float(ring.info["length"])
+
+    # Air-cladded version.
     if deep_etch:
         if deep_etch is True:
             deep_etch = 1
         cases = [(Layers.wg_doubleetch, 40)]
         if also_via:
-            cases += [
-                (Layers.via, 20),
-            ]
+            cases += [(Layers.via, 20)]
         for etch_layer, pad in cases:
-            width = ring1_ref.xsize * deep_etch
-            shift = ring1_ref.xsize * (1 - deep_etch) / 2
+            width = ring_ref.xsize * deep_etch
+            shift = ring_ref.xsize * (1 - deep_etch) / 2
             c.add_ref(
                 gf.components.rectangle(
-                    size=(width + pad, ring1_ref.ysize + pad), centered=True, layer=etch_layer
+                    size=(width + pad, ring_ref.ysize + pad), centered=True, layer=etch_layer
                 )
-            ).move((ring1_ref.center[0] + shift, ring1_ref.center[1]))
+            ).move((ring_ref.center[0] + shift, ring_ref.center[1]))
 
     return c
 
