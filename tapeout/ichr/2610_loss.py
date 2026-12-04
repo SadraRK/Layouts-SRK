@@ -7,7 +7,7 @@ from functools import partial
 import gdsfactory as gf
 import numpy as np
 
-from layout.core import GDS
+from layout.core import GDS, start_tapeout
 from layout.core.diagnostics import lines_n_gaps
 from layout.core.fill import fill
 from layout.core.layers import Layers
@@ -21,10 +21,8 @@ from layout.pdk import load_component
 from layout.resonators.rings import ring_point
 from layout.resonators.racetracks import racetrack
 
-name = __file__.split(os.sep)[-1].split(".")[0]
+name = start_tapeout(__file__)
 print(name)
-
-gf.gpdk.PDK.activate()
 
 for race in [False, True]:
     for fill_ in [None,]: # "fill", "solid"]:
