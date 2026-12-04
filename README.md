@@ -2,6 +2,8 @@
 
 Group layout library using `gdsfactory`.
 
+Wouldn't it be dumb if everyone wrote their own layout code independently? Let's not do that anymore.
+
 The `tapeout` folder holds each project's tapeout scripts, for reference. Some of the older
 ones may not run against the current `gdsfactory` or `layout`, but they still show how a mask
 was built.
