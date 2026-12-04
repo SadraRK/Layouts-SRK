@@ -150,9 +150,9 @@ def connect_intersection(
     port1: Port,
     port2: Port,
     taper_length: float = 100.0,
-    routing_width: "float | None" = None,
+    routing_width: float | None = None,
     *,
-    radius: "float | None" = None,
+    radius: float | None = None,
     **kwargs,
 ) -> float:
     """Route *port1* to *port2* by filleting the intersection of their rays.
@@ -243,9 +243,9 @@ def _connect_intersection_strict(
     port1: Port,
     port2: Port,
     taper_length: float = 100.0,
-    routing_width: "float | None" = None,
+    routing_width: float | None = None,
     *,
-    radius: "float | None" = None,
+    radius: float | None = None,
     **kwargs,
 ) -> float:
     """Single-fillet core of `connect_intersection`.
@@ -478,7 +478,7 @@ def _connect_intersection_strict(
 route0 = connect_intersection
 
 
-def _intersection_segments(port1, port2, radius) -> "list | None":
+def _intersection_segments(port1, port2, radius) -> list | None:
     r"""Single-fillet centerline segments anchored at *port1*.
 
     The corner at the port-ray crossing is filleted with an arc of *radius* :math:`r`,
@@ -588,7 +588,7 @@ def connect_spline(
     *,
     smoothing=gf.path.smooth,
     radius: float = _DEFAULT_BEND_RADIUS,
-    cross_section: "CrossSectionSpec | None" = None,
+    cross_section: CrossSectionSpec | None = None,
 ) -> gf.Component:
     """Create a smooth spline waveguide component from *port1* to *port2*.
 
@@ -695,7 +695,7 @@ def _directed_angle_deg(u: np.ndarray, v: np.ndarray, ccw: bool) -> float:
     return -float(np.degrees(np.mod(a0 - a1, 2.0 * np.pi)))
 
 
-def _sample_segments(p, d, segments, step_deg: float = 5.0) -> "tuple[np.ndarray, np.ndarray]":
+def _sample_segments(p, d, segments, step_deg: float = 5.0) -> tuple[np.ndarray, np.ndarray]:
     """Polyline samples along arc/straight *segments* from point *p*, unit direction *d*.
 
     Parameters
@@ -736,7 +736,7 @@ def _sample_segments(p, d, segments, step_deg: float = 5.0) -> "tuple[np.ndarray
     return np.array(pts), d
 
 
-def _simulate_segments(p: np.ndarray, d: np.ndarray, segments) -> "tuple[np.ndarray, np.ndarray]":
+def _simulate_segments(p: np.ndarray, d: np.ndarray, segments) -> tuple[np.ndarray, np.ndarray]:
     """End point and end direction of arc/straight *segments* from (p, d).
 
     This is the exact geometry `_place_arcs` realizes, so a solver candidate
@@ -822,7 +822,7 @@ def _solve_circular(
     p1: np.ndarray,
     d1: np.ndarray,
     min_radius: float = 0.0,
-) -> "list[_Arc] | None":
+) -> list[_Arc] | None:
     r"""Solve for the two equal-radius arc path between two directed points.
 
     The path starts at *p0* traveling along *d0* and ends at *p1* traveling
@@ -910,7 +910,7 @@ def _solve_ata(
     p1: np.ndarray,
     d1: np.ndarray,
     radius: float,
-) -> "tuple[_Arc, float, _Arc] | None":
+) -> tuple[_Arc, float, _Arc] | None:
     r"""Solve for the shortest arc-straight-arc (Dubins CSC) path at a fixed radius.
 
     The path starts at *p0* traveling along *d0* and ends at *p1* traveling
@@ -985,7 +985,7 @@ def _solve_aaa(
     p1: np.ndarray,
     d1: np.ndarray,
     radius: float,
-) -> "list[_Arc] | None":
+) -> list[_Arc] | None:
     r"""Solve for a three-arc (Dubins CCC) path at a fixed radius.
 
     The path starts at *p0* traveling along *d0* and ends at *p1* traveling
@@ -1061,7 +1061,7 @@ _MANHATTAN_ANGLE_TOL = 1e-3
 _MANHATTAN_POS_TOL = 1e-3
 
 
-def _cardinal(orientation: float) -> "int | None":
+def _cardinal(orientation: float) -> int | None:
     """Index of the nearest cardinal direction: 0=E, 1=N, 2=W, 3=S.
 
     ``None`` when *orientation* is more than `_MANHATTAN_ANGLE_TOL` degrees
@@ -1073,7 +1073,7 @@ def _cardinal(orientation: float) -> "int | None":
     return k % 4
 
 
-def _rot90_xy(x: float, y: float, k: int) -> "tuple[float, float]":
+def _rot90_xy(x: float, y: float, k: int) -> tuple[float, float]:
     """Rotate (x, y) by ``k * 90`` degrees CCW (exact, no trigonometry)."""
     for _ in range(k % 4):
         x, y = -y, x
@@ -1270,7 +1270,7 @@ def _decide_widths(width1, width2, routing_width, *, caller, stacklevel=3):
     return tapering, routing_width
 
 
-def _arcs_to_segments(arcs: "list[_Arc]", straight_len: float) -> list:
+def _arcs_to_segments(arcs: list[_Arc], straight_len: float) -> list:
     """The arc-solver result as a generic segment list.
 
     Arc solvers return ``_Arc`` specs plus at most one straight, which by
@@ -1292,7 +1292,7 @@ def _arc_chord(radius: float, angle_deg: float) -> float:
     return 2.0 * radius * abs(np.sin(np.deg2rad(angle_deg) / 2.0))
 
 
-def _arc_path(radius: float, angle_deg: float, p: "float | None") -> gf.Path:
+def _arc_path(radius: float, angle_deg: float, p: float | None) -> gf.Path:
     """One centerline arc, circular for ``p=None`` or where the euler profile would degenerate.
 
     An euler arc shorter than the PDK's bend sampling collapses to zero length, which would
@@ -1305,7 +1305,7 @@ def _arc_path(radius: float, angle_deg: float, p: "float | None") -> gf.Path:
     return path if path.length() > 0.5 * arc.length() else arc
 
 
-def _segments_to_path(segments, *, p: "float | None" = 0.5) -> gf.Path:
+def _segments_to_path(segments, *, p: float | None = 0.5) -> gf.Path:
     """Concatenate arc/straight *segments* into one centerline Path.
 
     Windings beyond 180 deg are split into equal sub-arcs (see
@@ -1351,7 +1351,7 @@ def _path_at_port(path: gf.Path, port) -> gf.Path:
 
 
 def _place_arcs(
-    arcs: "list[_Arc]",
+    arcs: list[_Arc],
     straight_len: float,
     port1: Port,
     bend,
@@ -1382,9 +1382,9 @@ def _route_body(
     *,
     width1: float,
     width2: float,
-    routing_width: "float | None" = None,
-    taper_length: "float | None" = 100.0,
-    cross_section: "CrossSectionSpec | None" = None,
+    routing_width: float | None = None,
+    taper_length: float | None = 100.0,
+    cross_section: CrossSectionSpec | None = None,
     layer=None,
 ) -> gf.Component:
     """The drawn route, leaving the origin along *orientation*, as a shared cell.
@@ -1513,9 +1513,9 @@ def _place_segments(
     *,
     width1: float,
     width2: float,
-    routing_width: "float | None" = None,
-    taper_length: "float | None" = 100.0,
-    cross_section: "CrossSectionSpec | None" = None,
+    routing_width: float | None = None,
+    taper_length: float | None = 100.0,
+    cross_section: CrossSectionSpec | None = None,
     layer=None,
     caller: str,
 ) -> gf.Component:
@@ -1581,8 +1581,8 @@ def connect_circular(
     port1: Port,
     port2: Port,
     *,
-    cross_section: "CrossSectionSpec | None" = None,
-    expected_radius: "float | None" = None,
+    cross_section: CrossSectionSpec | None = None,
+    expected_radius: float | None = None,
     min_radius: float = 0.0,
     bend=bend_default,
 ) -> gf.Component:
@@ -1677,10 +1677,10 @@ def connect_ata(
     port2: Port,
     *,
     radius: float,
-    cross_section: "CrossSectionSpec | None" = None,
+    cross_section: CrossSectionSpec | None = None,
     bend=bend_default,
-    routing_width: "float | None" = None,
-    taper_length: "float | None" = 100.0,
+    routing_width: float | None = None,
+    taper_length: float | None = 100.0,
 ) -> gf.Component:
     """Route *port1* to *port2* via arc-tangent-arc at a fixed bend *radius*.
 
@@ -1761,7 +1761,7 @@ def connect_aaa(
     port2: Port,
     *,
     radius: float,
-    cross_section: "CrossSectionSpec | None" = None,
+    cross_section: CrossSectionSpec | None = None,
     bend=bend_default,
 ) -> gf.Component:
     """Route *port1* to *port2* via three arcs (Dubins CCC) at a fixed *radius*.
@@ -1870,11 +1870,11 @@ def connect_manhattan(
     port2: Port,
     *,
     radius: float,
-    cross_section: "CrossSectionSpec | None" = None,
+    cross_section: CrossSectionSpec | None = None,
     bend=bend_default,
-    routing_width: "float | None" = None,
-    taper_length: "float | None" = 100.0,
-    lead: "float | None" = None,
+    routing_width: float | None = None,
+    taper_length: float | None = 100.0,
+    lead: float | None = None,
 ) -> gf.Component:
     """Route *port1* to *port2* with axis-aligned straights filleted by 90 deg bends.
 
@@ -2088,14 +2088,14 @@ def connect(
     port2: Port,
     method: str = "intersection",
     bend=bend_default,
-    bend_width: "float | None" = None,
-    routing_width: "float | None" = None,
-    taper_length: "float | None" = 100.0,
-    radius: "float | None" = None,
-    cross_section: "CrossSectionSpec | None" = None,
-    add_to_component: "gf.Component | Literal[False] | None" = None,
+    bend_width: float | None = None,
+    routing_width: float | None = None,
+    taper_length: float | None = 100.0,
+    radius: float | None = None,
+    cross_section: CrossSectionSpec | None = None,
+    add_to_component: gf.Component | Literal[False] | None = None,
     **kwargs,
-) -> "gf.Component | gf.Path":
+) -> gf.Component | gf.Path:
     """Unified router: connect two ports with up to three waveguide widths.
 
     A thin dispatcher over `connect_intersection`, `connect_ata`, `connect_aaa`,

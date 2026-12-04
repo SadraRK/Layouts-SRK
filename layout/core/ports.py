@@ -80,7 +80,7 @@ from layout.core.layers import Layers
 _DEFAULT_BEND_RADIUS = 200.0
 
 
-def _split_angle(angle: float) -> "tuple[int, float]":
+def _split_angle(angle: float) -> tuple[int, float]:
     r"""Sub-bend count and per-bend angle keeping each :math:`|\theta| \le 180` degrees.
 
     Euler arc-floorplan bends are only endpoint-faithful to 180 degrees (beyond,
@@ -544,9 +544,9 @@ def _draw_straight(component, p_from, p_to, cross_section: CrossSectionSpec = No
 def extend(
     port,
     distance: float = 10,
-    new_width: "float | None" = None,
-    add_to_component: "gf.Component | None" = None,
-    cross_section: "CrossSectionSpec | None" = None,
+    new_width: float | None = None,
+    add_to_component: gf.Component | None = None,
+    cross_section: CrossSectionSpec | None = None,
 ) -> _GfPort:
     """Return a new port displaced from *port* by *distance* along its orientation.
 
@@ -617,7 +617,7 @@ def extend_to(port, other=None, *, x=None, y=None, allow_backwards=False, **kwar
     return extend(port, d, **kwargs)
 
 
-def _baked_radius(bend) -> "float | None":
+def _baked_radius(bend) -> float | None:
     """The ``radius=`` keyword baked into a bend factory, else ``None``."""
     radius = getattr(bend, "keywords", {}).get("radius")
     return None if radius is None else float(radius)
@@ -627,9 +627,9 @@ def bend_towards(
     port,
     orientation: float = 0,
     bend=None,
-    radius: "float | None" = None,
+    radius: float | None = None,
     direction_override: int = 0,
-    add_to_component: "gf.Component | None" = None,
+    add_to_component: gf.Component | None = None,
     cross_section: CrossSectionSpec = None,
 ) -> _GfPort:
     """Bend a port to face *orientation* and return the output port.

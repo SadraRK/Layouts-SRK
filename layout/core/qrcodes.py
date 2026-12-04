@@ -11,10 +11,11 @@ code from the code itself, and so calibrate a camera against the chip.
 would land on existing geometry.
 """
 
+import hashlib
+
 import gdsfactory as gf
 import numpy as np
 import tqdm
-import base64
 from gdsfactory import logger
 from gdsfactory.name import clean_name, get_name_short
 from kfactory import kdb
@@ -77,11 +78,12 @@ def pixel(size: int = 1, layer=Layers.wg, pixel_type: str = "square") -> gf.Comp
     return c
 
 
+@gf.cell(set_name=False)
 def qrcode(
     data: str = "mask01",
     scale: float = 5,
     layer=Layers.wg,
-    pixel_type: "str | None" = None,
+    pixel_type: str | None = None,
     protection_layer=None,
 ) -> gf.Component:
     """QR code encoding ``data`` (error-correction level H), one :func:`pixel` per module.
@@ -105,8 +107,8 @@ def qrcode(
     pixel_type_default = {
         resolve_layer(name): kind
         for name, kind in [
-            ("label", "hatch"),     # ebeam
-            ("wg", "hatch"),        # ebeam
+            ("label", "hatch"),  # ebeam
+            ("wg", "hatch"),  # ebeam
             ("metal1", "square"),
             ("metal2", "square"),
             ("poleelectrode", "square"),
@@ -131,9 +133,10 @@ def qrcode(
     else:
         logger.warning("qrcode: data string length did not converge.")
 
-    global qr_counter
-
-    c = gf.Component("qrcode_" + str(qr_counter))
+    # A readable name, kept unique by a hash of the raw arguments clean_name may strip.
+    key = f"qrcode_{data}_{scale}_{resolve_layer(layer)}_{pixel_type}_{protection_layer}"
+    digest = hashlib.md5(key.encode()).hexdigest()[:8]
+    c = gf.Component(get_name_short(f"{clean_name(key)}_{digest}"))
     N = float(len(matrix))
     M = float(len(matrix[0]))
 
@@ -182,8 +185,6 @@ def get_coordinate_qrcode_data(
 
     global qr_counter
     qr_counter += 1
-
-    # encoded = base64.b64encode(qr_counter.to_bytes()).decode("utf-8")
 
     return f"{pattern_name}{delim}n={qr_counter}{delim}s={scale}{delim}d=??{delim}v={version}"
 

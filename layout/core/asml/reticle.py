@@ -24,7 +24,7 @@ labeled in millimeters, which is what the ASML job speaks, and needs matplotlib.
 import itertools
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gdsfactory as gf
@@ -103,16 +103,30 @@ def _overlaps(one, at_one, other, at_other):
     )
 
 
-def _printed(patch):
-    """The plate area ``patch`` prints: its geometry within its image, else the image itself."""
-    image = kf.kdb.DBox(*patch.size).moved(kf.kdb.DVector(*patch.shift))
+def _outline(cell):
+    """Box of ``cell``'s outline-layer shapes, in microns, or ``None`` when it draws none."""
+    cell = getattr(cell, "kdb_cell", cell)
+    layout = cell.layout()
+    index = layout.find_layer(*METADATA_LAYERS[0])
+    box = kf.kdb.Region(cell.begin_shapes_rec(index)).bbox() if index is not None else None
+    return None if box is None or box.empty() else box.to_dtype(layout.dbu)
+
+
+def _drawn(patch):
+    """The plate area ``patch``'s geometry covers, empty when it draws nothing."""
     drawn = kf.kdb.DBox()
     if patch.cell is not None:
         layout = patch.cell.kcl.layout
         skip = {layout.find_layer(*one) for one in METADATA_LAYERS}
         for index in set(layout.layer_indexes()) - skip:
             drawn += patch.cell.dbbox(index)
-    drawn = drawn.transformed(kf.kdb.DCplxTrans(1.0, patch.angle, patch.mirror, *patch.shift))
+    return drawn.transformed(kf.kdb.DCplxTrans(1.0, patch.angle, patch.mirror, *patch.shift))
+
+
+def _printed(patch):
+    """The plate area ``patch`` prints: its geometry within its image, else the image itself."""
+    image = kf.kdb.DBox(*patch.size).moved(kf.kdb.DVector(*patch.shift))
+    drawn = _drawn(patch)
     return image & drawn if image.overlaps(drawn) else image
 
 
@@ -172,8 +186,17 @@ class Reticle:
                 continue
             self.patches[patch.name] = patch
 
+        # A patch that draws nothing, such as a reserved area, is clipped to the exposure field.
+        field = kf.kdb.DBox(*self.field)
+        for key, patch in self.patches.items():
+            image = kf.kdb.DBox(*patch.size).moved(kf.kdb.DVector(*patch.shift))
+            if _drawn(patch).empty() and image.overlaps(field) and not image.inside(field):
+                image &= field
+                size, shift = (image.width(), image.height()), (image.center().x, image.center().y)
+                self.patches[key] = replace(patch, size=size, shift=shift)
+
         # The geometry must fit the exposure field; a declared margin may overhang it.
-        field = kf.kdb.DBox(*self.field).enlarged(GRID, GRID)
+        field = field.enlarged(GRID, GRID)
         outside = [patch.name for patch in self if not _printed(patch).inside(field)]
         if outside:
             raise ValueError(
@@ -320,10 +343,10 @@ class Reticle:
         """Extract a pattern's layers into a cell whose name carries its metadata.
 
         The returned cell holds the extracted geometry, its labels, an outline
-        rectangle on ``(0, 0)`` and a ``(0, 1)`` label, all named
-        ``{name}__layer={layer}__width={w}__height={h}`` -- so a reticle assembled
-        from these cells is self-describing when read back, by KLayout or by
-        :meth:`from_gds`.
+        rectangle on ``(0, 0)`` and a ``(0, 1)`` label. The cell is named
+        ``{name}__layer={layer}__width={w}__height={h}``, in microns, so a reticle
+        assembled from these cells reads back through :meth:`from_gds`; the label gives
+        the same fields one per line with the size in millimeters.
 
         Parameters
         ----------
@@ -336,13 +359,15 @@ class Reticle:
             several as a list, which keeps the order written and leaves a bare
             ``(4, 0)`` reading as one layer.
         shrink : tuple(float, float)
-            Amount to shrink the bounding box by in x and y, in microns. The blades open
-            to what is declared, so this states an image smaller than the geometry.
+            Amount to shrink the declared size by in x and y, in microns. That size is the
+            box of ``component``'s ``(0, 0)`` outline when it draws one, else of its
+            geometry. The blades open to what is declared, so this states a smaller image.
         margin : float or tuple(float, float)
             Room declared on every side of the geometry, in microns, one figure or one
             per axis. The blades land where the image says only to their own
             tolerance, so an image declared at the geometry's size can come back
-            clipped. What will not fit the exposure field is given up.
+            clipped. What will not fit the exposure field is given up. A margin may overlap a
+            neighbor's pattern: it then shows what this stamp picks up from it.
         """
         if isinstance(component, (str, Path)):
             raise TypeError(
@@ -378,9 +403,11 @@ class Reticle:
 
         real = hasattr(component, "bbox")
         if real:
-            bbox = component.bbox()
+            outline = _outline(component)
+            bbox = outline or component.dbbox()
             drawn = (bbox.width(), bbox.height())
         else:
+            outline = None
             drawn = tuple(component)
 
         covered = [drawn[i] - shrink[i] for i in (0, 1)]
@@ -414,6 +441,13 @@ class Reticle:
         # The image is centered on the cell, so geometry drawn off center spends its margin.
         printed = component.extract(layers=layer) if real else None
         box = printed.dbbox() if real else None
+        image = kf.kdb.DBox(-covered[0] / 2, -covered[1] / 2, covered[0] / 2, covered[1] / 2)
+        sized = outline is not None or any(shrink)
+        if sized and box is not None and not box.empty() and not box.inside(image.enlarged(GRID)):
+            warnings.warn(
+                f"Patch {name!r} draws {box} past the {covered[0]:g} x {covered[1]:g} um it "
+                "declares about the cell's origin; the blades will cut what runs over."
+            )
         if box is not None and not box.empty():
             off = [abs(box.center().x), abs(box.center().y)]
             if any(off[i] >= margin[i] > 0 for i in (0, 1)):
@@ -424,6 +458,10 @@ class Reticle:
                 )
 
         # The name is the contract with from_gds; keep it parseable.
+        if "\n" in name:
+            raise ValueError(
+                f"Patch {name!r} holds a line break, which splits the label from_gds reads."
+            )
         string = f"{name}\nlayer={step}\nwidth={width}\nheight={height}"
         cell_name = string.replace(" ", "_").replace("\n", "__")
         try:
@@ -454,7 +492,8 @@ class Reticle:
                             text=label.string, position=(label.x, label.y), layer=(lay[0], option)
                         )
 
-        c.add_label(text=string, position=(0, 0), layer=METADATA_LAYERS[1])
+        label = f"{name}\nlayer={step}\nwidth={width / 1e3:.3f}\nheight={height / 1e3:.3f}"
+        c.add_label(text=label, position=(0, 0), layer=METADATA_LAYERS[1])
         c.add_ref(
             gf.components.rectangle(size=(width, height), centered=True, layer=METADATA_LAYERS[0])
         )
@@ -475,6 +514,9 @@ class Reticle:
         The fiducials -- Code-39 barcode, the name split across two lines of large
         text opposite it, a ring marking the crescent defect, and the nanolab's
         template GDS -- are drawn once at reticle scale.
+
+        Each :meth:`metadata` patch's outline label gains ``x=`` and ``y=``, the center it
+        is placed at on the plate, in millimeters.
 
         Parameters
         ----------
@@ -533,6 +575,25 @@ class Reticle:
                     "cannot be built. Give it its own name= and top=, and pass that top= to "
                     "Reticle.from_gds to read it back."
                 )
+
+        # Each patch's outline label also gives the center it is placed at on the plate.
+        labels = component.kcl.layout.find_layer(*METADATA_LAYERS[1])
+        placed = set()
+        if labels is not None:
+            for inst in component.insts:
+                x, y = inst.dcplx_trans.disp.x, inst.dcplx_trans.disp.y
+                for label in inst.cell.kdb_cell.shapes(labels).each(kf.kdb.Shapes.STexts):
+                    if "\nlayer=" not in label.text_string:
+                        continue
+                    if inst.cell.name in placed:
+                        warnings.warn(
+                            f"Reticle.write_gds: {inst.cell.name!r} is placed more than once, "
+                            "so its outline label gives only its first position."
+                        )
+                        continue
+                    placed.add(inst.cell.name)
+                    base = label.text_string.split("\nx=")[0]
+                    label.text_string = f"{base}\nx={x / 1e3:.3f}\ny={y / 1e3:.3f}"
 
         mask = gf.Component(top)
         component.name = cell_name
@@ -601,16 +662,46 @@ class Reticle:
 
     @staticmethod
     def _read(inst, parent):
-        """One instance of a metadata cell as a :class:`Patch`, or ``None`` if it is not one."""
+        """One instance of a metadata cell as a :class:`Patch`, or ``None`` if it is not one.
+
+        The metadata is read from both the cell name and the ``METADATA_LAYERS[1]`` label,
+        and the label wins where they differ: a GDS writer may cut a long cell name short,
+        even to one that still parses.
+        """
         found = _METADATA.match(_TAKEN.sub("", inst.cell.name))
-        if found is None:
+        named = found and (
+            found["name"],
+            found["layer"],
+            float(found["width"]),
+            float(found["height"]),
+        )
+
+        # A label size with a decimal point is in millimeters, a whole number in microns.
+        index = inst.cell.kcl.layout.find_layer(*METADATA_LAYERS[1])
+        texts = () if index is None else inst.cell.kdb_cell.shapes(index).each(kf.kdb.Shapes.STexts)
+        lines = next(
+            (t.text_string.split("\n") for t in texts if "\nlayer=" in t.text_string), None
+        )
+        labeled = None
+        if lines is not None:
+            fields = dict(line.split("=", 1) for line in lines[1:])
+            size = [fields[key] for key in ("width", "height")]
+            size = [float(one) * (1e3 if "." in one else 1) for one in size]
+            labeled = (lines[0].replace(" ", "_"), fields["layer"].replace(" ", "_"), *size)
+
+        rounded = [one and (*one[:2], *map(round, one[2:])) for one in (named, labeled)]
+        if named and labeled and rounded[0] != rounded[1]:
             warnings.warn(
-                f"Cell {inst.cell.name!r} carries no patch metadata in its name; skipping it."
+                f"Cell {inst.cell.name!r} names {named} but its label gives {labeled}; "
+                "reading the label."
+            )
+        if not (labeled or named):
+            warnings.warn(
+                f"Cell {inst.cell.name!r} carries no patch metadata in its name or label; "
+                "skipping it."
             )
             return None
-
-        name = found["name"]
-        width, height = float(found["width"]), float(found["height"])
+        name, layer, width, height = labeled or named
         trans = parent * inst.dcplx_trans
         if trans.angle % 90 or trans.mag != 1:
             warnings.warn(
@@ -644,7 +735,7 @@ class Reticle:
         size = (height, width) if trans.angle % 180 == 90 else (width, height)
         return Patch(
             name=name,
-            layer=found["layer"],
+            layer=layer,
             size=size,
             shift=(trans.disp.x, trans.disp.y),
             cell=inst.cell,
